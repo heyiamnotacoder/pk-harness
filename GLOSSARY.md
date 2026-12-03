@@ -1,0 +1,89 @@
+# pk-harness
+
+An open-source, AI-enabled pharmacometrics workbench. An AI agent plans analyses and drives validated pharmacometric tools; the user can also drive the same tools directly.
+
+## Language
+
+### Actors
+
+**Agent**:
+The AI side of the harness: a language model from the user's chosen provider that plans an analysis and invokes Tools. It never produces a reported number itself.
+_Avoid_: AI, LLM, bot, model
+
+**Tool**:
+A deterministic, validated pharmacometric operation, such as running an NCA, fitting a Model or simulating a regimen. Tools are the only source of numbers in any result.
+_Avoid_: function, script, skill
+
+**Playbook**:
+A versioned guide to one kind of pharmacometric task, holding the expert workflow and decision rules the Agent follows for it.
+_Avoid_: skill, prompt, instructions
+
+**Permission Mode**:
+The setting that decides what the Agent may do: Strict (Tools only) or Open (Tools plus user-approved shell and code).
+_Avoid_: safety level, sandbox
+
+### Data
+
+**Dataset**:
+De-identified dosing and concentration records for one study or group of patients, kept on the user's machine.
+_Avoid_: data file, patient data
+
+**Dataset Origin**:
+Where a Dataset's records came from: patient-derived, public or simulated. Patient-derived Datasets get the strictest handling.
+_Avoid_: data source, data type
+
+**Identifier**:
+Any value that could single out a real person: name, hospital or registration number, date of birth, calendar dates, contact details. Never kept in a Dataset and never shown to the Agent.
+_Avoid_: PII, personal data, PHI
+
+**Dataset Profile**:
+The view of a Dataset that the Agent may see: structure, units, counts, summary statistics and plots, never row-level records.
+_Avoid_: data summary, metadata
+
+### Work records
+
+**Project**:
+One analysis effort: its Dataset, Runs, Models, reports and conversations, kept under version control.
+_Avoid_: workspace, study, session
+
+**Run**:
+One recorded execution of a Tool, with its inputs, outputs and software versions, from which the result can be reproduced.
+_Avoid_: job, execution, call
+
+**Model History**:
+The tree of Runs that shows how each Model in a Project was derived from earlier ones.
+_Avoid_: run log, lineage, versions
+
+### Analyses
+
+**Non-Compartmental Analysis (NCA)**:
+Estimation of exposure parameters such as AUC, Cmax and half-life directly from concentration–time data, without a Model.
+
+**Model**:
+A pharmacokinetic or pharmacokinetic/pharmacodynamic model, with its structural, statistical and covariate parts. Always pharmacometric; never the AI.
+_Avoid_: using "model" for the Agent or its language model
+
+**Population PK Model**:
+A Model whose between-subject variability is estimated from a Dataset of many individuals.
+
+**Model Specification**:
+A structured description of a Model: compartments, absorption, elimination, error model, variability terms and covariates.
+_Avoid_: model code, model file
+
+**Custom Model**:
+A Model written directly in the engine's own model language because its structure falls outside what a Model Specification can express. Always flagged in reports.
+
+**Diagnostic Summary**:
+Numbers computed by a Tool that describe how well a Model fits (residual trends, shrinkage, prediction error, VPC coverage), given to the Agent in place of plots that show every observation.
+_Avoid_: diagnostics text, fit summary
+
+**Regimen Simulation**:
+Prediction of exposure under candidate dosing regimens from an existing Model, usually summarised as probability of target attainment.
+
+**Dose Individualization**:
+Choosing a regimen for one patient from a Model, the patient's covariates and, when available, their measured drug levels.
+_Avoid_: dose suggestion, TDM dosing
+
+**Dosing Range**:
+The span of regimens predicted to keep one patient's exposure within a drug's therapeutic target. The output of Dose Individualization, given instead of a single dose.
+_Avoid_: recommended dose, dose suggestion
