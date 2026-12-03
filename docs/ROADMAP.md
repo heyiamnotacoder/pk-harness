@@ -96,4 +96,4 @@ Software and validation paper, targeting *CPT: Pharmacometrics & Systems Pharmac
 
 - The product's real name (`pkh` is a placeholder). Does not block milestone 1.
 
-The design session closed on 2026-12-04 with every other branch decided. Next step: plan milestone 1.
+The design session closed on 2026-12-04 with every other branch decided. The build plan and work units are in [PLAN.md](PLAN.md); the code layout is in [ARCHITECTURE.md](ARCHITECTURE.md).

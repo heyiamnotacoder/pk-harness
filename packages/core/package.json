@@ -1,0 +1,21 @@
+{
+  "name": "@pkh/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PK core: Tools, Projects, Runs and the R bridge, usable with no AI.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@pkh/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  }
+}

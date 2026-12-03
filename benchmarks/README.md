@@ -1,0 +1,3 @@
+# Benchmarks
+
+Validation and performance benchmarks for the paper (ROADMAP, Publication): NCA against reference values (arm 1), Population PK estimates against reference results (arm 2), Agent reliability (arm 3), TDM Dosing Ranges against source papers' worked examples (arm 4), plus response-time measurements (issue #12). Each benchmark saves its results here with the machine, OS, R and package versions.
