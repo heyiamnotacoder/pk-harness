@@ -6,7 +6,7 @@ How the code is laid out and which parts may depend on which. Terms follow [GLOS
 
 ```
 packages/
-  core/      @pkh/core     PK core: Tools, Projects, Runs, Datasets, the R bridge. No AI.     (milestone 1)
+  core/      @pkh/core     PK core: Tools, Projects, Runs, Datasets, the R bridge. No Agent.  (milestone 1)
   harness/   @pkh/harness  Agent loop, providers, Permission Modes, Playbooks, transcripts.  (milestone 2)
   cli/       @pkh/cli      The `pkh` command: argument parsing and the Ink terminal UI only.  (milestone 1, chat in 2)
   mcp/       @pkh/mcp      MCP tool server exposing core's Tools to other harnesses.         (after v1)
@@ -19,14 +19,14 @@ benchmarks/                Validation arms 1–4 and response-time results.
 Package dependencies point one way (D11, D37):
 
 ```
-cli ──► harness ──► core ──(JSON over a child process)──► r/
- └───────────────►  ▲
-mcp ────────────────┘
+cli, gui ──► harness ──► core ──(JSON over a child process)──► r/
+   └────────────────────►  ▲
+mcp ───────────────────────┘
 ```
 
-`core` depends on no other package. `harness` depends only on `core`. `cli` and `gui` may use both. `mcp` uses only `core`. These rules are enforced by `pnpm lint:boundaries` (dependency-cruiser, `.dependency-cruiser.cjs`); add a package to `LAYERS` there when you create it.
+`core` depends on no other package. `harness` depends only on `core`. `cli` and `gui` may use both. `mcp` uses only `core`. These rules are enforced by `pnpm lint:boundaries` (dependency-cruiser, `.dependency-cruiser.cjs`). `LAYERS` there lists only packages that exist; add each package to it, with the dependencies above, in the change that creates it.
 
-The TypeScript side and the R side never share a process: Node starts R as a child process and they exchange JSON (ADR-0004, ADR-0006). No npm dependency may be GPL, AGPL or LGPL; `lint:boundaries` checks this too.
+The TypeScript side and the R side never share a process: Node starts R as a child process and they exchange JSON (ADR-0004, ADR-0006). No npm dependency may be GPL, AGPL or LGPL: `pnpm lint:licenses` checks the whole production dependency tree, and `lint:boundaries` also rejects direct imports of such packages.
 
 ## Deep modules
 
@@ -43,12 +43,13 @@ packages/<pkg>/
   tests/                ← package-level tests through the package entry point
 ```
 
-Four rules, all errors in `pnpm lint:boundaries`:
+Five rules, all errors in `pnpm lint:boundaries`:
 
 1. **Packages by name, through their entry points.** Another package is imported as `@pkh/<pkg>`, which resolves to the files directly in its `src/`. Never a relative path into another package, never one of its modules.
 2. **Modules through their entry points.** Inside a package, a module is reached only through the files directly in its folder. Anything in its subfolders is private. A module's own files import each other freely.
-3. **Tests through entry points.** Tests exercise a module or package the way callers do. They may import their own `tests/` fixtures, never internals.
-4. **No cycles.**
+3. **Tests through entry points.** Tests exercise a module or package the way callers do. A module's `tests/` may import its own fixtures and any module's entry points, never internals; a package's `tests/` may import only the package's public entry points.
+4. **Module layering.** Each module may depend only on the modules its package's table below allows (`MODULE_LAYERS` in the config). Add a module there in the change that creates it.
+5. **No cycles.**
 
 Prefer several small entry points (`index.ts`, `contract.ts`) to one barrel file that re-exports a whole subtree.
 
@@ -56,7 +57,7 @@ Workspace packages resolve to their TypeScript source during development and tes
 
 ## Modules of `@pkh/core`
 
-Planned for milestone 1; the tracer bullet (issue #3) creates them and may refine the names. Arrows are allowed dependencies; nothing may import `tools` except the package entry point.
+Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May depend on" column is already enforced through `MODULE_LAYERS`; a unit that needs a different module or dependency changes the table and the config together, and says why in its PR. Since no module lists `tools`, only the package entry point can import it.
 
 | Module | Owns | May depend on |
 |---|---|---|
@@ -77,7 +78,7 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them and may refin
 
 ### Where numbers come from
 
-Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), including Dataset Profile statistics and plots. TypeScript validates, orchestrates, records and renders. The one place TypeScript transforms values is de-identification (D12, D36): turning calendar dates into time since first dose and date of birth into age, before anything is written. These are data preparation, covered by their own tests, not analysis results.
+Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), including Dataset Profile statistics and plots. TypeScript validates, orchestrates, records and renders. This puts Dataset Profile statistics in R, where D12 and ADR-0004 had listed the Profile under TypeScript; both now carry that amendment, because D25 rules out reimplementing calculations in TypeScript and the Profile's plots need R anyway. The one place TypeScript transforms values is de-identification (D12, D36): turning calendar dates into time since first dose and date of birth into age, before anything is written. These are data preparation, covered by their own tests, not analysis results.
 
 ## Modules of `@pkh/harness` (milestone 2)
 
@@ -89,7 +90,7 @@ To be confirmed in the milestone 2 spec.
 | `agent` | The agent loop (D32): turns, one Tool call at a time through core's runner, validation of calls against Tool schemas, cancellation, token and cost counting with a spending limit. |
 | `policy` | Permission Modes (D15, D30), the data boundary (only `agentView` output reaches the Agent), approvals for shell commands and destructive actions, and the provenance check (D20). |
 | `playbooks` | Loading Playbooks: names and descriptions into the system prompt, full text on demand (D24). |
-| `session` | System prompt and its version, transcripts saved to the Project (D33), and compaction from Project records (D31). |
+| `conversation` | System prompt and its version, transcripts saved to the Project (D33), and compaction from Project records (D31). |
 
 The terminal UI lives in `@pkh/cli` and talks to `harness` through an event stream, so a GUI can later replace it without touching the loop.
 
@@ -99,4 +100,4 @@ The terminal UI lives in `@pkh/cli` and talks to `harness` through an event stre
 
 ## Checks
 
-`pnpm check` runs, in order: `typecheck` (strict TypeScript), `lint` (ESLint with typescript-eslint's strict type-checked rules), `lint:boundaries` (the rules above), `format:check` (Prettier, code only) and `test` (Vitest). CI runs it on Linux and macOS for every pull request. R and its packages join CI with the tracer bullet.
+`pnpm check` runs, in order: `typecheck` (strict TypeScript), `lint` (ESLint with typescript-eslint's strict type-checked rules), `lint:boundaries` (the rules above), `lint:licenses` (ADR-0006), `format:check` (Prettier, code only) and `test` (Vitest). CI runs it on Linux and macOS for every pull request. R and its packages join CI with the tracer bullet.

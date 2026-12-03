@@ -10,11 +10,11 @@ How version 1 gets built: the work units, what each one covers, and what it wait
 - **Reference values cite their source.** Validation tests are the paper's evidence: never loosen a tolerance without recording why.
 - **Workflow:** PR → code review (`code-review` skill) → fix → `pnpm check` and CI green → merge.
 - **Stop instead of bolting on.** If a unit cannot be built cleanly inside the architecture, the thread stops and proposes the refactor before writing the feature.
-- **Each milestone after the first opens with a spec unit** that turns the roadmap into a spec issue and tickets, as issue #2 does for milestone 1, and confirms the module design in ARCHITECTURE.md. The person reviews results rather than approving each step, so spec units proceed on their recommendation and record their decisions.
+- **Each milestone after the first opens with a spec step** (its own unit, or the first unit's opening step in a small milestone) that turns the roadmap into a spec issue and tickets, as issue #2 does for milestone 1, and confirms the module design in ARCHITECTURE.md. The person reviews results rather than approving each step, so spec units proceed on their recommendation and record their decisions.
 
 ## Tracking
 
-Milestone 1 units are GitHub issues (#3–#12); a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
+M1-0 is pull request #13. The other milestone 1 units are GitHub issues (#3–#12); a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
 
 ## Milestone 1: PK core from the command line
 
@@ -23,15 +23,15 @@ Spec: issue #2. Tickets already exist for every unit.
 | Unit | Issue | Scope | Waits for |
 |---|---|---|---|
 | **M1-0** Scaffolding | – | pnpm workspace, strict TypeScript, ESLint, Prettier, Vitest, module boundaries and package layering (dependency-cruiser), licences, R package skeleton, CI, ARCHITECTURE.md and this plan. | – |
-| **M1-1** Tracer bullet | #3 | `core` modules `tool`, `project`, `rbridge`, `dataset`, `tools`; the Tool contract and runner; Projects as git repos, Runs as commits; the R bridge and the first `pkharness` R methods; `pkh init`, `import`, `nca` (Cmax, Tmax, AUClast) on theophylline; R and PKNCA in CI. | M1-0 |
-| **M1-2** `pkh doctor` | #4 | R, compiler and package checks, OS-specific guidance, `renv` lockfile, install on confirmation. | M1-1 |
+| **M1-1** Tracer bullet | #3 | `core` modules `tool`, `project`, `rbridge`, `units`, `dataset`, `tools`; the Tool contract and runner; Projects as git repos, Runs as commits; the R bridge and the first `pkharness` R methods; `pkh init`, `import`, `nca` (Cmax, Tmax, AUClast) on theophylline; R and PKNCA in CI. | M1-0 |
+| **M1-2** `pkh doctor` | #4 | R, compiler and package checks, OS-specific guidance, fixes through `rig` and an `renv` lockfile, install on confirmation. | M1-1 |
 | **M1-3** Full single-dose NCA | #5 | All single-dose parameters, λz selection and fit quality, AUC methods, routes, summary statistics, analytical and theophylline reference tests (validation arm 1). | M1-1 |
-| **M1-4** Steady state, infusion, BLQ | #6 | Tau and AUCtau, IV infusion, BLQ recognition at import and named BLQ rules in NCA. | M1-3 |
+| **M1-4** Steady state, infusion, BLQ | #6 | Tau and AUCtau, IV infusion, named BLQ rules in NCA. BLQ recognition at import moves to M1-6, which owns the import pipeline. | M1-3, M1-6 |
 | **M1-5** De-identification | #7 | Preview, the D36 rules, blocking suspected Identifiers, recorded decisions; patient-derived Datasets accepted. | M1-1 |
-| **M1-6** Friendly import | #8 | Mapping suggestions, mapping files, consistency checks, unit errors, simple time–concentration tables. | M1-5 (both change the import pipeline; sequenced to avoid conflicts) |
-| **M1-7** Dataset Profile | #9 | `pkh profile`, aggregate-only Profile computed in R, plots for the user. | M1-1 |
+| **M1-6** Friendly import | #8 | Mapping suggestions, mapping files, consistency checks, unit errors, simple time–concentration tables, and BLQ recognition at import (a marker value or a BLQ flag column, counted), taken from #6. | M1-5 (both change the import pipeline; sequenced to avoid conflicts) |
+| **M1-7** Dataset Profile | #9 | `pkh profile`, aggregate-only Profile computed in R, plots for the user. | M1-6 (BLQ counts) |
 | **M1-8** Run history and reproducibility | #10 | `pkh runs`, `show`, `rerun`; standalone R script per Run; failed Runs leave the Project unchanged. | M1-1 |
-| **M1-9** NCA report | #11 | Markdown and self-contained HTML reports, every number a reference to a Run output. | M1-3 |
+| **M1-9** NCA report | #11 | Markdown and self-contained HTML reports, every number a reference to a Run output. | M1-4 (reports the BLQ rule and route) |
 | **M1-10** Response-time benchmark | #12 | Cold and warm NCA timings saved under `benchmarks/`; checks D25. | M1-3 |
 
 ## Milestone 2: the harness
@@ -39,29 +39,31 @@ Spec: issue #2. Tickets already exist for every unit.
 | Unit | Scope | Waits for |
 |---|---|---|
 | **M2-0** Milestone 2 spec | Spec issue and tickets for the harness; confirm the `harness` modules. | M1-1 |
-| **M2-1** Provider connections | `harness/providers`: one interface for streamed turns, tool calls and usage; Anthropic, OpenAI and OpenAI-compatible connections over `@anthropic-ai/sdk` and `openai`; API-key credentials stored outside Projects. Tested against recorded responses, with no live calls in CI. Needs only JSON Schema tool definitions, not core. | M1-0 |
+| **M2-1** Provider connections | `harness/providers`: one interface for streamed turns, tool calls and usage; Anthropic, OpenAI and OpenAI-compatible connections over `@anthropic-ai/sdk` and `openai`; API-key credentials stored outside Projects; local Ollama models marked weak at tool use (D13). Tested against recorded responses, with no live calls in CI. Needs only JSON Schema tool definitions, not core, so it starts before M2-0 and M2-0 folds it in. | M1-0 |
 | **M2-2** Sign in with ChatGPT | Our own login flow from OpenAI's guide, token storage and refresh (D13, D28). | M2-1 |
 | **M2-3** Agent loop | `harness/agent`: turns, one Tool call at a time through core's runner, call validation, cancelling long fits, token and cost counter, spending limit (D19, D32). | M2-0, M2-1 |
-| **M2-4** Permission Modes and data boundary | `harness/policy`: Strict and Open modes, per-command approval in Open, lock to Strict for patient-derived Datasets, only `agentView` output reaches the Agent (D15, D30, ADR-0002). | M2-3, M1-5 |
+| **M2-4** Permission Modes and data boundary | `harness/policy`: Strict and Open modes, per-command approval in Open, confirmation for destructive actions (rolling back Model History, deleting a Run) in Strict, lock to Strict for patient-derived Datasets, only `agentView` output reaches the Agent (D15, D30, D32, ADR-0002). | M2-3, M1-5 |
 | **M2-5** Terminal chat | `pkh` with no arguments opens the Ink chat: streaming, Tool call display, approvals, cost (D23, D26). | M2-3 |
 | **M2-6** Playbooks and system prompt | Playbook loading on demand, versioned system prompt, the NCA Playbook (D24). | M2-3 |
 | **M2-7** Provenance check | Every number in an Agent answer traces to a Run output; misbehaviour log (D20). | M2-3 |
-| **M2-8** Transcripts and compaction | Transcripts committed to the Project with model, Playbook and prompt versions; compaction from Project records (D31, D33). | M2-3, M1-8 |
-| **M2-9** Warm R per Project | A long-lived R process per Project behind the same `rbridge` interface, started in the background, compiled-model cache (D25). | M1-1, M1-10 |
-| **M2-10** Agent reliability benchmark | Repeatable Agent tasks, run variation, Strict vs Open comparison (validation arm 3). | M2-4, M2-5, M2-6 |
+| **M2-8** Transcripts and compaction | Transcripts committed to the Project with the language model, Playbook and prompt versions; compaction from Project records (D31, D33). | M2-3, M1-8 |
+| **M2-9** Warm R per Project | A long-lived R process per Project behind the same `rbridge` interface, started in the background with packages pre-loaded, restarted on crash or hang (D25). The compiled-Model cache belongs to M3-1. | M1-1, M1-10 |
+| **M2-10** Agent reliability benchmark | Repeatable Agent tasks on NCA, run variation, misbehaviour counts from the provenance check, Strict vs Open comparison (validation arm 3, first part). | M2-4, M2-5, M2-6, M2-7 |
+| **M2-11** Agent-proposed column mapping | The Agent proposes the import mapping from the Dataset Profile and the user confirms it (D35). | M2-6, M1-7 |
 
 ## Milestone 3: Population PK Model fitting
 
 | Unit | Scope | Waits for |
 |---|---|---|
 | **M3-0** Milestone 3 spec | Spec issue and tickets; Model Specification format. | Milestone 1 |
-| **M3-1** Model Specification and fitting | The Model Specification schema, its translation to nlmixr2 in R, the `fit-model` Tool (estimates, objective function, RSE), compiled-model cache (D16). | M3-0 |
+| **M3-1** Model Specification and fitting | The Model Specification schema, its translation to nlmixr2 in R, the `fit-model` Tool (estimates, objective function, RSE) (D16), and compiled Models cached on disk between sessions (D25). | M3-0 |
 | **M3-2** Diagnostics | Goodness-of-fit and VPC plots for the user, numeric Diagnostic Summary for the Agent (D34). | M3-1 |
 | **M3-3** Model History | The Run tree, compare two Runs, roll back with confirmation (D14). | M3-1, M1-8 |
 | **M3-4** Custom Model | Raw nlmixr2 model block, always flagged in reports (D16). | M3-1 |
 | **M3-5** Parallel candidate fits | One Tool that fits several candidate Models in parallel inside R (D32). | M3-1 |
 | **M3-6** PopPK report and Playbook | Report by reference; the model-building Playbook. | M3-2, M2-6 |
 | **M3-7** Validation arm 2 | Population PK estimates against reference results on public datasets. | M3-2 |
+| **M3-8** Agent reliability on Model building | Repeat Population PK tasks through the Agent and compare its final Models with an expert's (validation arm 3, second part). | M3-6, M2-10 |
 
 ## Milestone 4: Regimen Simulation
 
@@ -85,7 +87,7 @@ Spec: issue #2. Tickets already exist for every unit.
 
 | Unit | Scope | Waits for |
 |---|---|---|
-| **M6-1** Stepwise covariate search | The `covariate-search` Tool: forward inclusion p < 0.05, backward elimination p < 0.01, every step in the Model History (D41). | M3-3 |
+| **M6-1** Stepwise covariate search | Milestone 6 spec, then the `covariate-search` Tool: forward inclusion p < 0.05, backward elimination p < 0.01, every step in the Model History (D41). | M3-3 |
 | **M6-2** Covariate proposals | The Agent proposes plausible covariates with reasons, checked against the literature, the user approves the list (D40, D41). | M6-1, M2-6 |
 
 ## Finishing version 1
@@ -93,7 +95,7 @@ Spec: issue #2. Tickets already exist for every unit.
 | Unit | Scope | Waits for |
 |---|---|---|
 | **V1-1** Install and release | Publishable `pkh` package, `pkharness` R package install through `pkh doctor`, quick-start README. | Milestones 1–6 |
-| **V1-2** Validation report | One place collecting arms 1–4 and the response-time results for the paper. | M1-3, M3-7, M2-10, M5-5 |
+| **V1-2** Validation report | One place collecting arms 1–4 and the response-time results for the paper. | M1-3, M3-7, M3-8, M5-5, M1-10 |
 
 Milestones 7 (MCP adapter) and 8 (GUI) come after version 1 and are not planned here yet.
 
@@ -102,7 +104,7 @@ Milestones 7 (MCP adapter) and 8 (GUI) come after version 1 and are not planned 
 The units with nothing left to wait for form the frontier. At the start:
 
 1. **Now:** M1-1 (tracer bullet) and M2-1 (provider connections). They touch different packages.
-2. **After M1-1:** M1-2, M1-3, M1-5, M1-7, M1-8 and M2-0.
-3. **Then:** follow the "Waits for" column. Units in the same lane (NCA: M1-3 → M1-4 → M1-9; import: M1-5 → M1-6) are sequenced because they change the same Tool.
+2. **After M1-1:** M1-2, M1-3, M1-5, M1-8 and M2-0.
+3. **Then:** follow the "Waits for" column. Units in the same lane are sequenced because they change the same Tool: NCA is M1-3 → M1-4 → M1-9, import is M1-5 → M1-6, and M1-4 and M1-7 need the BLQ flag that M1-6 adds at import.
 
 Keep about four units in flight at a time: more raises merge conflicts in shared files such as the Tool registry faster than it saves time.

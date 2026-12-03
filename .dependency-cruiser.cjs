@@ -14,13 +14,30 @@ const MODULE_INTERNALS = "^packages/[^/]+/src/[^/]+/[^/]+/";
 /** Any file inside any module (entry points included). */
 const ANY_MODULE_FILE = "^packages/[^/]+/src/[^/]+/";
 
-/** Package layering: each package may depend only on the packages listed. */
+/**
+ * Package layering: each package may depend only on the packages listed.
+ * Add a package here when you create it (docs/ARCHITECTURE.md lists the plan).
+ */
 const LAYERS = {
   core: [],
-  harness: ["core"],
-  cli: ["core", "harness"],
-  mcp: ["core"],
-  gui: ["core", "harness"],
+  cli: ["core"],
+};
+
+/**
+ * Module layering inside a package: each module may depend only on the modules
+ * listed. Modules not listed are unconstrained until added here; add each one
+ * when you create it (docs/ARCHITECTURE.md lists the plan).
+ */
+const MODULE_LAYERS = {
+  core: {
+    tool: ["project", "rbridge"],
+    project: [],
+    rbridge: [],
+    units: [],
+    dataset: ["units"],
+    report: ["project"],
+    tools: ["tool", "dataset", "units", "report", "project"],
+  },
 };
 
 /** @type {import('dependency-cruiser').IConfiguration} */
@@ -31,7 +48,8 @@ module.exports = {
       comment:
         "A module's files import each other freely, but reach OTHER modules only through their entry points (files directly in the module folder).",
       severity: "error",
-      from: { path: "^(packages/[^/]+/src/[^/]+)/", pathNot: "/tests/" },
+      // A module's own tests/ folder is covered by tests-through-entrypoints.
+      from: { path: "^(packages/[^/]+/src/[^/]+)/", pathNot: "^packages/[^/]+/src/[^/]+/tests/" },
       to: { path: MODULE_INTERNALS, pathNot: "^$1/" },
     },
     {
@@ -41,6 +59,14 @@ module.exports = {
       severity: "error",
       from: { pathNot: ANY_MODULE_FILE },
       to: { path: MODULE_INTERNALS },
+    },
+    {
+      name: "package-tests-through-package-entrypoint",
+      comment:
+        "Package-level tests (packages/<pkg>/tests/) use the package through its public entry points only, never a module directly.",
+      severity: "error",
+      from: { path: "^packages/[^/]+/tests/" },
+      to: { path: ANY_MODULE_FILE },
     },
     {
       name: "tests-through-entrypoints",
@@ -72,14 +98,26 @@ module.exports = {
       severity: /** @type {const} */ ("error"),
       from: { path: `^packages/${pkg}/` },
       to: {
-        path: "^packages/([^/]+)/",
+        path: "^packages/[^/]+/",
         pathNot: `^packages/(${[pkg, ...allowed].join("|")})/`,
       },
     })),
+    ...Object.entries(MODULE_LAYERS).flatMap(([pkg, modules]) =>
+      Object.entries(modules).map(([module, allowed]) => ({
+        name: `module-layering-${pkg}-${module}`,
+        comment: `${pkg}/${module} may depend only on: ${allowed.length ? allowed.join(", ") : "no other module"}.`,
+        severity: /** @type {const} */ ("error"),
+        from: { path: `^packages/${pkg}/src/${module}/` },
+        to: {
+          path: `^packages/${pkg}/src/[^/]+/`,
+          pathNot: `^packages/${pkg}/src/(${[module, ...allowed].join("|")})/`,
+        },
+      })),
+    ),
     {
       name: "no-gpl-dependencies",
       comment:
-        "ADR-0006: the Apache-2.0 TypeScript side may not depend on GPL, AGPL or LGPL code. GPL code lives only in the R package, reached over JSON between processes.",
+        "ADR-0006: the Apache-2.0 TypeScript side may not import GPL, AGPL or LGPL code. This sees direct imports only; `pnpm lint:licenses` checks the whole production dependency tree.",
       severity: "error",
       from: {},
       to: { dependencyTypes: ["npm", "npm-dev", "npm-optional", "npm-peer"], license: "GPL" },

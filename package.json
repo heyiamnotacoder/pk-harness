@@ -15,7 +15,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "build": "pnpm -r build",
-    "check": "pnpm typecheck && pnpm lint && pnpm lint:boundaries && pnpm format:check && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm lint:boundaries && pnpm lint:licenses && pnpm format:check && pnpm test",
+    "lint:licenses": "node scripts/check-licenses.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
