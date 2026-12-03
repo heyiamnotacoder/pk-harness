@@ -1,0 +1,25 @@
+{
+  "name": "@pkh/harness",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The harness: provider connections, the Agent loop, Permission Modes, Playbooks and transcripts.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@pkh/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "openai": "^7.69.0"
+  }
+}
