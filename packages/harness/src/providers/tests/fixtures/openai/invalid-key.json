@@ -1,0 +1,46 @@
+{
+  "source": "written by hand from the vendor's documented wire format; re-record with PKH_RECORD=1",
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "body": {
+      "model": "gpt-6.2-astra",
+      "stream": true,
+      "store": false,
+      "include": ["reasoning.encrypted_content"],
+      "instructions": "You are a pharmacometrics assistant. Every number comes from a Tool.",
+      "input": [
+        {
+          "role": "user",
+          "content": "Run an NCA on the theophylline dataset."
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "name": "nca",
+          "description": "Non-compartmental analysis: Cmax, Tmax and AUClast per subject.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "dataset": {
+                "type": "string",
+                "description": "Dataset name"
+              }
+            },
+            "required": ["dataset"],
+            "additionalProperties": false
+          },
+          "strict": false
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 401,
+    "contentType": "application/json",
+    "body": [
+      "{\"error\": {\"message\": \"Incorrect API key provided: sk-test. You can find your API key at https://platform.openai.com/account/api-keys.\", \"type\": \"invalid_request_error\", \"param\": null, \"code\": \"invalid_api_key\"}}"
+    ]
+  }
+}

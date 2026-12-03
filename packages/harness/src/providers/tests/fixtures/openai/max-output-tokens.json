@@ -1,0 +1,56 @@
+{
+  "source": "written by hand from the vendor's documented wire format; re-record with PKH_RECORD=1",
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "body": {
+      "model": "gpt-6.2-astra",
+      "stream": true,
+      "store": false,
+      "include": ["reasoning.encrypted_content"],
+      "instructions": "You are a pharmacometrics assistant. Every number comes from a Tool.",
+      "input": [
+        {
+          "role": "user",
+          "content": "Run an NCA on the theophylline dataset."
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "name": "nca",
+          "description": "Non-compartmental analysis: Cmax, Tmax and AUClast per subject.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "dataset": {
+                "type": "string",
+                "description": "Dataset name"
+              }
+            },
+            "required": ["dataset"],
+            "additionalProperties": false
+          },
+          "strict": false
+        }
+      ],
+      "max_output_tokens": 16
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/event-stream; charset=utf-8",
+    "body": [
+      "event: response.created",
+      "data: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp_68af4030592c81938ec0a5fbab4a3e9f\",\"object\":\"response\",\"created_at\":1764787200,\"status\":\"in_progress\",\"background\":false,\"error\":null,\"incomplete_details\":null,\"instructions\":\"You are a pharmacometrics assistant. Every number comes from a Tool.\",\"max_output_tokens\":null,\"model\":\"gpt-6.2-astra\",\"output\":[],\"parallel_tool_calls\":true,\"previous_response_id\":null,\"reasoning\":{\"effort\":\"medium\",\"summary\":null},\"store\":false,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"nca\",\"description\":\"Non-compartmental analysis: Cmax, Tmax and AUClast per subject.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"dataset\":{\"type\":\"string\",\"description\":\"Dataset name\"}},\"required\":[\"dataset\"],\"additionalProperties\":false},\"strict\":false}],\"top_p\":1.0,\"truncation\":\"disabled\",\"usage\":null,\"metadata\":{}}}",
+      "",
+      "event: response.output_text.delta",
+      "data: {\"type\":\"response.output_text.delta\",\"sequence_number\":1,\"item_id\":\"msg_68af4032a8f88193a3d1f0b7a0e65b2c\",\"output_index\":0,\"content_index\":0,\"delta\":\"I'll run\",\"logprobs\":[]}",
+      "",
+      "event: response.incomplete",
+      "data: {\"type\":\"response.incomplete\",\"sequence_number\":2,\"response\":{\"id\":\"resp_68af4030592c81938ec0a5fbab4a3e9f\",\"object\":\"response\",\"created_at\":1764787200,\"status\":\"incomplete\",\"background\":false,\"error\":null,\"incomplete_details\":{\"reason\":\"max_output_tokens\"},\"instructions\":\"You are a pharmacometrics assistant. Every number comes from a Tool.\",\"max_output_tokens\":null,\"model\":\"gpt-6.2-astra\",\"output\":[{\"type\":\"message\",\"id\":\"msg_68af4032a8f88193a3d1f0b7a0e65b2c\",\"status\":\"incomplete\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I'll run\",\"annotations\":[],\"logprobs\":[]}]}],\"parallel_tool_calls\":true,\"previous_response_id\":null,\"reasoning\":{\"effort\":\"medium\",\"summary\":null},\"store\":false,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"nca\",\"description\":\"Non-compartmental analysis: Cmax, Tmax and AUClast per subject.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"dataset\":{\"type\":\"string\",\"description\":\"Dataset name\"}},\"required\":[\"dataset\"],\"additionalProperties\":false},\"strict\":false}],\"top_p\":1.0,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":380,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0},\"output_tokens\":16,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":396},\"metadata\":{}}}",
+      "",
+      ""
+    ]
+  }
+}

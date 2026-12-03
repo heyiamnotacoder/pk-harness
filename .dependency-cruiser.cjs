@@ -20,7 +20,8 @@ const ANY_MODULE_FILE = "^packages/[^/]+/src/[^/]+/";
  */
 const LAYERS = {
   core: [],
-  cli: ["core"],
+  harness: ["core"],
+  cli: ["core", "harness"],
 };
 
 /**
@@ -37,6 +38,9 @@ const MODULE_LAYERS = {
     dataset: ["units"],
     report: ["project"],
     tools: ["tool", "dataset", "units", "report", "project"],
+  },
+  harness: {
+    providers: [],
   },
   cli: {
     commands: [],
