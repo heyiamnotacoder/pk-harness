@@ -16,10 +16,10 @@ import type {
   AssistantTurn,
 } from "../contract.ts";
 import { argumentsObject } from "./arguments.ts";
-import { toProviderError } from "./errors.ts";
-import type { Transport } from "./transport.ts";
+import { toProviderError, type KitFailure } from "./errors.ts";
+import { kitOptions, type Transport } from "./transport.ts";
 
-/** Streaming lets a turn use the model's full output; 64k is room for long answers. */
+/** Streaming lets a turn use the language model's full output; 64k is room for long answers. */
 const DEFAULT_MAX_OUTPUT_TOKENS = 64_000;
 
 export function anthropicConnection(
@@ -29,15 +29,14 @@ export function anthropicConnection(
 ): ProviderConnection {
   const client = new Anthropic({
     apiKey,
-    ...(transport.fetch === undefined ? {} : { fetch: transport.fetch }),
-    ...(transport.maxRetries === undefined ? {} : { maxRetries: transport.maxRetries }),
+    ...kitOptions(transport),
   });
 
   return {
     info,
     async *streamTurn(request, options = {}): AsyncGenerator<TurnEvent> {
       const stream = client.messages.stream(
-        requestParams(info.model, request),
+        requestParams(info.languageModel, request),
         options.signal === undefined ? {} : { signal: options.signal },
       );
       let finished = false;
@@ -146,7 +145,7 @@ function toTurn(message: Anthropic.Message): AssistantTurn {
       cacheReadTokens: usage.cache_read_input_tokens ?? 0,
       cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
     },
-    model: message.model,
+    languageModel: message.model,
   };
 }
 
@@ -167,20 +166,24 @@ function stopReason(reason: Anthropic.StopReason | null): StopReason {
   }
 }
 
-function classify(error: unknown) {
-  if (error instanceof APIUserAbortError) {
-    return { kind: "cancelled", cause: error } as const;
-  }
+/** Classifies a failure from `@anthropic-ai/sdk`; anything else is rethrown. */
+function classify(error: unknown): KitFailure {
+  if (error instanceof APIUserAbortError) return { kind: "cancelled", cause: error };
   if (error instanceof APIConnectionError) {
-    return { kind: "connection", cause: error, message: error.message } as const;
+    return { kind: "connection", cause: error, message: error.message };
   }
   if (isAPIError(error)) {
-    // An `overloaded_error` event inside a stream carries no HTTP status.
-    const status = error.status ?? (isOverloadedEvent(error.error) ? 529 : undefined);
-    return { kind: "api", status, message: error.message, cause: error } as const;
+    // An error event inside a stream has no HTTP status, only its type.
+    return {
+      kind: "api",
+      status: error.status,
+      code: errorType(error.error),
+      message: error.message,
+      cause: error,
+    };
   }
   if (error instanceof AnthropicError) {
-    return { kind: "invalid", message: error.message, cause: error } as const;
+    return { kind: "invalid", message: error.message, cause: error };
   }
   throw error;
 }
@@ -190,13 +193,10 @@ function isAPIError(error: unknown): error is APIError {
   return error instanceof APIError;
 }
 
-function isOverloadedEvent(body: unknown): boolean {
-  if (typeof body !== "object" || body === null || !("error" in body)) return false;
+/** The `error.type` of an Anthropic error body, such as `overloaded_error`. */
+function errorType(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null || !("error" in body)) return undefined;
   const inner = body.error;
-  return (
-    typeof inner === "object" &&
-    inner !== null &&
-    "type" in inner &&
-    inner.type === "overloaded_error"
-  );
+  if (typeof inner !== "object" || inner === null || !("type" in inner)) return undefined;
+  return typeof inner.type === "string" ? inner.type : undefined;
 }

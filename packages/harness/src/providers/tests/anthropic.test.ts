@@ -45,7 +45,7 @@ describe("Anthropic connection", () => {
       stopReason: "tool_calls",
       providerStopReason: "tool_use",
       usage: { inputTokens: 412, outputTokens: 87, cacheReadTokens: 0, cacheWriteTokens: 1830 },
-      model: "claude-opus-5-5",
+      languageModel: "claude-opus-5-5",
     });
   });
 
@@ -99,7 +99,25 @@ describe("Anthropic connection", () => {
     });
   });
 
-  it("stops when the request is cancelled", async () => {
+  it("stops mid-stream when the request is cancelled", async () => {
+    const { connection } = await anthropic("anthropic/tool-call");
+    const controller = new AbortController();
+    let finished = false;
+
+    const consume = async () => {
+      for await (const event of connection.streamTurn(ask([QUESTION]), {
+        signal: controller.signal,
+      })) {
+        if (event.type === "text") controller.abort();
+        else finished = true;
+      }
+    };
+
+    await expect(consume()).rejects.toMatchObject({ kind: "cancelled" });
+    expect(finished).toBe(false);
+  });
+
+  it("does not start when the request is already cancelled", async () => {
     const { connection } = await anthropic("anthropic/tool-call");
     const controller = new AbortController();
     controller.abort();

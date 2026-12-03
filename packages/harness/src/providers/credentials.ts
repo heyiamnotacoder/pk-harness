@@ -1,6 +1,6 @@
 // Where API keys live: in the user's own configuration directory, never in a
 // Project, so they are never committed with a Project's history.
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -62,9 +62,12 @@ export function fileCredentialStore(file: string = defaultCredentialsFile()): Cr
   }
 
   async function save(contents: CredentialsFile): Promise<void> {
+    // `mode` applies only to what is created here, so tighten existing ones too.
     await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+    await chmod(dirname(file), 0o700);
     const temporary = `${file}.${String(process.pid)}.tmp`;
     await writeFile(temporary, `${JSON.stringify(contents, null, 2)}\n`, { mode: 0o600 });
+    await chmod(temporary, 0o600);
     await rename(temporary, file);
   }
 

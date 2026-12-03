@@ -11,11 +11,11 @@ export interface Service {
   readonly apiKeyEnv?: string;
   readonly requiresApiKey: boolean;
   readonly toolUse: ToolUseStrength;
-  /** Model used when the configuration names none. */
-  readonly defaultModel?: string;
+  /** Language model used when the configuration names none. */
+  readonly defaultLanguageModel?: string;
 }
 
-/** Model ids current in December 2026: Claude Opus 5.5 and GPT-6.2 Astra. */
+/** Language model ids current in December 2026: Claude Opus 5.5 and GPT-6.2 Astra. */
 export const ANTHROPIC: Service = {
   id: "anthropic",
   name: "Anthropic",
@@ -23,7 +23,7 @@ export const ANTHROPIC: Service = {
   apiKeyEnv: "ANTHROPIC_API_KEY",
   requiresApiKey: true,
   toolUse: "strong",
-  defaultModel: "claude-opus-5-5",
+  defaultLanguageModel: "claude-opus-5-5",
 };
 
 export const OPENAI: Service = {
@@ -33,10 +33,10 @@ export const OPENAI: Service = {
   apiKeyEnv: "OPENAI_API_KEY",
   requiresApiKey: true,
   toolUse: "strong",
-  defaultModel: "gpt-6.2-astra",
+  defaultLanguageModel: "gpt-6.2-astra",
 };
 
-/** OpenAI-compatible services (D29). Their model must always be named. */
+/** OpenAI-compatible services (D29). Their language model must always be named. */
 export const COMPATIBLE_SERVICES = {
   ollama: {
     id: "ollama",

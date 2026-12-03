@@ -43,7 +43,7 @@ describe("OpenAI connection", () => {
       ],
       stopReason: "tool_calls",
       usage: { inputTokens: 380, outputTokens: 64, cacheReadTokens: 0, cacheWriteTokens: 0 },
-      model: "gpt-6.2-astra",
+      languageModel: "gpt-6.2-astra",
     });
   });
 
@@ -94,6 +94,15 @@ describe("OpenAI connection", () => {
       kind: "auth",
       retryable: false,
       status: 401,
+    });
+  });
+
+  it("reports a rate limit inside the stream as retryable", async () => {
+    const { connection } = await openai("openai/rate-limited-mid-stream");
+
+    await expect(collect(connection.streamTurn(ask([QUESTION])))).rejects.toMatchObject({
+      kind: "rate_limit",
+      retryable: true,
     });
   });
 });

@@ -7,3 +7,14 @@ export interface Transport {
   /** Retries the kit makes itself on rate limits, overload and dropped connections. */
   readonly maxRetries?: number;
 }
+
+/** The transport as options for either vendor kit's client. */
+export function kitOptions(transport: Transport): {
+  fetch?: typeof globalThis.fetch;
+  maxRetries?: number;
+} {
+  return {
+    ...(transport.fetch === undefined ? {} : { fetch: transport.fetch }),
+    ...(transport.maxRetries === undefined ? {} : { maxRetries: transport.maxRetries }),
+  };
+}

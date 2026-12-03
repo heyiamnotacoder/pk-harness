@@ -14,8 +14,13 @@ import type {
 } from "../contract.ts";
 import { ProviderError } from "../contract.ts";
 import { parseArguments } from "./arguments.ts";
-import { classifyOpenAIError } from "./openai-errors.ts";
-import { toProviderError } from "./errors.ts";
+import { kindForCode, toProviderError } from "./errors.ts";
+import {
+  classifyOpenAIError,
+  openAIClient,
+  toolResultText,
+  usageNetOfCache,
+} from "./openai-kit.ts";
 import type { Transport } from "./transport.ts";
 
 type InputItem = OpenAI.Responses.ResponseInputItem;
@@ -25,11 +30,7 @@ export function openAIResponsesConnection(
   apiKey: string,
   transport: Transport,
 ): ProviderConnection {
-  const client = new OpenAI({
-    apiKey,
-    ...(transport.fetch === undefined ? {} : { fetch: transport.fetch }),
-    ...(transport.maxRetries === undefined ? {} : { maxRetries: transport.maxRetries }),
-  });
+  const client = openAIClient(apiKey, undefined, transport);
 
   return {
     info,
@@ -37,7 +38,7 @@ export function openAIResponsesConnection(
       let final: OpenAI.Responses.Response | undefined;
       try {
         const stream = await client.responses.create(
-          requestParams(info.model, request),
+          requestParams(info.languageModel, request),
           options.signal === undefined ? {} : { signal: options.signal },
         );
         for await (const event of stream) {
@@ -49,13 +50,15 @@ export function openAIResponsesConnection(
             case "response.incomplete":
               final = event.response;
               break;
-            case "response.failed":
+            case "response.failed": {
+              const { error } = event.response;
               throw new ProviderError(
-                "server",
-                `OpenAI: ${event.response.error?.message ?? "the response failed"}`,
+                kindForCode(error?.code),
+                `OpenAI: ${error?.message ?? "the response failed"}`,
               );
+            }
             case "error":
-              throw new ProviderError("server", `OpenAI: ${event.message}`);
+              throw new ProviderError(kindForCode(event.code), `OpenAI: ${event.message}`);
             default:
               break;
           }
@@ -110,7 +113,7 @@ function toInputItems(message: Message): InputItem[] {
       return message.results.map((result) => ({
         type: "function_call_output" as const,
         call_id: result.callId,
-        output: result.isError ? `Error: ${result.content}` : result.content,
+        output: toolResultText(result),
       }));
     case "assistant":
       if (message.native?.format === "openai-responses") {
@@ -150,7 +153,6 @@ function toTurn(response: OpenAI.Responses.Response): AssistantTurn {
   }
   const incomplete = response.incomplete_details?.reason;
   const usage = response.usage;
-  const cached = usage?.input_tokens_details.cached_tokens ?? 0;
   return {
     role: "assistant",
     text,
@@ -162,13 +164,13 @@ function toTurn(response: OpenAI.Responses.Response): AssistantTurn {
     usage:
       usage === undefined
         ? null
-        : {
-            inputTokens: usage.input_tokens - cached,
-            outputTokens: usage.output_tokens,
-            cacheReadTokens: cached,
-            cacheWriteTokens: usage.input_tokens_details.cache_write_tokens,
-          },
-    model: response.model,
+        : usageNetOfCache({
+            input: usage.input_tokens,
+            cached: usage.input_tokens_details.cached_tokens,
+            output: usage.output_tokens,
+            cacheWrite: usage.input_tokens_details.cache_write_tokens,
+          }),
+    languageModel: response.model,
   };
 }
 

@@ -6,7 +6,7 @@ import { apiKeyEnv, ask, collect, noSavedCredentials, QUESTION } from "./convers
 async function ollama(tape: string) {
   const recorded = await cassette(tape);
   const connection = await connect(
-    { provider: "openai-compatible", service: "ollama", model: "qwen3:8b" },
+    { provider: "openai-compatible", service: "ollama", languageModel: "qwen3:8b" },
     { env: {}, credentials: noSavedCredentials, transport: recorded.transport },
   );
   return { recorded, connection };
@@ -19,7 +19,7 @@ describe("OpenAI-compatible connection", () => {
     expect(connection.info).toEqual({
       provider: "openai-compatible",
       service: "ollama",
-      model: "qwen3:8b",
+      languageModel: "qwen3:8b",
       toolUse: "weak",
     });
   });
@@ -45,7 +45,7 @@ describe("OpenAI-compatible connection", () => {
       stopReason: "tool_calls",
       providerStopReason: "tool_calls",
       usage: { inputTokens: 210, outputTokens: 31, cacheReadTokens: 0, cacheWriteTokens: 0 },
-      model: "qwen3:8b",
+      languageModel: "qwen3:8b",
     });
   });
 
@@ -101,7 +101,7 @@ describe("OpenAI-compatible connection", () => {
       {
         provider: "openai-compatible",
         service: "openrouter",
-        model: "anthropic/claude-sonnet-5-5",
+        languageModel: "anthropic/claude-sonnet-5-5",
       },
       {
         env: apiKeyEnv("OPENROUTER_API_KEY"),
@@ -127,5 +127,33 @@ describe("OpenAI-compatible connection", () => {
       stopReason: "tool_calls",
       usage: { inputTokens: 55, outputTokens: 58, cacheReadTokens: 400, cacheWriteTokens: 0 },
     });
+  });
+
+  it("reports a language model the service does not have as not found", async () => {
+    const { connection } = await ollama("ollama/model-not-found");
+
+    await expect(collect(connection.streamTurn(ask([QUESTION])))).rejects.toMatchObject({
+      kind: "not_found",
+      retryable: false,
+      status: 404,
+    });
+  });
+
+  it("reports a stream cut off before the turn finished as a retryable connection failure", async () => {
+    const { connection } = await ollama("ollama/cut-off");
+
+    await expect(collect(connection.streamTurn(ask([QUESTION])))).rejects.toMatchObject({
+      kind: "connection",
+      retryable: true,
+    });
+  });
+
+  it("needs a base URL for a custom service", async () => {
+    await expect(
+      connect(
+        { provider: "openai-compatible", service: "custom", languageModel: "local" },
+        { env: {}, credentials: noSavedCredentials },
+      ),
+    ).rejects.toMatchObject({ kind: "config" });
   });
 });

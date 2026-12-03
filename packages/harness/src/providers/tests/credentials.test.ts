@@ -1,6 +1,6 @@
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { defaultCredentialsFile, fileCredentialStore } from "../credentials.ts";
 import { connect } from "../index.ts";
@@ -44,6 +44,27 @@ describe("credentials", () => {
     if (process.platform !== "win32") {
       expect((await stat(file)).mode & 0o777).toBe(0o600);
     }
+  });
+
+  it("tightens a configuration folder that others can read", async () => {
+    const file = await temporaryFile();
+    await mkdir(dirname(file), { recursive: true, mode: 0o755 });
+
+    await fileCredentialStore(file).write("groq", { type: "api_key", apiKey: "gsk-2" });
+
+    if (process.platform !== "win32") {
+      expect((await stat(dirname(file))).mode & 0o777).toBe(0o700);
+    }
+  });
+
+  it("refuses to connect from an unreadable credentials file, saying why", async () => {
+    const file = await temporaryFile();
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, "not json");
+
+    await expect(
+      connect({ provider: "anthropic" }, { env: {}, credentials: fileCredentialStore(file) }),
+    ).rejects.toMatchObject({ kind: "config" });
   });
 
   it("reads nothing when no file has been written", async () => {
@@ -90,7 +111,7 @@ describe("credentials", () => {
     expect(connection.info).toEqual({
       provider: "openai",
       service: "openai",
-      model: "gpt-6.2-astra",
+      languageModel: "gpt-6.2-astra",
       toolUse: "strong",
     });
   });

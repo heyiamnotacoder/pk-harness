@@ -10,15 +10,15 @@ export interface ToolDefinition {
   readonly inputSchema: Readonly<Record<string, unknown>>;
 }
 
-/** One tool call the model asked for. */
+/** One tool call the language model asked for. */
 export interface ToolCall {
   /** The provider's id for this call; a tool result answers it by this id. */
   readonly id: string;
   readonly name: string;
-  /** The arguments exactly as the model wrote them (JSON text). */
+  /** The arguments exactly as the language model wrote them (JSON text). */
   readonly arguments: string;
   /**
-   * The parsed arguments, or `undefined` when the model did not write valid
+   * The parsed arguments, or `undefined` when the language model did not write valid
    * JSON. Validating them against the Tool's schema is the Agent loop's job.
    */
   readonly input: unknown;
@@ -64,7 +64,7 @@ export interface ToolResultsMessage {
 
 export type Message = UserMessage | AssistantMessage | ToolResultsMessage;
 
-/** How far the model should reason before answering; omitted means the provider's default. */
+/** How far the language model should reason before answering; omitted means the provider's default. */
 export type Effort = "low" | "medium" | "high";
 
 export interface TurnRequest {
@@ -79,8 +79,8 @@ export interface TurnRequest {
 
 /**
  * Why the turn ended:
- * - `end`: the model finished its answer.
- * - `tool_calls`: the model is waiting for the results of its tool calls.
+ * - `end`: the language model finished its answer.
+ * - `tool_calls`: the language model is waiting for the results of its tool calls.
  * - `max_tokens`: the output limit cut the turn short; tool calls may be incomplete.
  * - `refusal`: the provider declined to answer.
  * - `other`: anything else the provider reported (kept in `providerStopReason`).
@@ -102,8 +102,8 @@ export interface AssistantTurn extends AssistantMessage {
   readonly providerStopReason: string;
   /** Token usage, or `null` when the service did not report it. */
   readonly usage: Usage | null;
-  /** The model that produced the turn, as the provider named it. */
-  readonly model: string;
+  /** The language model that produced the turn, as the provider named it. */
+  readonly languageModel: string;
 }
 
 /**
@@ -119,7 +119,7 @@ export interface StreamOptions {
 }
 
 /**
- * How reliably a model uses tools. Weak models (local Ollama models, D13) get
+ * How reliably a language model uses tools. Weak ones (local Ollama models, D13) get
  * a warning in the interface and may need stricter handling in the loop.
  */
 export type ToolUseStrength = "strong" | "weak";
@@ -130,17 +130,19 @@ export interface ConnectionInfo {
   readonly provider: ProviderKind;
   /** The service behind the connection: `anthropic`, `openai`, or an OpenAI-compatible service such as `ollama`. */
   readonly service: string;
-  readonly model: string;
+  /** The language model's id at the provider, such as `claude-opus-5-5`. */
+  readonly languageModel: string;
   readonly toolUse: ToolUseStrength;
 }
 
-/** A connection to one model at one provider. */
+/** A connection to one language model at one provider. */
 export interface ProviderConnection {
   readonly info: ConnectionInfo;
   streamTurn(request: TurnRequest, options?: StreamOptions): AsyncIterable<TurnEvent>;
 }
 
 export type ProviderErrorKind =
+  | "config"
   | "auth"
   | "permission"
   | "not_found"

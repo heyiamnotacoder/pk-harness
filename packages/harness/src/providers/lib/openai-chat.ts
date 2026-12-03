@@ -13,8 +13,14 @@ import type {
   Usage,
 } from "../contract.ts";
 import { parseArguments } from "./arguments.ts";
+import { ProviderError } from "../contract.ts";
 import { toProviderError } from "./errors.ts";
-import { classifyOpenAIError } from "./openai-errors.ts";
+import {
+  classifyOpenAIError,
+  openAIClient,
+  toolResultText,
+  usageNetOfCache,
+} from "./openai-kit.ts";
 import type { Transport } from "./transport.ts";
 
 type ChatMessage = OpenAI.Chat.ChatCompletionMessageParam;
@@ -24,20 +30,15 @@ export function openAIChatConnection(
   options: { readonly apiKey: string; readonly baseURL: string; readonly serviceName: string },
   transport: Transport,
 ): ProviderConnection {
-  const client = new OpenAI({
-    apiKey: options.apiKey,
-    baseURL: options.baseURL,
-    ...(transport.fetch === undefined ? {} : { fetch: transport.fetch }),
-    ...(transport.maxRetries === undefined ? {} : { maxRetries: transport.maxRetries }),
-  });
+  const client = openAIClient(options.apiKey, options.baseURL, transport);
 
   return {
     info,
     async *streamTurn(request, streamOptions = {}): AsyncGenerator<TurnEvent> {
-      const turn = new TurnAccumulator(info.model);
+      const turn = new TurnAccumulator(info.languageModel);
       try {
         const stream = await client.chat.completions.create(
-          requestParams(info.model, request),
+          requestParams(info.languageModel, request),
           streamOptions.signal === undefined ? {} : { signal: streamOptions.signal },
         );
         for await (const chunk of stream) {
@@ -46,6 +47,13 @@ export function openAIChatConnection(
         }
       } catch (error) {
         throw toProviderError(options.serviceName, classifyOpenAIError(error));
+      }
+      if (!turn.finished) {
+        // Every service ends a turn with a finish reason; without one the stream was cut.
+        throw new ProviderError(
+          "connection",
+          `${options.serviceName}: the stream ended before the turn finished.`,
+        );
       }
       yield { type: "turn_end", turn: turn.finish() };
     },
@@ -90,7 +98,7 @@ function toChatMessages(message: Message): ChatMessage[] {
       return message.results.map((result) => ({
         role: "tool" as const,
         tool_call_id: result.callId,
-        content: result.isError ? `Error: ${result.content}` : result.content,
+        content: toolResultText(result),
       }));
     case "assistant":
       return [
@@ -133,13 +141,12 @@ class TurnAccumulator {
   add(chunk: OpenAI.Chat.ChatCompletionChunk): string {
     if (chunk.model !== "") this.#model = chunk.model;
     if (chunk.usage) {
-      const cached = chunk.usage.prompt_tokens_details?.cached_tokens ?? 0;
-      this.#usage = {
-        inputTokens: chunk.usage.prompt_tokens - cached,
-        outputTokens: chunk.usage.completion_tokens,
-        cacheReadTokens: cached,
-        cacheWriteTokens: 0,
-      };
+      this.#usage = usageNetOfCache({
+        input: chunk.usage.prompt_tokens,
+        cached: cachedPromptTokens(chunk.usage),
+        output: chunk.usage.completion_tokens,
+        cacheWrite: 0,
+      });
     }
     let text = "";
     for (const choice of chunk.choices) {
@@ -158,6 +165,11 @@ class TurnAccumulator {
     }
     this.#text += text;
     return text;
+  }
+
+  /** Whether the service has said why the turn ended. */
+  get finished(): boolean {
+    return this.#finishReason !== null;
   }
 
   finish(): AssistantTurn {
@@ -180,9 +192,17 @@ class TurnAccumulator {
       stopReason: stopReason(this.#finishReason, toolCalls.length > 0),
       providerStopReason: this.#finishReason ?? "none",
       usage: this.#usage,
-      model: this.#model,
+      languageModel: this.#model,
     };
   }
+}
+
+/** Cached prompt tokens, where OpenAI puts them or where DeepSeek does. */
+function cachedPromptTokens(usage: OpenAI.CompletionUsage): number {
+  const deepSeek = (usage as { prompt_cache_hit_tokens?: unknown }).prompt_cache_hit_tokens;
+  return (
+    usage.prompt_tokens_details?.cached_tokens ?? (typeof deepSeek === "number" ? deepSeek : 0)
+  );
 }
 
 function stopReason(finishReason: string | null, hasToolCalls: boolean): StopReason {
