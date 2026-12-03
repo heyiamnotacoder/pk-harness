@@ -40,12 +40,15 @@ async function sourceHash(dir: string): Promise<string> {
 
 async function hasR(): Promise<string | undefined> {
   try {
-    await run("Rscript", ["-e", 'quit(status = !requireNamespace("PKNCA", quietly = TRUE))']);
+    await run("Rscript", [
+      "-e",
+      'quit(status = !all(sapply(c("PKNCA", "jsonlite"), requireNamespace, quietly = TRUE)))',
+    ]);
     return undefined;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "ENOENT"
       ? "Rscript is not on PATH"
-      : "the PKNCA R package is not installed";
+      : "the PKNCA or jsonlite R package is not installed";
   }
 }
 

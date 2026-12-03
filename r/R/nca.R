@@ -5,8 +5,8 @@
 # the rows with EVID 0 and MDV 0; doses are the rows with EVID 1.
 #
 # Returns one entry per subject with Cmax, Tmax and AUClast (linear trapezoidal
-# rule over the interval from the first dose to the last measurable
-# concentration). Values PKNCA cannot compute are null.
+# rule from the subject's first dose to its last measurable concentration).
+# Values PKNCA cannot compute are null.
 nca <- function(params) {
   data <- params$data
   required <- c("ID", "TIME", "DV", "AMT", "EVID", "MDV")
@@ -27,7 +27,12 @@ nca <- function(params) {
 
   conc <- PKNCA::PKNCAconc(observations, DV ~ TIME | ID)
   dose <- PKNCA::PKNCAdose(doses, AMT ~ TIME | ID)
-  intervals <- data.frame(start = 0, end = Inf, cmax = TRUE, tmax = TRUE, auclast = TRUE)
+  # One interval per subject, from its first dose to the end of its records.
+  first_dose <- stats::aggregate(TIME ~ ID, data = doses, FUN = min)
+  intervals <- data.frame(
+    ID = first_dose$ID, start = first_dose$TIME, end = Inf,
+    cmax = TRUE, tmax = TRUE, auclast = TRUE
+  )
   nca_data <- PKNCA::PKNCAdata(conc, dose, intervals = intervals, options = list(auc.method = "linear"))
   results <- as.data.frame(PKNCA::pk.nca(nca_data))
 

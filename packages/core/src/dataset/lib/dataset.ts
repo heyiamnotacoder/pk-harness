@@ -1,4 +1,10 @@
-import { parseUnit, UnitError, type BaseDimension, type Unit } from "../../units/index.ts";
+import {
+  describeUnits,
+  parseUnit,
+  UnitError,
+  type BaseDimension,
+  type Unit,
+} from "../../units/index.ts";
 import type { Table } from "./table.ts";
 
 /** Where a Dataset's records came from (D30). */
@@ -17,12 +23,6 @@ const STANDARD_UNITS: Partial<Record<StandardColumn, readonly BaseDimension[]>> 
   TIME: ["time"],
   DV: ["concentration"],
   AMT: ["mass", "amount"],
-};
-
-const EXAMPLES: Readonly<Partial<Record<StandardColumn, string>>> = {
-  TIME: "a time unit such as h, min, d",
-  DV: "a concentration unit such as mg/L, ug/mL, ng/mL, umol/L",
-  AMT: "a mass unit such as mg, ug, ng, kg or an amount unit such as mmol, umol, nmol",
 };
 
 export interface DatasetColumn {
@@ -115,7 +115,7 @@ function resolveUnit(name: string, given: string | undefined, problems: string[]
     return null;
   }
   if (given === undefined) {
-    const hint = standard ? ` (${String(EXAMPLES[name])})` : "";
+    const hint = expected === undefined ? "" : ` (${describeUnits(expected)})`;
     problems.push(`Column ${name} needs a unit${hint}.`);
     return null;
   }

@@ -1,4 +1,4 @@
-import { ProjectError, type Project, type RunDraft, type RunRecord } from "../../project/index.ts";
+import type { Project, ProjectFile, RunDraft, RunRecord } from "../../project/index.ts";
 import type { RCallOptions, REngineVersions, RSession } from "../../rbridge/index.ts";
 import type { ToolContext } from "./contract.ts";
 import type { ToolRegistry } from "./registry.ts";
@@ -75,7 +75,7 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
         tool: { name: tool.name, version: tool.version },
         startedAt,
         finishedAt: new Date().toISOString(),
-        input: call.input,
+        input: call.recordedInput,
         versions: {
           pkh: options.pkhVersion,
           r: usedR && engineVersions !== undefined ? { ...engineVersions } : null,
@@ -83,26 +83,28 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
         ...outcome,
       });
 
+      let draft: RunDraft;
+      let files: readonly ProjectFile[] = [];
       try {
         const result = await call.execute(context);
-        const draft = record({
+        files = result.files ?? [];
+        draft = record({
           status: "succeeded",
           summary: result.summary,
           output: result.output,
           datasetFingerprint: result.datasetFingerprint ?? null,
         });
-        return await project.recordRun(draft, result.files ?? []);
       } catch (error) {
-        if (error instanceof ProjectError) throw error;
         const message = error instanceof Error ? error.message : String(error);
-        const draft = record({
+        draft = record({
           status: "failed",
           summary: message.split("\n", 1)[0] ?? message,
           error: { message },
           datasetFingerprint: null,
         });
-        return project.recordRun(draft, []);
       }
+      // Outside the try: failing to record a Run is the caller's error, not the Tool's.
+      return project.recordRun(draft, files);
     },
 
     async close() {

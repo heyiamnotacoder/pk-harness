@@ -78,7 +78,7 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May dep
 
 ### Where numbers come from
 
-Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), including Dataset Profile statistics and plots. TypeScript validates, orchestrates, records and renders. This puts Dataset Profile statistics in R, where D12 and ADR-0004 had listed the Profile under TypeScript; both now carry that amendment, because D25 rules out reimplementing calculations in TypeScript and the Profile's plots need R anyway. The one place TypeScript transforms values is de-identification (D12, D36): turning calendar dates into time since first dose and date of birth into age, before anything is written. These are data preparation, covered by their own tests, not analysis results.
+Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), including Dataset Profile statistics and plots. TypeScript validates, orchestrates, records and renders. This puts Dataset Profile statistics in R, where D12 and ADR-0004 had listed the Profile under TypeScript; both now carry that amendment, because D25 rules out reimplementing calculations in TypeScript and the Profile's plots need R anyway. The one place TypeScript transforms values is de-identification (D12, D36): turning calendar dates into time since first dose and date of birth into age, before anything is written. These are data preparation, covered by their own tests, not analysis results. Counting records (subjects, doses, observations) to describe a Dataset or a Run is bookkeeping, not analysis, and may happen in TypeScript.
 
 ## Modules of `@pkh/cli`
 

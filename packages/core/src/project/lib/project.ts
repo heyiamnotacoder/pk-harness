@@ -96,15 +96,14 @@ class FolderProject implements Project {
   }
 
   async recordRun(draft: RunDraft, files: readonly ProjectFile[]): Promise<RunRecord> {
-    const paths = files.map((file) => this.#checkWritable(file.path));
+    const writes = files.map((file) => ({ ...file, path: this.#checkWritable(file.path) }));
+    const paths = writes.map((write) => write.path);
     const id = await this.#nextRunId();
     const record: RunRecord = { ...draft, id, files: paths };
     const recordPath = `${PROJECT_LAYOUT.runs}/${id}/run.json`;
     const all = [...paths, recordPath];
     try {
-      for (const [index, file] of files.entries()) {
-        await this.#write(paths[index] ?? file.path, file.content);
-      }
+      for (const write of writes) await this.#write(write.path, write.content);
       await this.#write(recordPath, `${JSON.stringify(record, null, 2)}\n`);
       const status = draft.status === "failed" ? " (failed)" : "";
       await this.#git.commit(all, `Run ${id} ${draft.tool.name}${status}: ${draft.summary}`);
@@ -131,14 +130,16 @@ class FolderProject implements Project {
   /** Normalise a Project-relative path a Run may write, refusing anything outside its own files. */
   #checkWritable(path: string): string {
     const normalized = normalize(path).split(sep).join("/");
-    const top = normalized.split("/")[0];
+    // Compared case-insensitively: macOS and Windows file systems ignore case.
+    const lower = normalized.toLowerCase();
+    const top = lower.split("/")[0];
     if (
       isAbsolute(path) ||
-      normalized.startsWith("../") ||
-      normalized === ".." ||
+      lower.startsWith("../") ||
+      lower === ".." ||
       top === ".git" ||
       top === PROJECT_LAYOUT.runs ||
-      normalized === PROJECT_LAYOUT.marker
+      lower === PROJECT_LAYOUT.marker.toLowerCase()
     ) {
       throw new ProjectError(`A Run may not write "${path}".`);
     }

@@ -89,7 +89,13 @@ describe("recording a Run", () => {
 
   test("refuses files outside the Project or inside its records", async () => {
     const project = await initProject(dir);
-    for (const path of ["../escape.txt", "/etc/passwd", ".git/config", "runs/0001/run.json"]) {
+    for (const path of [
+      "../escape.txt",
+      "/etc/passwd",
+      ".git/config",
+      ".GIT/config",
+      "Runs/0001/run.json",
+    ]) {
       await expect(project.recordRun(draft, [{ path, content: "" }])).rejects.toThrow(ProjectError);
     }
     expect(await git(dir, "log", "--format=%s")).toBe("Create pk-harness Project");

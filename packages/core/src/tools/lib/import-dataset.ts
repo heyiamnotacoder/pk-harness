@@ -88,6 +88,9 @@ export const importDataset = defineTool({
       datasetFingerprint: sourceFingerprint,
     };
   },
+  // The original file's path may hold an Identifier, so the Run records only its
+  // fingerprint (D22, in the output and datasetFingerprint), never the path.
+  recordedInput: ({ origin, mapping, units }) => ({ origin, mapping, units }),
   // Counts, column names and units only: no row-level values.
   agentView: (result) => result,
 });

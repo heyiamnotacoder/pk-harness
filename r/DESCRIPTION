@@ -12,4 +12,5 @@ Depends: R (>= 4.1.0)
 Imports:
     jsonlite,
     PKNCA,
+    stats,
     utils

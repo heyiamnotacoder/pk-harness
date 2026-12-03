@@ -82,6 +82,8 @@ describe.runIf(inject("rAvailable"))("from a public CSV to a committed NCA Run",
     });
     expect(run.datasetFingerprint).toBe(fingerprint);
     expect(run.versions.r).toBeNull();
+    // The original's path may hold an Identifier: the Run records the fingerprint instead (D22).
+    expect(JSON.stringify(run)).not.toContain(theophylline);
     expect(run.files).toEqual(["dataset/dataset.csv", "dataset/dataset.json"]);
     expect(JSON.parse(await project.readText("dataset/dataset.json"))).toMatchObject({
       sourceFingerprint: fingerprint,
@@ -108,6 +110,15 @@ describe.runIf(inject("rAvailable"))("from a public CSV to a committed NCA Run",
       expect(subject.tmax).toBe(expected?.tmax);
       expect(subject.auclast).toBeCloseTo(expected?.auclast ?? Number.NaN, 9);
     });
+    // The Run names the Project Dataset it read: its stored files, not the original.
+    const stored = await Promise.all(
+      ["dataset/dataset.csv", "dataset/dataset.json"].map((path) => project.readText(path)),
+    );
+    const datasetHash = createHash("sha256")
+      .update(stored[0] ?? "")
+      .update("\0")
+      .update(stored[1] ?? "");
+    expect(run.datasetFingerprint).toBe(`sha256:${datasetHash.digest("hex")}`);
     expect(run.versions.r?.packages).toHaveProperty("PKNCA");
     expect(run.versions.r?.packages).toHaveProperty("pkharness");
   });

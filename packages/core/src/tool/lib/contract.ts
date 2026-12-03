@@ -37,6 +37,12 @@ export interface ToolDefinition<Input, Output> {
   readonly output: z.ZodType<Output>;
   execute(input: Input, context: ToolContext): Promise<ToolResult<Output>>;
   /**
+   * What of the input is written to the Run, when that must differ from the
+   * input itself: for example, a path to the user's original file, which may
+   * hold an Identifier (D22). Default: the whole validated input.
+   */
+  recordedInput?(input: Input): unknown;
+  /**
    * What of the output the Agent may see (ADR-0002). Called on validated
    * output only; the Agent never receives the raw output.
    */
@@ -45,8 +51,8 @@ export interface ToolDefinition<Input, Output> {
 
 /** A call to a Tool whose input has been validated, ready to execute. */
 export interface PreparedCall {
-  /** The validated input, as recorded in the Run. */
-  readonly input: unknown;
+  /** The validated input as recorded in the Run (see ToolDefinition.recordedInput). */
+  readonly recordedInput: unknown;
   /** Execute the Tool. Its output is validated against the output schema. */
   execute(context: ToolContext): Promise<ToolResult<unknown>>;
 }
@@ -102,7 +108,7 @@ export function defineTool<Input, Output>(definition: ToolDefinition<Input, Outp
       }
       const input = parsed.data;
       return {
-        input,
+        recordedInput: definition.recordedInput?.(input) ?? input,
         async execute(context) {
           const result = await definition.execute(input, context);
           return { ...result, output: parseOutput(result.output) };

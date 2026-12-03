@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { parseUnit } from "../../units/index.ts";
 import { DATASET_ORIGINS, type Dataset } from "./dataset.ts";
@@ -64,13 +65,29 @@ export function decodeDataset(csv: string, metadata: string): Dataset {
     values: Object.fromEntries(
       names.map((name, index) => [
         name,
-        cells.map((row) => {
+        cells.map((row, rowIndex) => {
           const cell = row[index] ?? MISSING;
-          return cell === MISSING ? null : Number(cell);
+          if (cell === MISSING) return null;
+          const value = Number(cell);
+          if (!Number.isFinite(value)) {
+            throw new Error(
+              `The stored Dataset is damaged: row ${String(rowIndex + 1)}, column ${name} holds "${cell}".`,
+            );
+          }
+          return value;
         }),
       ]),
     ),
     origin: meta.origin,
     sourceFingerprint: meta.sourceFingerprint,
   };
+}
+
+/**
+ * Fingerprint of a stored Dataset: SHA-256 over its table and description, so
+ * two imports of one file with different mappings or units differ.
+ */
+export function fingerprintDataset(encoded: EncodedDataset): string {
+  const hash = createHash("sha256").update(encoded.csv).update("\0").update(encoded.metadata);
+  return `sha256:${hash.digest("hex")}`;
 }

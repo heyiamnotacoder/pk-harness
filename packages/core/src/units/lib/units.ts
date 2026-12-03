@@ -153,7 +153,8 @@ function lookupRatio(text: string): Unit | undefined {
   return undefined;
 }
 
-function describeExpected(dimensions: readonly BaseDimension[]): string {
+/** Describe acceptable units for people, such as "a time unit such as h, min, d". */
+export function describeUnits(dimensions: readonly BaseDimension[]): string {
   return dimensions
     .map((dimension) => `${ARTICLE[dimension]} ${dimension} unit such as ${EXAMPLES[dimension]}`)
     .join(" or ");
@@ -171,11 +172,11 @@ export function parseUnit(text: string, options: ParseUnitOptions = {}): Unit {
   const expected = options.expect;
   if (unit === undefined) {
     const accepted = expected ?? (Object.keys(EXAMPLES) as BaseDimension[]);
-    throw new UnitError(`Unrecognised unit "${trimmed}". Use ${describeExpected(accepted)}.`);
+    throw new UnitError(`Unrecognised unit "${trimmed}". Use ${describeUnits(accepted)}.`);
   }
   if (expected !== undefined && !(expected as readonly string[]).includes(unit.dimension)) {
     throw new UnitError(
-      `"${trimmed}" is ${ARTICLE[unit.dimension as BaseDimension]} ${unit.dimension} unit; expected ${describeExpected(expected)}.`,
+      `"${trimmed}" is ${ARTICLE[unit.dimension as BaseDimension]} ${unit.dimension} unit; expected ${describeUnits(expected)}.`,
     );
   }
   return unit;

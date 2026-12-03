@@ -31,7 +31,7 @@ export const nca = defineTool({
   input: z.object({}).strict(),
   output,
   async execute(_input, { project, r, signal }) {
-    const dataset = await readProjectDataset(project);
+    const { dataset, fingerprint } = await readProjectDataset(project);
     const unitOf = (name: string) => {
       const unit = dataset.columns.find((column) => column.name === name)?.unit;
       if (unit === undefined || unit === null)
@@ -54,7 +54,7 @@ export const nca = defineTool({
         subjects: result.subjects,
       },
       summary: `Cmax, Tmax and AUClast for ${String(result.subjects.length)} subjects`,
-      datasetFingerprint: dataset.sourceFingerprint,
+      datasetFingerprint: fingerprint,
     };
   },
   // Per-subject results under the Dataset's pseudonymous IDs (ADR-0002).
