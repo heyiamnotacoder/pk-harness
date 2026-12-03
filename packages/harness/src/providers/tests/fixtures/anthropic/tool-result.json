@@ -1,0 +1,104 @@
+{
+  "source": "written by hand from the vendor's documented wire format; re-record with PKH_RECORD=1",
+  "request": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "body": {
+      "model": "claude-opus-5-5",
+      "max_tokens": 64000,
+      "cache_control": {
+        "type": "ephemeral"
+      },
+      "system": "You are a pharmacometrics assistant. Every number comes from a Tool.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Run an NCA on the theophylline dataset."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": "",
+              "signature": "EqQBCkYIDhgCKkDx7Qm0sYz3QkPq1v9pKXwP2hT8nN4rJ6bLcV0aGfE5uYtR1sW3oZ8iM7kHjDcA9xBnQeLpUyIg"
+            },
+            {
+              "type": "text",
+              "text": "I'll run the NCA on theophylline.",
+              "citations": null
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_01A09q90qw90lq917835lq9",
+              "name": "nca",
+              "input": {
+                "dataset": "theophylline"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+              "content": "{\"subjects\":12,\"cmax\":{\"median\":8.6,\"unit\":\"mg/L\"}}",
+              "is_error": false
+            }
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "name": "nca",
+          "description": "Non-compartmental analysis: Cmax, Tmax and AUClast per subject.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "dataset": {
+                "type": "string",
+                "description": "Dataset name"
+              }
+            },
+            "required": ["dataset"],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "stream": true,
+      "output_config": {
+        "effort": "high"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/event-stream; charset=utf-8",
+    "body": [
+      "event: message_start",
+      "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_01XFDUDYJgAACzvnptvVoYEL\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":96,\"output_tokens\":1,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":2242}}}",
+      "",
+      "event: content_block_start",
+      "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\",\"citations\":null}}",
+      "",
+      "event: content_block_delta",
+      "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Median Cmax across the 12 subjects \"}}",
+      "",
+      "event: content_block_delta",
+      "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"is 8.6 mg/L.\"}}",
+      "",
+      "event: content_block_stop",
+      "data: {\"type\":\"content_block_stop\",\"index\":0}",
+      "",
+      "event: message_delta",
+      "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":19}}",
+      "",
+      "event: message_stop",
+      "data: {\"type\":\"message_stop\"}",
+      "",
+      ""
+    ]
+  }
+}

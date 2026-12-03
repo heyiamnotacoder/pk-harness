@@ -92,6 +92,8 @@ To be confirmed in the milestone 2 spec.
 | `playbooks` | Loading Playbooks: names and descriptions into the system prompt, full text on demand (D24). |
 | `conversation` | System prompt and its version, transcripts saved to the Project (D33), and compaction from Project records (D31). |
 
+`providers` is built (M2-1, issue #14) and depends on no other module. Its entry points are `index.ts` (the provider-neutral contract and `connect`) and `credentials.ts` (the API-key store in the user's configuration directory). Anthropic connects over the Messages API, OpenAI over the Responses API (which Sign in with ChatGPT also speaks), and OpenAI-compatible services over Chat Completions. Its tests replay HTTP exchanges through the kits' `fetch` option and check the request sent as well as the response parsed. The first exchanges were written by hand from each vendor's documented wire format (each fixture's `source` says which); running the tests with `PKH_RECORD=1` and real API keys replaces them with live recordings.
+
 The terminal UI lives in `@pkh/cli` and talks to `harness` through an event stream, so a GUI can later replace it without touching the loop.
 
 ## The R package

@@ -1,0 +1,52 @@
+{
+  "source": "written by hand from the vendor's documented wire format; re-record with PKH_RECORD=1",
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "body": {
+      "model": "gpt-6.2-astra",
+      "stream": true,
+      "store": false,
+      "include": ["reasoning.encrypted_content"],
+      "instructions": "You are a pharmacometrics assistant. Every number comes from a Tool.",
+      "input": [
+        {
+          "role": "user",
+          "content": "Run an NCA on the theophylline dataset."
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "name": "nca",
+          "description": "Non-compartmental analysis: Cmax, Tmax and AUClast per subject.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "dataset": {
+                "type": "string",
+                "description": "Dataset name"
+              }
+            },
+            "required": ["dataset"],
+            "additionalProperties": false
+          },
+          "strict": false
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/event-stream; charset=utf-8",
+    "body": [
+      "event: response.created",
+      "data: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp_68af4030592c81938ec0a5fbab4a3e9f\",\"object\":\"response\",\"created_at\":1764787200,\"status\":\"in_progress\",\"background\":false,\"error\":null,\"incomplete_details\":null,\"instructions\":\"You are a pharmacometrics assistant. Every number comes from a Tool.\",\"max_output_tokens\":null,\"model\":\"gpt-6.2-astra\",\"output\":[],\"parallel_tool_calls\":true,\"previous_response_id\":null,\"reasoning\":{\"effort\":\"medium\",\"summary\":null},\"store\":false,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"nca\",\"description\":\"Non-compartmental analysis: Cmax, Tmax and AUClast per subject.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"dataset\":{\"type\":\"string\",\"description\":\"Dataset name\"}},\"required\":[\"dataset\"],\"additionalProperties\":false},\"strict\":false}],\"top_p\":1.0,\"truncation\":\"disabled\",\"usage\":null,\"metadata\":{}}}",
+      "",
+      "event: error",
+      "data: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"rate_limit_exceeded\",\"message\":\"Rate limit reached for gpt-6.2-astra in organization org-test on tokens per min (TPM).\",\"param\":null}",
+      "",
+      ""
+    ]
+  }
+}

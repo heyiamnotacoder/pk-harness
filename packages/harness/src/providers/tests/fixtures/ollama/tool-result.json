@@ -1,0 +1,81 @@
+{
+  "source": "written by hand from the vendor's documented wire format; re-record with PKH_RECORD=1",
+  "request": {
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "body": {
+      "model": "qwen3:8b",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a pharmacometrics assistant. Every number comes from a Tool."
+        },
+        {
+          "role": "user",
+          "content": "Run an NCA on the theophylline dataset."
+        },
+        {
+          "role": "assistant",
+          "content": "Running the NCA.",
+          "tool_calls": [
+            {
+              "id": "call_b9k2xq7d",
+              "type": "function",
+              "function": {
+                "name": "nca",
+                "arguments": "{\"dataset\":\"theophylline\"}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_b9k2xq7d",
+          "content": "Error: Dataset \"theophylline\" is not in this Project."
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "nca",
+            "description": "Non-compartmental analysis: Cmax, Tmax and AUClast per subject.",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "dataset": {
+                  "type": "string",
+                  "description": "Dataset name"
+                }
+              },
+              "required": ["dataset"],
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "max_tokens": 2000
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/event-stream",
+    "body": [
+      "data: {\"id\":\"chatcmpl-417\",\"object\":\"chat.completion.chunk\",\"created\":1764787200,\"model\":\"qwen3:8b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Median Cmax is \"},\"finish_reason\":null}]}",
+      "",
+      "data: {\"id\":\"chatcmpl-417\",\"object\":\"chat.completion.chunk\",\"created\":1764787200,\"model\":\"qwen3:8b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"8.6 mg/L.\"},\"finish_reason\":null}]}",
+      "",
+      "data: {\"id\":\"chatcmpl-417\",\"object\":\"chat.completion.chunk\",\"created\":1764787200,\"model\":\"qwen3:8b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":\"stop\"}]}",
+      "",
+      "data: {\"id\":\"chatcmpl-417\",\"object\":\"chat.completion.chunk\",\"created\":1764787200,\"model\":\"qwen3:8b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[],\"usage\":{\"prompt_tokens\":260,\"completion_tokens\":12,\"total_tokens\":272}}",
+      "",
+      "data: [DONE]",
+      "",
+      ""
+    ]
+  }
+}
