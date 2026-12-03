@@ -42,6 +42,9 @@ const MODULE_LAYERS = {
   harness: {
     providers: [],
   },
+  cli: {
+    commands: [],
+  },
 };
 
 /** @type {import('dependency-cruiser').IConfiguration} */

@@ -1,0 +1,122 @@
+import { z } from "zod";
+import type { Project, ProjectFile } from "../../project/index.ts";
+import type { RCallOptions } from "../../rbridge/index.ts";
+
+/** What a Tool may use while it runs. */
+export interface ToolContext {
+  /** The Project the Tool runs in, for reading its files. Tools never write directly. */
+  readonly project: Project;
+  /** The R engine. R starts on the first call, so Tools that do not use R never start it. */
+  readonly r: {
+    call(method: string, params: unknown, options?: RCallOptions): Promise<unknown>;
+  };
+  /** Cancels the Tool. */
+  readonly signal?: AbortSignal;
+}
+
+/** What a Tool returns. The runner writes `files` and the Run, then commits them together. */
+export interface ToolResult<Output> {
+  readonly output: Output;
+  /** One line for people, used in the Run's commit message. */
+  readonly summary: string;
+  /** Files to write into the Project. Written only if the Tool succeeds. */
+  readonly files?: readonly ProjectFile[];
+  /** Fingerprint of the Dataset the Tool read or created. */
+  readonly datasetFingerprint?: string | null;
+}
+
+/** A Tool as its author writes it, with typed input and output. */
+export interface ToolDefinition<Input, Output> {
+  /** Kebab-case, unique: the CLI command, the Agent's tool name and the MCP tool name derive from it. */
+  readonly name: string;
+  /** For people and for the Agent: what the Tool does and when to use it. */
+  readonly description: string;
+  /** Recorded in every Run. Bump it whenever the Tool's results could change. */
+  readonly version: string;
+  readonly input: z.ZodType<Input>;
+  readonly output: z.ZodType<Output>;
+  execute(input: Input, context: ToolContext): Promise<ToolResult<Output>>;
+  /**
+   * What of the input is written to the Run, when that must differ from the
+   * input itself: for example, a path to the user's original file, which may
+   * hold an Identifier (D22). Default: the whole validated input.
+   */
+  recordedInput?(input: Input): unknown;
+  /**
+   * What of the output the Agent may see (ADR-0002). Called on validated
+   * output only; the Agent never receives the raw output.
+   */
+  agentView(output: Output): unknown;
+}
+
+/** A call to a Tool whose input has been validated, ready to execute. */
+export interface PreparedCall {
+  /** The validated input as recorded in the Run (see ToolDefinition.recordedInput). */
+  readonly recordedInput: unknown;
+  /** Execute the Tool. Its output is validated against the output schema. */
+  execute(context: ToolContext): Promise<ToolResult<unknown>>;
+}
+
+/** A Tool with its types erased, as the registry and runner hold it. */
+export interface Tool {
+  readonly name: string;
+  readonly description: string;
+  readonly version: string;
+  /** JSON Schemas of the input and output, for provider tool calling (D19) and MCP. */
+  readonly jsonSchema: { readonly input: unknown; readonly output: unknown };
+  /** Validate raw input. Throws ToolInputError; invalid input never reaches execution. */
+  prepare(rawInput: unknown): PreparedCall;
+  /** Validate an output and return what the Agent may see of it. */
+  agentView(output: unknown): unknown;
+}
+
+/** The input did not match the Tool's input schema. */
+export class ToolInputError extends Error {
+  override readonly name = "ToolInputError";
+}
+
+/** The Tool produced output that does not match its output schema: a bug in the Tool. */
+export class ToolOutputError extends Error {
+  override readonly name = "ToolOutputError";
+}
+
+/** Define a Tool. The returned Tool validates input before execution and output after it. */
+export function defineTool<Input, Output>(definition: ToolDefinition<Input, Output>): Tool {
+  const parseOutput = (output: unknown): Output => {
+    const parsed = definition.output.safeParse(output);
+    if (!parsed.success) {
+      throw new ToolOutputError(
+        `${definition.name} produced invalid output:\n${z.prettifyError(parsed.error)}`,
+      );
+    }
+    return parsed.data;
+  };
+  return {
+    name: definition.name,
+    description: definition.description,
+    version: definition.version,
+    jsonSchema: {
+      input: z.toJSONSchema(definition.input, { io: "input" }),
+      output: z.toJSONSchema(definition.output, { io: "output" }),
+    },
+    prepare(rawInput) {
+      const parsed = definition.input.safeParse(rawInput);
+      if (!parsed.success) {
+        throw new ToolInputError(
+          `Invalid input for ${definition.name}:\n${z.prettifyError(parsed.error)}`,
+        );
+      }
+      const input = parsed.data;
+      return {
+        recordedInput: definition.recordedInput?.(input) ?? input,
+        async execute(context) {
+          const result = await definition.execute(input, context);
+          return { ...result, output: parseOutput(result.output) };
+        },
+      };
+    },
+    agentView(output) {
+      return definition.agentView(parseOutput(output));
+    },
+  };
+}

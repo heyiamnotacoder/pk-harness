@@ -1,0 +1,29 @@
+import { decodeDataset, fingerprintDataset, type Dataset } from "../../dataset/index.ts";
+import { PROJECT_LAYOUT, type Project } from "../../project/index.ts";
+
+/** Where a Project keeps its Dataset (milestone 1: one Dataset per Project). */
+export const DATASET_FILES = {
+  table: `${PROJECT_LAYOUT.dataset}/dataset.csv`,
+  metadata: `${PROJECT_LAYOUT.dataset}/dataset.json`,
+} as const;
+
+/** The Project's Dataset, with the fingerprint of its stored files. */
+export interface ProjectDataset {
+  readonly dataset: Dataset;
+  readonly fingerprint: string;
+}
+
+/** Read the Project's Dataset, or explain how to import one. */
+export async function readProjectDataset(project: Project): Promise<ProjectDataset> {
+  if (!(await project.exists(DATASET_FILES.metadata))) {
+    throw new Error("This Project has no Dataset yet. Import one first with `pkh import`.");
+  }
+  const encoded = {
+    csv: await project.readText(DATASET_FILES.table),
+    metadata: await project.readText(DATASET_FILES.metadata),
+  };
+  return {
+    dataset: decodeDataset(encoded.csv, encoded.metadata),
+    fingerprint: fingerprintDataset(encoded),
+  };
+}

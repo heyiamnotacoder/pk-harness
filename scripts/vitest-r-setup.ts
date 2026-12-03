@@ -1,0 +1,73 @@
+// Vitest global setup: make the pkharness R engine available to tests.
+//
+// Installs the R package from r/ into a cache library (only when its sources
+// changed) and tells tests whether R with PKNCA is available. Tests that need
+// R are skipped without it locally, with a warning; in CI they must run, so a
+// missing R fails the suite.
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { promisify } from "node:util";
+import type { TestProject } from "vitest/node";
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    rAvailable: boolean;
+  }
+}
+
+const run = promisify(execFile);
+const root = join(import.meta.dirname, "..");
+/** Must match R_LIBS in vitest.config.ts. */
+const rLibrary = join(root, "node_modules", ".cache", "pkh-r-library");
+
+async function sourceHash(dir: string): Promise<string> {
+  const hash = createHash("sha256");
+  const walk = async (current: string): Promise<void> => {
+    const entries = (await readdir(current, { withFileTypes: true })).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    for (const entry of entries) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) await walk(path);
+      else hash.update(relative(dir, path)).update(await readFile(path));
+    }
+  };
+  await walk(dir);
+  return hash.digest("hex");
+}
+
+async function hasR(): Promise<string | undefined> {
+  try {
+    await run("Rscript", [
+      "-e",
+      'quit(status = !all(sapply(c("PKNCA", "jsonlite"), requireNamespace, quietly = TRUE)))',
+    ]);
+    return undefined;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT"
+      ? "Rscript is not on PATH"
+      : "the PKNCA or jsonlite R package is not installed";
+  }
+}
+
+export default async function setup(project: TestProject): Promise<void> {
+  const missing = await hasR();
+  if (missing !== undefined) {
+    if (process.env.CI !== undefined) throw new Error(`Tests need R with PKNCA, but ${missing}.`);
+    process.stderr.write(`\n⚠ Skipping tests that need R: ${missing}.\n\n`);
+    project.provide("rAvailable", false);
+    return;
+  }
+  const sources = join(root, "r");
+  const stamp = join(rLibrary, ".source-hash");
+  const hash = await sourceHash(sources);
+  const installed = await readFile(stamp, "utf8").catch(() => "");
+  if (installed !== hash) {
+    await mkdir(rLibrary, { recursive: true });
+    await run("R", ["CMD", "INSTALL", "--no-test-load", `--library=${rLibrary}`, sources]);
+    await writeFile(stamp, hash);
+  }
+  project.provide("rAvailable", true);
+}
