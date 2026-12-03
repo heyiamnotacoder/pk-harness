@@ -33,7 +33,7 @@ Three layers, built core first:
 | D9 | **Own harness, built from scratch.** Our own agent loop, Tools, permissions, terminal interface and provider connections. We do not build on pi or its pi-ai library. Replaces the plan to wrap Claude Code ([ADR-0003](adr/0003-drive-unmodified-claude-cli.md), superseded). See [ADR-0005](adr/0005-own-provider-layer.md). | v1 | |
 | D10 | **Prior art.** Study nlmixr2llm (BSD-3) for model-building heuristics; do not depend on it. | v1 | |
 | D11 | **Layering.** PK core, then harness, then adapters (see Architecture). Tools are native to the harness; MCP is only an adapter for other harnesses. | v1: core and harness | MCP adapter, GUI |
-| D12 | **Language.** TypeScript (Node) for the harness, Tools, de-identification, Dataset Profile and reports; R for computation. No Python. See [ADR-0004](adr/0004-typescript-harness-r-engine.md). | v1 | |
+| D12 | **Language.** TypeScript (Node) for the harness, Tools, de-identification and reports; R for computation, including the Dataset Profile's statistics and plots. No Python. See [ADR-0004](adr/0004-typescript-harness-r-engine.md). _Amended 2026-12-03:_ the Profile was listed under TypeScript, which contradicted D25. | v1 | |
 | D13 | **AI accounts.** API keys for any provider; Sign in with ChatGPT (allowed by OpenAI for open-source projects); local models through Ollama, marked weak at tool use. Claude subscription users reach the Tools through the MCP adapter inside Claude Code. | v1: API keys, ChatGPT sign-in, Ollama | MCP adapter; ask Anthropic for approval of Claude subscription login |
 | D14 | **Version control.** Each Project is a git repository and each Run is a commit. Users see a Model History tree, can compare any two Runs and roll back to any earlier one. | v1 | |
 | D15 | **Permission Modes.** Two modes the user can toggle: Strict (Tools only) and Open (shell and code access, each command approved by the user). Open mode is the experiment for the "strong system prompt" approach; the two modes are compared in validation arm 3. The toggle works on public and simulated Datasets and is locked to Strict on patient-derived ones (see D30). | v1 | Tools-only everywhere if Open mode misbehaves; Open mode on one's own patient data with typed confirmation and a permanent Project mark |
@@ -96,4 +96,4 @@ Software and validation paper, targeting *CPT: Pharmacometrics & Systems Pharmac
 
 - The product's real name (`pkh` is a placeholder). Does not block milestone 1.
 
-The design session closed on 2026-12-04 with every other branch decided. Next step: plan milestone 1.
+The design session closed on 2026-12-04 with every other branch decided. The build plan and work units are in [PLAN.md](PLAN.md); the code layout is in [ARCHITECTURE.md](ARCHITECTURE.md).

@@ -1,0 +1,10 @@
+Package: pkharness
+Title: R Engine for pk-harness
+Version: 0.0.0
+Authors@R: person("pk-harness contributors", role = c("aut", "cre"), email = "noreply@example.invalid")
+Description: The R side of pk-harness. Runs the pharmacometric calculations
+    (PKNCA for non-compartmental analysis, nlmixr2 and rxode2 for population
+    modelling and simulation) on request from the TypeScript harness, which talks
+    to it only through JSON messages between processes.
+License: GPL-3
+Encoding: UTF-8

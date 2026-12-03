@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+LICENSE
+r/LICENSE.md
+.agents/
+.claude/
+skills-lock.json
+# Prose docs are hand-written; padded tables make their diffs noisy.
+*.md
