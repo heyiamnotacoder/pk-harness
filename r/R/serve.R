@@ -1,0 +1,59 @@
+# The JSON protocol between pk-harness (Node) and this package.
+#
+# Node starts `Rscript -e "pkharness::serve()"` and talks to it over stdin and
+# stdout, one JSON object per line:
+#
+#   R -> Node, once at start:  {"ready": {"r": "4.4.1", "packages": {...}}}
+#   Node -> R, per request:    {"id": 1, "method": "nca", "params": {...}}
+#   R -> Node, per request:    {"id": 1, "result": ...}
+#                          or  {"id": 1, "error": {"message": "..."}}
+#
+# Anything a method or a package prints is diverted to stderr, so stdout carries
+# protocol lines only. The loop ends when stdin closes.
+
+#' Serve pk-harness requests on stdin and stdout until stdin closes.
+#'
+#' @param input,output Connections to read requests from and write responses to.
+#' @export
+serve <- function(input = file("stdin"), output = stdout()) {
+  if (!isOpen(input)) open(input, "r")
+  send(output, list(ready = engine_versions()))
+  repeat {
+    line <- readLines(input, n = 1L, warn = FALSE)
+    if (length(line) == 0L) break
+    if (!nzchar(trimws(line))) next
+    send(output, handle_request(line))
+  }
+  invisible(NULL)
+}
+
+handle_request <- function(line) {
+  request <- tryCatch(
+    jsonlite::fromJSON(line, simplifyVector = TRUE, simplifyDataFrame = FALSE, simplifyMatrix = FALSE),
+    error = function(e) NULL
+  )
+  if (!is.list(request) || is.null(request$id)) {
+    return(list(id = NULL, error = list(message = "Malformed request: expected a JSON object with an id.")))
+  }
+  method <- engine_methods[[as.character(request$method %||% "")]]
+  if (is.null(method)) {
+    return(list(id = request$id, error = list(message = sprintf("Unknown method '%s'.", request$method %||% ""))))
+  }
+  outcome <- NULL
+  printed <- utils::capture.output(
+    outcome <- tryCatch(
+      list(result = method(request$params %||% list())),
+      error = function(e) list(error = list(message = conditionMessage(e)))
+    )
+  )
+  if (length(printed) > 0L) writeLines(printed, con = stderr())
+  c(list(id = request$id), outcome)
+}
+
+send <- function(output, message) {
+  json <- jsonlite::toJSON(message, auto_unbox = TRUE, null = "null", na = "null", digits = NA)
+  writeLines(json, con = output)
+  flush(output)
+}
+
+`%||%` <- function(x, y) if (is.null(x)) y else x

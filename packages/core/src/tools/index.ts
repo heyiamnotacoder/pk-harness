@@ -1,0 +1,9 @@
+import type { Tool } from "../tool/index.ts";
+import { importDataset } from "./lib/import-dataset.ts";
+import { nca } from "./lib/nca.ts";
+
+/** Every Tool pk-harness ships, in the order they are listed to users. */
+export const builtinTools: readonly Tool[] = [importDataset, nca];
+
+export type { ImportDatasetOutput } from "./lib/import-dataset.ts";
+export type { NcaOutput } from "./lib/nca.ts";

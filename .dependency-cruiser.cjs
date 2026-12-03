@@ -38,6 +38,9 @@ const MODULE_LAYERS = {
     report: ["project"],
     tools: ["tool", "dataset", "units", "report", "project"],
   },
+  cli: {
+    commands: [],
+  },
 };
 
 /** @type {import('dependency-cruiser').IConfiguration} */

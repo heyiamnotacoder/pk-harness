@@ -1,7 +1,65 @@
 import packageJson from "../package.json" with { type: "json" };
+import { createRSession, type RSessionOptions } from "./rbridge/index.ts";
+import {
+  createToolRegistry,
+  createToolRunner,
+  type ToolRegistry,
+  type ToolRunner,
+} from "./tool/index.ts";
+import { builtinTools } from "./tools/index.ts";
 
 /**
  * The pk-harness version recorded in every Run. All workspace packages are
  * released together at one version; @pkh/core's is the source of truth.
  */
 export const pkhVersion: string = packageJson.version;
+
+/** Every Tool pk-harness ships, with its JSON Schemas and agentView. */
+export const tools: ToolRegistry = createToolRegistry(builtinTools);
+
+export interface CreateRunnerOptions {
+  /** How to start R. Default: `Rscript -e "pkharness::serve()"` with the current environment. */
+  readonly r?: RSessionOptions;
+}
+
+/** A Tool runner over the built-in Tools, starting R on first use. Close it when done. */
+export function createRunner(options: CreateRunnerOptions = {}): ToolRunner {
+  return createToolRunner({
+    tools,
+    pkhVersion,
+    rSession: () => createRSession(options.r),
+  });
+}
+
+export { initProject, openProject, ProjectError, ProjectNotFoundError } from "./project/index.ts";
+export type { Project, RunRecord, RunVersions } from "./project/index.ts";
+export {
+  RBridgeError,
+  RCancelledError,
+  REngineError,
+  RMethodError,
+  RNotFoundError,
+  RTimeoutError,
+} from "./rbridge/index.ts";
+export type { REngineVersions, RSessionOptions } from "./rbridge/index.ts";
+export {
+  createToolRegistry,
+  createToolRunner,
+  defineTool,
+  ToolInputError,
+  ToolOutputError,
+  UnknownToolError,
+} from "./tool/index.ts";
+export type {
+  RunOptions,
+  Tool,
+  ToolContext,
+  ToolDefinition,
+  ToolRegistry,
+  ToolResult,
+  ToolRunner,
+  ToolRunnerOptions,
+} from "./tool/index.ts";
+export { DATASET_ORIGINS, STANDARD_COLUMNS } from "./dataset/index.ts";
+export type { DatasetOrigin, StandardColumn } from "./dataset/index.ts";
+export type { ImportDatasetOutput, NcaOutput } from "./tools/index.ts";

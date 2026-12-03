@@ -80,6 +80,12 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May dep
 
 Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), including Dataset Profile statistics and plots. TypeScript validates, orchestrates, records and renders. This puts Dataset Profile statistics in R, where D12 and ADR-0004 had listed the Profile under TypeScript; both now carry that amendment, because D25 rules out reimplementing calculations in TypeScript and the Profile's plots need R anyway. The one place TypeScript transforms values is de-identification (D12, D36): turning calendar dates into time since first dose and date of birth into age, before anything is written. These are data preparation, covered by their own tests, not analysis results.
 
+## Modules of `@pkh/cli`
+
+| Module | Owns | May depend on |
+|---|---|---|
+| `commands` | Parsing `pkh` arguments into Tool input, calling core's Tool runner, and printing Runs. No pharmacometric or Project logic. | none |
+
 ## Modules of `@pkh/harness` (milestone 2)
 
 To be confirmed in the milestone 2 spec.
@@ -96,8 +102,10 @@ The terminal UI lives in `@pkh/cli` and talks to `harness` through an event stre
 
 ## The R package
 
-`r/` is the `pkharness` R package (GPL-3). It runs as a long-lived process that reads JSON requests on stdin and writes JSON responses on stdout, one method per Tool computation. Each method can also emit a standalone R script that reproduces its result without pk-harness (milestone 1, issue #10). Package versions are pinned with an `renv` lockfile that `pkh doctor` installs (D27).
+`r/` is the `pkharness` R package (GPL-3). It runs as a long-lived process (`Rscript -e "pkharness::serve()"`) that reads JSON requests on stdin and writes JSON responses on stdout, one method per Tool computation; the protocol is described in `r/R/serve.R`, and `rbridge` is its only client. Each method can also emit a standalone R script that reproduces its result without pk-harness (milestone 1, issue #10). Package versions are pinned with an `renv` lockfile that `pkh doctor` installs (D27).
 
 ## Checks
 
-`pnpm check` runs, in order: `typecheck` (strict TypeScript), `lint` (ESLint with typescript-eslint's strict type-checked rules), `lint:boundaries` (the rules above), `lint:licenses` (ADR-0006), `format:check` (Prettier, code only) and `test` (Vitest). CI runs it on Linux and macOS for every pull request. R and its packages join CI with the tracer bullet.
+`pnpm check` runs, in order: `typecheck` (strict TypeScript), `lint` (ESLint with typescript-eslint's strict type-checked rules), `lint:boundaries` (the rules above), `lint:licenses` (ADR-0006), `format:check` (Prettier, code only) and `test` (Vitest). CI runs it on Linux and macOS for every pull request, with R and the `pkharness` package's dependencies installed.
+
+Tests that run Tools use real R. The Vitest global setup (`scripts/vitest-r-setup.ts`) installs `pkharness` from `r/` into `node_modules/.cache/pkh-r-library` whenever its sources change, and child R processes find it through `R_LIBS`. Without R and PKNCA, those tests are skipped locally with a warning and fail in CI.

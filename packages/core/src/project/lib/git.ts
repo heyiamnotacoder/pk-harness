@@ -1,0 +1,69 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+
+/** Settings for every git command pk-harness runs on a Project. */
+const BASE_CONFIG = [
+  // Runs are committed automatically; a signing prompt would hang the command.
+  "-c",
+  "commit.gpgsign=false",
+  "-c",
+  "init.defaultBranch=main",
+];
+
+/** Used only when the user has no git identity configured. */
+const FALLBACK_IDENTITY = ["-c", "user.name=pk-harness", "-c", "user.email=pk-harness@localhost"];
+
+/** The git repository behind a Project, driven through the git command line. */
+export class GitRepository {
+  readonly #root: string;
+  #identity: string[] | undefined;
+
+  constructor(root: string) {
+    this.#root = root;
+  }
+
+  async init(): Promise<void> {
+    await this.#git("init", "--quiet");
+  }
+
+  /** Stage exactly these paths (additions, changes and deletions) and commit them. */
+  async commit(paths: readonly string[], message: string): Promise<void> {
+    await this.#git("add", "--all", "--", ...paths);
+    const identity = await this.#resolveIdentity();
+    await this.#git(
+      ...identity,
+      "commit",
+      "--quiet",
+      "--no-verify",
+      "--message",
+      message,
+      "--",
+      ...paths,
+    );
+  }
+
+  /** Put these paths back as they are in the last commit, removing any that are new. */
+  async restore(paths: readonly string[]): Promise<void> {
+    await this.#git("reset", "--quiet", "--", ...paths).catch(() => undefined);
+    await this.#git("checkout", "HEAD", "--", ...paths).catch(() => undefined);
+    await this.#git("clean", "--force", "--quiet", "--", ...paths).catch(() => undefined);
+  }
+
+  async #resolveIdentity(): Promise<string[]> {
+    if (this.#identity === undefined) {
+      const configured = await this.#git("var", "GIT_AUTHOR_IDENT").then(
+        () => true,
+        () => false,
+      );
+      this.#identity = configured ? [] : FALLBACK_IDENTITY;
+    }
+    return this.#identity;
+  }
+
+  async #git(...args: string[]): Promise<string> {
+    const { stdout } = await run("git", [...BASE_CONFIG, ...args], { cwd: this.#root });
+    return stdout;
+  }
+}
