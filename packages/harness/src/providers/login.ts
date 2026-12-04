@@ -4,17 +4,19 @@
 import { ProviderError } from "./contract.ts";
 import { fileCredentialStore, type CredentialStore } from "./credentials.ts";
 import { CHATGPT_SERVICE } from "./lib/chatgpt/access-token.ts";
-import {
-  signInWithChatGPT as signIn,
-  signOutOfChatGPT,
+import { signOutOfChatGPT, type SignOutResult } from "./lib/chatgpt/sign-in.ts";
+import { ANTHROPIC, COMPATIBLE_SERVICES, OPENAI } from "./lib/services.ts";
+import type { Transport } from "./lib/transport.ts";
+
+// `signInWithChatGPT` signs in in the user's browser and saves the sign-in, so
+// that `connect` reaches OpenAI through the user's ChatGPT plan when no OpenAI
+// API key is set.
+export {
+  signInWithChatGPT,
   type ChatGPTAccount,
   type SignInOptions,
   type SignOutResult,
 } from "./lib/chatgpt/sign-in.ts";
-import { ANTHROPIC, COMPATIBLE_SERVICES, OPENAI } from "./lib/services.ts";
-import type { Transport } from "./lib/transport.ts";
-
-export type { ChatGPTAccount, SignOutResult };
 
 /** A service the user can sign in to: with an API key, or with ChatGPT. */
 export interface LoginService {
@@ -67,25 +69,16 @@ export async function saveApiKey(
 }
 
 /**
- * Signs in with ChatGPT in the user's browser and saves the sign-in, so that
- * `connect` reaches OpenAI through the user's ChatGPT plan when no OpenAI API
- * key is set.
- */
-export function signInWithChatGPT(
-  options: Omit<SignInOptions, "credentials"> & { readonly credentials?: CredentialStore },
-): Promise<ChatGPTAccount> {
-  return signIn({ ...options, credentials: options.credentials ?? fileCredentialStore() });
-}
-
-/**
  * Forgets a service's saved credential. For ChatGPT this first revokes the
  * session at OpenAI; `revoked` says whether OpenAI confirmed it.
  */
 export async function signOut(service: string, options: StoreOptions = {}): Promise<SignOutResult> {
   const store = options.credentials ?? fileCredentialStore();
   if (service === CHATGPT_SERVICE) return signOutOfChatGPT(store, options.transport);
-  const saved = await store.read(service);
-  if (saved === undefined) return { removed: false, revoked: false };
-  await store.remove(service);
-  return { removed: true, revoked: false };
+  let removed = false;
+  await store.update(service, (current) => {
+    removed = current !== undefined;
+    return Promise.resolve(undefined);
+  });
+  return { removed, revoked: false };
 }

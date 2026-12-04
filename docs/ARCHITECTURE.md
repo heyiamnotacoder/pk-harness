@@ -85,7 +85,7 @@ Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), includin
 
 | Module | Owns | May depend on |
 |---|---|---|
-| `commands` | Parsing `pkh` arguments into Tool input, calling core's Tool runner, and printing Runs; `pkh doctor`'s report and its confirmation prompt. No pharmacometric, Project or setup logic. | none |
+| `commands` | Parsing `pkh` arguments into Tool input, calling core's Tool runner, and printing Runs; `pkh doctor`'s report and its confirmation prompt; `pkh login` and `logout` over harness's `login.ts`, with the terminal's hidden prompt for API keys and opening the browser for Sign in with ChatGPT. No pharmacometric, Project, setup or credential logic. | none |
 
 ## Modules of `@pkh/harness` (milestone 2)
 

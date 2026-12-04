@@ -134,6 +134,16 @@ describe("OpenAI through a ChatGPT plan", () => {
     expect(credential?.registration?.clientId).toBe(ISSUED_CLIENT_ID);
   });
 
+  it("forgets the tokens when OpenAI refuses even a freshly refreshed one", async () => {
+    const { store, turn } = await signedIn({ disconnected: true });
+
+    await expect(turn()).rejects.toMatchObject({
+      kind: "auth",
+      message: expect.stringMatching(/pkh login chatgpt/) as string,
+    });
+    expect((await savedChatGPT(store))?.tokens).toBeUndefined();
+  });
+
   it("keeps the tokens when the sign-in service cannot be reached", async () => {
     const { chatgpt, store, turn } = await signedIn({ refresh: "unreachable" });
     await expireSavedToken(store);

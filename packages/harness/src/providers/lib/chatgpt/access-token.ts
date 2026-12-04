@@ -21,6 +21,8 @@ export interface AccessTokens {
   current(): Promise<string>;
   /** A token newer than `rejected`, which OpenAI just refused. */
   renew(rejected: string): Promise<string>;
+  /** Forgets the tokens, since even a renewed `rejected` was refused, unless they changed meanwhile. */
+  discard(rejected: string): Promise<void>;
 }
 
 export function chatGPTAccessTokens(store: CredentialStore, server: AuthServer): AccessTokens {
@@ -38,7 +40,7 @@ export function chatGPTAccessTokens(store: CredentialStore, server: AuthServer):
           clientId: registration.clientId,
           refreshToken: tokens.refreshToken,
         });
-        return { ...credential, tokens: storedTokens(fresh) };
+        return { ...credential, tokens: storedTokens(fresh, tokens) };
       } catch (error) {
         if (!(error instanceof GrantRefused)) throw error;
         if (!error.unusable) {
@@ -65,6 +67,14 @@ export function chatGPTAccessTokens(store: CredentialStore, server: AuthServer):
   return {
     current: () => obtain(expiresSoon),
     renew: (rejected) => obtain((tokens) => tokens.accessToken === rejected || expiresSoon(tokens)),
+    async discard(rejected) {
+      await store.update(CHATGPT_SERVICE, (current) => {
+        const credential = asChatGPT(current);
+        return Promise.resolve(
+          credential?.tokens?.accessToken === rejected ? withoutTokens(credential) : credential,
+        );
+      });
+    },
   };
 }
 
@@ -82,13 +92,14 @@ export async function withAccessToken<T>(
   } catch (error) {
     if (!(error instanceof ProviderError && error.kind === "auth")) throw error;
   }
+  const renewed = await tokens.renew(token);
   try {
-    return await send(await tokens.renew(token));
+    return await send(renewed);
   } catch (error) {
-    if (error instanceof ProviderError && error.kind === "auth") {
-      throw signInAgain(`ChatGPT did not accept pk-harness's sign-in (${error.message})`, error);
-    }
-    throw error;
+    if (!(error instanceof ProviderError && error.kind === "auth")) throw error;
+    // Refused even when fresh: the user disconnected pk-harness, or the grant is gone.
+    await tokens.discard(renewed);
+    throw signInAgain(`ChatGPT did not accept pk-harness's sign-in (${error.message})`, error);
   }
 }
 
@@ -101,11 +112,22 @@ export function asChatGPT(credential: Credential | undefined): ChatGPTCredential
   );
 }
 
-export function storedTokens(response: TokenResponse): ChatGPTTokens {
+/**
+ * The tokens to save from a token response. A refresh that leaves out the
+ * refresh token or the scopes keeps the previous ones.
+ */
+export function storedTokens(response: TokenResponse, previous?: ChatGPTTokens): ChatGPTTokens {
+  const refreshToken = response.refreshToken ?? previous?.refreshToken;
+  if (refreshToken === undefined) {
+    throw new ProviderError(
+      "invalid_response",
+      "OpenAI's sign-in service sent no refresh token; pk-harness asks for one with offline_access.",
+    );
+  }
   return {
     accessToken: response.accessToken,
-    refreshToken: response.refreshToken,
-    scopes: response.scopes,
+    refreshToken,
+    scopes: response.scopes ?? previous?.scopes ?? [],
     expiresAt: response.expiresAt,
   };
 }

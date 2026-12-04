@@ -1,11 +1,12 @@
 // Smoke tests: the real `pkh` program, wired to @pkh/core. Keep these few;
 // behaviour is tested through core's Tool runner.
 import { execFile } from "node:child_process";
-import { access, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pkhVersion } from "@pkh/core";
+import { fileCredentialStore } from "@pkh/harness";
 import { describe, expect, inject, test } from "vitest";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
@@ -64,8 +65,9 @@ test("pkh login saves an API key outside any Project, and pkh logout forgets it"
     code: 0,
     stdout: expect.stringMatching(/Saved the API key for Groq/) as string,
   });
-  expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({
-    credentials: { groq: { type: "api_key", apiKey: "gsk-test-key" } },
+  expect(await fileCredentialStore(file).read("groq")).toEqual({
+    type: "api_key",
+    apiKey: "gsk-test-key",
   });
 
   const logout = pkhWith(env, tmpdir(), "logout", "groq");

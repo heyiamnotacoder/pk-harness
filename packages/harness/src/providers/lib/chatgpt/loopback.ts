@@ -20,8 +20,15 @@ export interface Loopback {
   close(): Promise<void>;
 }
 
-/** Starts listening; the browser must be opened only after this resolves. */
-export async function listenForCallback(port: number = PREFERRED_PORT): Promise<Loopback> {
+/**
+ * Starts listening; the browser must be opened only after this resolves. Only
+ * a callback carrying `state` is delivered: any other request (a stale tab, or
+ * another program on this computer) is turned away and the wait goes on.
+ */
+export async function listenForCallback(
+  state: string,
+  port: number = PREFERRED_PORT,
+): Promise<Loopback> {
   let deliver: (params: URLSearchParams) => void = () => undefined;
   const callback = new Promise<URLSearchParams>((resolve) => {
     deliver = resolve;
@@ -30,6 +37,12 @@ export async function listenForCallback(port: number = PREFERRED_PORT): Promise<
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     if (request.method !== "GET" || url.pathname !== PATH) {
       response.writeHead(404).end();
+      return;
+    }
+    if (url.searchParams.get("state") !== state) {
+      response
+        .writeHead(400, { "content-type": "text/html; charset=utf-8", connection: "close" })
+        .end(PAGE("Not this sign-in", "This page belongs to another sign-in attempt."));
       return;
     }
     const failed = url.searchParams.has("error");

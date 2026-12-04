@@ -59,6 +59,8 @@ export interface FakeChatGPTOptions {
   readonly refresh?: "ok" | "invalid_grant" | "unreachable";
   /** How revocation answers. */
   readonly revoke?: "ok" | "server_error";
+  /** Refuses every access token, as after the user disconnected pk-harness in ChatGPT. */
+  readonly disconnected?: boolean;
   /** Answers Responses requests carrying a valid access token. */
   readonly responses?: (request: Request) => Promise<Response>;
 }
@@ -180,7 +182,7 @@ export function fakeChatGPT(options: FakeChatGPTOptions = {}) {
     }
     if (endpoint === MODELS || endpoint.startsWith("https://api.openai.com/v1/")) {
       const bearer = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
-      if (!validAccess.has(bearer)) {
+      if (options.disconnected === true || !validAccess.has(bearer)) {
         return json(401, {
           error: {
             message: "The access token is expired.",

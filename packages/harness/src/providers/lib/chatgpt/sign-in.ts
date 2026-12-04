@@ -9,7 +9,12 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ProviderError } from "../../contract.ts";
-import type { ChatGPTRegistration, CredentialStore } from "../../credentials.ts";
+import {
+  fileCredentialStore,
+  type ChatGPTCredential,
+  type ChatGPTRegistration,
+  type CredentialStore,
+} from "../../credentials.ts";
 import type { Transport } from "../transport.ts";
 import { CHATGPT_SERVICE, asChatGPT, storedTokens, withoutTokens } from "./access-token.ts";
 import {
@@ -21,6 +26,7 @@ import {
   SCOPES,
   authServer,
   type AuthServer,
+  type Revocation,
   type TokenResponse,
 } from "./auth-server.ts";
 import { validateIdToken } from "./id-token.ts";
@@ -36,7 +42,7 @@ export interface SignInOptions {
   /** Opens the sign-in page in the user's browser. Called once the callback is listening. */
   readonly openBrowser: (url: string) => void | Promise<void>;
   /** Where the sign-in is saved; the user's credentials file by default. */
-  readonly credentials: CredentialStore;
+  readonly credentials?: CredentialStore;
   readonly transport?: Transport;
   /** Registers anew, for another ChatGPT account or workspace, instead of reusing the saved client. */
   readonly newAccount?: boolean;
@@ -54,38 +60,31 @@ export interface ChatGPTAccount {
 }
 
 export async function signInWithChatGPT(options: SignInOptions): Promise<ChatGPTAccount> {
-  const store = options.credentials;
+  const store = options.credentials ?? fileCredentialStore();
   const server = authServer(options.transport ?? {});
 
   // The host id is chosen and saved before the first sign-in, and kept for good.
-  const saved = asChatGPT(
-    await store.update(CHATGPT_SERVICE, (current) =>
-      Promise.resolve(
-        asChatGPT(current) ?? { type: "chatgpt", hostId: `urn:uuid:${randomUUID()}` },
-      ),
-    ),
+  const saved = await updateChatGPT(
+    store,
+    (current) => current ?? { type: "chatgpt", hostId: `urn:uuid:${randomUUID()}` },
   );
   if (saved === undefined) throw new Error("unreachable: the host id was just saved");
-  const registration = options.newAccount === true ? undefined : saved.registration;
+  const { hostId } = saved;
+  let registration = options.newAccount === true ? undefined : saved.registration;
 
-  const loopback = await listenForCallback(options.port ?? PREFERRED_PORT);
+  const attempt = { state: random(32), nonce: random(32), verifier: random(48) };
+  // Answers that do not carry this attempt's state are ignored, not taken as its result.
+  const loopback = await listenForCallback(attempt.state, options.port ?? PREFERRED_PORT);
   try {
-    const attempt = {
-      state: random(32),
-      nonce: random(32),
-      verifier: random(48),
-      redirectUri: loopback.redirectUri,
-    };
-    await options.openBrowser(authorizationUrl(attempt, saved.hostId, registration).toString());
+    const redirectUri = loopback.redirectUri;
+    const url = authorizationUrl({ ...attempt, redirectUri }, hostId, registration);
+    await options.openBrowser(url.toString());
     const callback = await waitFor(
       loopback.callback,
       options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       options.signal,
     );
 
-    if (callback.get("state") !== attempt.state) {
-      throw failed("the browser's answer did not match this sign-in");
-    }
     const error = callback.get("error");
     if (error === "access_denied") {
       throw new ProviderError("permission", "You declined the sign-in in the browser.");
@@ -94,15 +93,22 @@ export async function signInWithChatGPT(options: SignInOptions): Promise<ChatGPT
     const code = callback.get("code");
     if (code === null) throw failed("OpenAI sent no authorization code");
     const clientId = issuedClient(callback.get("client_id"), registration);
+    if (registration === undefined) {
+      registration = { clientId };
+      await startRegistration(store, server, hostId, clientId);
+    }
 
     const tokens = await exchange(server, {
       clientId,
       code,
       codeVerifier: attempt.verifier,
-      redirectUri: attempt.redirectUri,
+      redirectUri,
     });
     const account = await verifiedAccount(server, tokens, clientId, attempt.nonce);
-    if (registration !== undefined && account.subject !== registration.subject) {
+    if (registration.subject !== undefined && account.subject !== registration.subject) {
+      if (tokens.refreshToken !== undefined) {
+        await revokeSession(server, clientId, tokens.refreshToken, 1);
+      }
       throw failed(
         "you signed in to a different ChatGPT account; use `pkh login chatgpt --new-account` to switch",
       );
@@ -113,27 +119,47 @@ export async function signInWithChatGPT(options: SignInOptions): Promise<ChatGPT
       subject: account.subject,
       ...(account.email === undefined ? {} : { email: account.email }),
     };
-    if (!tokens.scopes.includes(PLAN_USAGE_SCOPE)) {
-      await store.write(CHATGPT_SERVICE, {
-        type: "chatgpt",
-        hostId: saved.hostId,
-        registration: { ...confirmed, planUsageDeclined: true },
-      });
+    const planUsage = tokens.scopes?.includes(PLAN_USAGE_SCOPE) === true;
+    await updateChatGPT(store, () => ({
+      type: "chatgpt",
+      hostId,
+      // Without plan usage the tokens cannot pay for anything, so only the registration is kept.
+      registration: planUsage ? confirmed : { ...confirmed, planUsageDeclined: true },
+      ...(planUsage ? { tokens: storedTokens(tokens) } : {}),
+    }));
+    if (!planUsage) {
       throw new ProviderError(
         "permission",
         "You signed in but did not allow pk-harness to use your ChatGPT plan. Run " +
           "`pkh login chatgpt` again and allow it, or save an OpenAI API key with `pkh login openai`.",
       );
     }
-    await store.write(CHATGPT_SERVICE, {
-      type: "chatgpt",
-      hostId: saved.hostId,
-      registration: confirmed,
-      tokens: storedTokens(tokens),
-    });
     return account;
   } finally {
     await loopback.close();
+  }
+}
+
+/**
+ * Saves the client OpenAI just issued, so that a failure later in this attempt
+ * does not lose it. Tokens saved for a previous registration (before
+ * `--new-account`) belong to another client, so they are forgotten and their
+ * session ended.
+ */
+async function startRegistration(
+  store: CredentialStore,
+  server: AuthServer,
+  hostId: string,
+  clientId: string,
+): Promise<void> {
+  let replaced: ChatGPTCredential | undefined;
+  await updateChatGPT(store, (current) => {
+    replaced = current;
+    return { type: "chatgpt", hostId, registration: { clientId } };
+  });
+  const previousClient = replaced?.registration?.clientId;
+  if (replaced?.tokens !== undefined && previousClient !== undefined) {
+    await revokeSession(server, previousClient, replaced.tokens.refreshToken, 1);
   }
 }
 
@@ -147,44 +173,60 @@ export interface SignOutResult {
 const REVOKE_ATTEMPTS = 3;
 
 /**
- * Revokes the renewable session, then forgets the tokens. The registration and
- * host id stay, so the next sign-in reuses them. The tokens are forgotten even
- * when OpenAI cannot confirm the revocation; the user can then disconnect
+ * Forgets the tokens, then revokes the renewable session at OpenAI. The
+ * registration and host id stay, so the next sign-in reuses them. Forgetting
+ * first means no other pk-harness process can refresh with a token being
+ * revoked, and the credential file's lock is never held across the retries.
+ * When OpenAI cannot confirm the revocation, the user can disconnect
  * pk-harness in ChatGPT's settings.
  */
 export async function signOutOfChatGPT(
   store: CredentialStore,
   transport: Transport = {},
 ): Promise<SignOutResult> {
-  const server = authServer(transport);
-  let result: SignOutResult = { removed: false, revoked: false };
-  await store.update(CHATGPT_SERVICE, async (current) => {
-    const credential = asChatGPT(current);
-    if (credential?.tokens === undefined) return current;
-    const revoked =
-      credential.registration !== undefined &&
-      (await revoke(server, credential.registration.clientId, credential.tokens.refreshToken));
-    result = { removed: true, revoked };
-    return withoutTokens(credential);
+  let signedIn: ChatGPTCredential | undefined;
+  await updateChatGPT(store, (current) => {
+    if (current?.tokens === undefined) return current;
+    signedIn = current;
+    return withoutTokens(current);
   });
-  return result;
+  if (signedIn?.tokens === undefined) return { removed: false, revoked: false };
+  const clientId = signedIn.registration?.clientId;
+  const revoked =
+    clientId !== undefined &&
+    (await revokeSession(authServer(transport), clientId, signedIn.tokens.refreshToken));
+  return { removed: true, revoked };
 }
 
-async function revoke(
+/** Revokes a refresh token, retrying network failures and 5xx answers with backoff. */
+async function revokeSession(
   server: AuthServer,
   clientId: string,
   refreshToken: string,
+  attempts: number = REVOKE_ATTEMPTS,
 ): Promise<boolean> {
-  for (let attempt = 1; attempt <= REVOKE_ATTEMPTS; attempt += 1) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    let outcome: Revocation = "unavailable";
     try {
       const { revocationEndpoint } = await server.discover();
-      if (await server.revoke(revocationEndpoint, { clientId, refreshToken })) return true;
+      outcome = await server.revoke(revocationEndpoint, { clientId, refreshToken });
     } catch (error) {
       if (!(error instanceof ProviderError)) throw error;
     }
-    if (attempt < REVOKE_ATTEMPTS) await sleep(250 * 2 ** attempt);
+    if (outcome !== "unavailable") return outcome === "revoked";
+    if (attempt < attempts) await sleep(250 * 2 ** attempt);
   }
   return false;
+}
+
+/** Changes the saved ChatGPT credential under the store's lock; returns what was saved. */
+async function updateChatGPT(
+  store: CredentialStore,
+  change: (current: ChatGPTCredential | undefined) => ChatGPTCredential | undefined,
+): Promise<ChatGPTCredential | undefined> {
+  return asChatGPT(
+    await store.update(CHATGPT_SERVICE, (current) => Promise.resolve(change(asChatGPT(current)))),
+  );
 }
 
 function authorizationUrl(

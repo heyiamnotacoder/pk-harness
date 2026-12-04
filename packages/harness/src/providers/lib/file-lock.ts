@@ -1,10 +1,13 @@
 // A lock file shared by every pk-harness process on the machine: whoever
-// creates it holds the lock. A holder that died leaves it behind, so a lock
-// older than STALE_AFTER_MS is taken over.
-import { open, rm, stat } from "node:fs/promises";
+// creates it holds the lock, and writes a token of its own into it so that it
+// only ever removes its own lock. A holder that died leaves its lock behind,
+// so a lock older than STALE_AFTER_MS is taken over. Work done under the lock
+// must therefore finish well within that time (a token refresh times out after
+// 30 seconds).
+import { randomUUID } from "node:crypto";
+import { open, readFile, rm, stat } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
-/** Longer than anything done under the lock may take (a token refresh times out sooner). */
 const STALE_AFTER_MS = 60_000;
 const GIVE_UP_AFTER_MS = 90_000;
 const POLL_MS = 25;
@@ -28,30 +31,30 @@ export async function withFileLock<T>(path: string, work: () => Promise<T>): Pro
 }
 
 async function holdingLock<T>(path: string, work: () => Promise<T>): Promise<T> {
-  await acquire(path);
+  const owner = randomUUID();
+  await acquire(path, owner);
   try {
     return await work();
   } finally {
-    await rm(path, { force: true });
+    if ((await holderOf(path)) === owner) await rm(path, { force: true });
   }
 }
 
-async function acquire(path: string): Promise<void> {
+async function acquire(path: string, owner: string): Promise<void> {
   const deadline = Date.now() + GIVE_UP_AFTER_MS;
   for (;;) {
     try {
       const handle = await open(path, "wx", 0o600);
-      await handle.writeFile(String(process.pid));
-      await handle.close();
+      try {
+        await handle.writeFile(owner);
+      } finally {
+        await handle.close();
+      }
       return;
     } catch (error) {
       if (!isAlreadyThere(error)) throw error;
     }
-    const age = await ageOf(path);
-    if (age !== undefined && age > STALE_AFTER_MS) {
-      await rm(path, { force: true });
-      continue;
-    }
+    await removeIfStale(path);
     if (Date.now() > deadline) {
       throw new Error(`Gave up waiting for ${path}; delete it if no pk-harness is running.`);
     }
@@ -59,11 +62,28 @@ async function acquire(path: string): Promise<void> {
   }
 }
 
-async function ageOf(path: string): Promise<number | undefined> {
+/**
+ * Removes a dead holder's lock. The holder is read before and after checking
+ * the age, so a lock another waiter has just replaced is left alone.
+ */
+async function removeIfStale(path: string): Promise<void> {
+  const holder = await holderOf(path);
+  let age: number;
   try {
-    return Date.now() - (await stat(path)).mtimeMs;
+    age = Date.now() - (await stat(path)).mtimeMs;
   } catch {
-    return undefined; // Released between our attempt and now.
+    return; // Released meanwhile.
+  }
+  if (age > STALE_AFTER_MS && holder !== undefined && (await holderOf(path)) === holder) {
+    await rm(path, { force: true });
+  }
+}
+
+async function holderOf(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, "utf8");
+  } catch {
+    return undefined;
   }
 }
 

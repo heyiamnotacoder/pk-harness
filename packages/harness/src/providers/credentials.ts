@@ -34,8 +34,8 @@ export interface ChatGPTCredential {
 export interface ChatGPTRegistration {
   /** The client id OpenAI issued at registration (`oaiapp_...`). */
   readonly clientId: string;
-  /** The account's subject, from its validated ID token. */
-  readonly subject: string;
+  /** The account's subject, from its validated ID token; absent until a sign-in has completed. */
+  readonly subject?: string;
   readonly email?: string;
   /** The user signed in but did not allow use of their ChatGPT plan, so the next sign-in asks again. */
   readonly planUsageDeclined?: boolean;
@@ -176,7 +176,7 @@ function isRegistration(value: unknown): value is ChatGPTRegistration {
   return (
     isRecord(value) &&
     typeof value["clientId"] === "string" &&
-    typeof value["subject"] === "string" &&
+    (value["subject"] === undefined || typeof value["subject"] === "string") &&
     (value["email"] === undefined || typeof value["email"] === "string") &&
     (value["planUsageDeclined"] === undefined || typeof value["planUsageDeclined"] === "boolean")
   );

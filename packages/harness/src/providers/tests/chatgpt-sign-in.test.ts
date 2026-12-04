@@ -27,7 +27,7 @@ async function setUp(options: FakeChatGPTOptions = {}) {
 function signIn(
   store: CredentialStore,
   chatgpt: FakeChatGPT,
-  extra: { browser?: BrowserBehaviour; newAccount?: boolean } = {},
+  extra: { browser?: BrowserBehaviour; newAccount?: boolean; timeoutMs?: number } = {},
 ) {
   return signInWithChatGPT({
     credentials: store,
@@ -35,6 +35,7 @@ function signIn(
     openBrowser: (url) => chatgpt.browser(url, extra.browser),
     port: 0,
     ...(extra.newAccount === undefined ? {} : { newAccount: extra.newAccount }),
+    ...(extra.timeoutMs === undefined ? {} : { timeoutMs: extra.timeoutMs }),
   });
 }
 
@@ -106,15 +107,26 @@ describe("Sign in with ChatGPT", () => {
     });
     expect(again).not.toHaveProperty("agent_name_hint");
     expect(again?.["state"]).not.toBe(first?.["state"]);
-    // A different ChatGPT account registers anew, from the same host.
+    // A different ChatGPT account registers anew, from the same host, ending the old session.
     expect(fresh).toMatchObject({
       client_id: "dynamic_agent_client",
       ext_agent_host_id: first?.["ext_agent_host_id"],
     });
+    expect(chatgpt.callsTo("/oauth/revoke").map((call) => call.form["token"])).toEqual([
+      "refresh-2",
+    ]);
+  });
+
+  it("ignores an answer meant for another sign-in and keeps waiting", async () => {
+    const { store, chatgpt } = await setUp();
+
+    await expect(
+      signIn(store, chatgpt, { browser: { wrongState: true }, timeoutMs: 300 }),
+    ).rejects.toThrow(/did not come back in time/);
+    expect(chatgpt.callsTo("/oauth/token")).toEqual([]);
   });
 
   it.each<[string, BrowserBehaviour, FakeChatGPTOptions, RegExp]>([
-    ["a callback for another attempt", { wrongState: true }, {}, /did not match/],
     ["a declined sign-in", { deny: true }, {}, /declined/],
     [
       "an ID token for another sign-in",
@@ -128,8 +140,14 @@ describe("Sign in with ChatGPT", () => {
 
     await expect(signIn(store, chatgpt, { browser })).rejects.toThrow(message);
 
-    expect((await savedChatGPT(store))?.tokens).toBeUndefined();
-    if (browser.wrongState || browser.deny) expect(chatgpt.callsTo("/oauth/token")).toEqual([]);
+    const saved = await savedChatGPT(store);
+    expect(saved?.tokens).toBeUndefined();
+    if (browser.deny) {
+      expect(chatgpt.callsTo("/oauth/token")).toEqual([]);
+    } else {
+      // The client OpenAI issued is kept for the next attempt.
+      expect(saved?.registration).toEqual({ clientId: ISSUED_CLIENT_ID });
+    }
   });
 
   it("rejects a returning sign-in that comes back with another client", async () => {

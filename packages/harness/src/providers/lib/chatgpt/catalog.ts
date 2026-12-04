@@ -38,14 +38,15 @@ export async function defaultPlanLanguageModel(
     }
     return parsed;
   });
-  const models = (body as { models?: unknown } | undefined)?.models;
-  const listed = Array.isArray(models)
-    ? models.find(
-        (model: unknown): model is { slug: string } =>
-          typeof model === "object" &&
-          model !== null &&
-          (model as Record<string, unknown>)["visibility"] === "list" &&
-          typeof (model as Record<string, unknown>)["slug"] === "string",
+  // The wire format calls them `models`; in pk-harness they are language models.
+  const languageModels = (body as { models?: unknown } | undefined)?.models;
+  const listed = Array.isArray(languageModels)
+    ? languageModels.find(
+        (languageModel: unknown): languageModel is { slug: string } =>
+          typeof languageModel === "object" &&
+          languageModel !== null &&
+          (languageModel as Record<string, unknown>)["visibility"] === "list" &&
+          typeof (languageModel as Record<string, unknown>)["slug"] === "string",
       )
     : undefined;
   if (listed === undefined) {

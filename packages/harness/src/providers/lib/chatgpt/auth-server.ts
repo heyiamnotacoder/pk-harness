@@ -28,13 +28,18 @@ const TIMEOUT_MS = 30_000;
 
 export interface TokenResponse {
   readonly accessToken: string;
-  readonly refreshToken: string;
+  /** Always sent on the code exchange; a refresh that leaves it out keeps the old one. */
+  readonly refreshToken: string | undefined;
   /** Present on the authorization-code exchange; a refresh may leave it out. */
   readonly idToken: string | undefined;
-  readonly scopes: readonly string[];
+  /** The granted scopes, or `undefined` when a refresh did not restate them. */
+  readonly scopes: readonly string[] | undefined;
   /** When the access token expires, as an ISO 8601 timestamp. */
   readonly expiresAt: string;
 }
+
+/** What a revocation request came to: done, refused, or worth trying again later. */
+export type Revocation = "revoked" | "refused" | "unavailable";
 
 /**
  * The sign-in service refused a grant. `unusable` means the refresh token can
@@ -166,18 +171,28 @@ export function authServer(transport: Transport) {
       });
     },
 
-    /** Ends the renewable session. True when OpenAI confirmed it (an empty 200). */
+    /**
+     * Ends the renewable session: an empty 200 confirms it. Network failures
+     * and 5xx answers are `unavailable`, which the guide says to retry.
+     */
     async revoke(
       endpoint: string,
       grant: { clientId: string; refreshToken: string },
-    ): Promise<boolean> {
-      const response = await postForm(endpoint, {
-        token: grant.refreshToken,
-        token_type_hint: "refresh_token",
-        client_id: grant.clientId,
-      });
+    ): Promise<Revocation> {
+      let response: Response;
+      try {
+        response = await postForm(endpoint, {
+          token: grant.refreshToken,
+          token_type_hint: "refresh_token",
+          client_id: grant.clientId,
+        });
+      } catch (error) {
+        if (error instanceof ProviderError) return "unavailable";
+        throw error;
+      }
       await response.body?.cancel();
-      return response.ok;
+      if (response.ok) return "revoked";
+      return response.status >= 500 ? "unavailable" : "refused";
     },
   };
 }
@@ -194,10 +209,10 @@ function tokenResponse(body: Record<string, unknown>): TokenResponse {
   } = body;
   if (
     typeof accessToken !== "string" ||
-    typeof refreshToken !== "string" ||
     typeof expiresIn !== "number" ||
-    typeof scope !== "string" ||
-    (idToken !== undefined && typeof idToken !== "string")
+    !optionalString(refreshToken) ||
+    !optionalString(scope) ||
+    !optionalString(idToken)
   ) {
     throw new ProviderError(
       "invalid_response",
@@ -208,9 +223,13 @@ function tokenResponse(body: Record<string, unknown>): TokenResponse {
     accessToken,
     refreshToken,
     idToken,
-    scopes: scope.split(" ").filter((name) => name !== ""),
+    scopes: scope?.split(" ").filter((name) => name !== ""),
     expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
   };
+}
+
+function optionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === "string";
 }
 
 async function jsonBody(response: Response): Promise<Record<string, unknown>> {

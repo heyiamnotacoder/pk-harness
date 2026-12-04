@@ -60,8 +60,7 @@ function kindForStatus(status: number): ProviderErrorKind {
  */
 export function kindForCode(code: string | null | undefined): ProviderErrorKind {
   if (code === undefined || code === null) return "server";
-  const planUsage = PLAN_USAGE_CODES[code];
-  if (planUsage !== undefined) return planUsage;
+  if (Object.hasOwn(PLAN_USAGE_CODES, code)) return PLAN_USAGE_CODES[code] ?? "server";
   if (code.includes("rate_limit")) return "rate_limit";
   if (code === "overloaded_error") return "overloaded";
   if (code === "authentication_error" || code === "invalid_api_key") return "auth";
