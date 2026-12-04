@@ -16,7 +16,11 @@ import {
 } from "./fake-chatgpt.ts";
 
 async function setUp(options: FakeChatGPTOptions = {}) {
-  const file = join(await mkdtemp(join(tmpdir(), "pkh-chatgpt-")), "pk-harness", "credentials.json");
+  const file = join(
+    await mkdtemp(join(tmpdir(), "pkh-chatgpt-")),
+    "pk-harness",
+    "credentials.json",
+  );
   return { file, store: fileCredentialStore(file), chatgpt: fakeChatGPT(options) };
 }
 
@@ -112,7 +116,12 @@ describe("Sign in with ChatGPT", () => {
   it.each<[string, BrowserBehaviour, FakeChatGPTOptions, RegExp]>([
     ["a callback for another attempt", { wrongState: true }, {}, /did not match/],
     ["a declined sign-in", { deny: true }, {}, /declined/],
-    ["an ID token for another sign-in", {}, { idTokenClaims: (c) => ({ ...c, nonce: "x" }) }, /ID token/],
+    [
+      "an ID token for another sign-in",
+      {},
+      { idTokenClaims: (c) => ({ ...c, nonce: "x" }) },
+      /ID token/,
+    ],
     ["an ID token OpenAI did not sign", {}, { forgeIdToken: true }, /ID token/],
   ])("rejects %s and stores no tokens", async (_case, browser, options, message) => {
     const { store, chatgpt } = await setUp(options);

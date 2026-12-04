@@ -27,9 +27,11 @@ export interface LoginService {
 export function loginServices(): readonly LoginService[] {
   return [
     { id: CHATGPT_SERVICE, name: "ChatGPT (your ChatGPT plan, for OpenAI)", method: "chatgpt" },
-    ...[ANTHROPIC, OPENAI, ...Object.values(COMPATIBLE_SERVICES)].map(
-      (service): LoginService => ({ id: service.id, name: service.name, method: "api_key" }),
-    ),
+    ...[ANTHROPIC, OPENAI, ...Object.values(COMPATIBLE_SERVICES)].map((service): LoginService => ({
+      id: service.id,
+      name: service.name,
+      method: "api_key",
+    })),
   ];
 }
 
@@ -58,7 +60,10 @@ export async function saveApiKey(
   if (key === "" || /\s/.test(key)) {
     throw new ProviderError("config", "That is not an API key: it is empty or contains spaces.");
   }
-  await (options.credentials ?? fileCredentialStore()).write(service, { type: "api_key", apiKey: key });
+  await (options.credentials ?? fileCredentialStore()).write(service, {
+    type: "api_key",
+    apiKey: key,
+  });
 }
 
 /**

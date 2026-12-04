@@ -54,9 +54,7 @@ export function openAIResponsesConnection(
       }
     };
     if (auth.kind === "api_key") return send(openAIClient(auth.apiKey, undefined, transport));
-    return withAccessToken(auth.tokens, (token) =>
-      send(openAIClient(token, undefined, transport)),
-    );
+    return withAccessToken(auth.tokens, (token) => send(openAIClient(token, undefined, transport)));
   }
 
   return {

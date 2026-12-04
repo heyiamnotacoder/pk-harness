@@ -95,7 +95,10 @@ export async function withAccessToken<T>(
 /** The ChatGPT credential in `credential`, which must be one if present. */
 export function asChatGPT(credential: Credential | undefined): ChatGPTCredential | undefined {
   if (credential === undefined || credential.type === "chatgpt") return credential;
-  throw new ProviderError("config", `The saved "${CHATGPT_SERVICE}" credential is not a ChatGPT sign-in.`);
+  throw new ProviderError(
+    "config",
+    `The saved "${CHATGPT_SERVICE}" credential is not a ChatGPT sign-in.`,
+  );
 }
 
 export function storedTokens(response: TokenResponse): ChatGPTTokens {
@@ -120,5 +123,7 @@ function expiresSoon(tokens: ChatGPTTokens): boolean {
 }
 
 function signInAgain(reason: string, cause?: unknown): ProviderError {
-  return new ProviderError("auth", `${reason}. Sign in again with \`pkh login chatgpt\`.`, { cause });
+  return new ProviderError("auth", `${reason}. Sign in again with \`pkh login chatgpt\`.`, {
+    cause,
+  });
 }

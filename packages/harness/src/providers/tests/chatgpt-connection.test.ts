@@ -50,7 +50,9 @@ describe("OpenAI through a ChatGPT plan", () => {
     const { tape, chatgpt, open } = await signedIn();
     const connection = await open();
 
-    const { turn } = await collect(connection.streamTurn(ask([QUESTION], { maxOutputTokens: 500 })));
+    const { turn } = await collect(
+      connection.streamTurn(ask([QUESTION], { maxOutputTokens: 500 })),
+    );
 
     expect(connection.info).toEqual({
       provider: "openai",
@@ -111,7 +113,9 @@ describe("OpenAI through a ChatGPT plan", () => {
     // Separate stores on one file stand for two pk-harness processes.
     await Promise.all([turn(), turn(fileCredentialStore(file))]);
 
-    expect(chatgpt.callsTo("/oauth/token").filter((call) => call.form["grant_type"] === "refresh_token")).toHaveLength(1);
+    expect(
+      chatgpt.callsTo("/oauth/token").filter((call) => call.form["grant_type"] === "refresh_token"),
+    ).toHaveLength(1);
   });
 
   it("asks the user to sign in again when the refresh token is no longer accepted", async () => {

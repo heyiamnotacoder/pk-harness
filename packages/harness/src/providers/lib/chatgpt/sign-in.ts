@@ -11,12 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { ProviderError } from "../../contract.ts";
 import type { ChatGPTRegistration, CredentialStore } from "../../credentials.ts";
 import type { Transport } from "../transport.ts";
-import {
-  CHATGPT_SERVICE,
-  asChatGPT,
-  storedTokens,
-  withoutTokens,
-} from "./access-token.ts";
+import { CHATGPT_SERVICE, asChatGPT, storedTokens, withoutTokens } from "./access-token.ts";
 import {
   AUTHORIZE_ENDPOINT,
   GrantRefused,
@@ -65,7 +60,9 @@ export async function signInWithChatGPT(options: SignInOptions): Promise<ChatGPT
   // The host id is chosen and saved before the first sign-in, and kept for good.
   const saved = asChatGPT(
     await store.update(CHATGPT_SERVICE, (current) =>
-      Promise.resolve(asChatGPT(current) ?? { type: "chatgpt", hostId: `urn:uuid:${randomUUID()}` }),
+      Promise.resolve(
+        asChatGPT(current) ?? { type: "chatgpt", hostId: `urn:uuid:${randomUUID()}` },
+      ),
     ),
   );
   if (saved === undefined) throw new Error("unreachable: the host id was just saved");
@@ -173,7 +170,11 @@ export async function signOutOfChatGPT(
   return result;
 }
 
-async function revoke(server: AuthServer, clientId: string, refreshToken: string): Promise<boolean> {
+async function revoke(
+  server: AuthServer,
+  clientId: string,
+  refreshToken: string,
+): Promise<boolean> {
   for (let attempt = 1; attempt <= REVOKE_ATTEMPTS; attempt += 1) {
     try {
       const { revocationEndpoint } = await server.discover();
@@ -213,7 +214,10 @@ function authorizationUrl(
 }
 
 /** The client id this sign-in is for, checked against what the callback reported. */
-function issuedClient(reported: string | null, registration: ChatGPTRegistration | undefined): string {
+function issuedClient(
+  reported: string | null,
+  registration: ChatGPTRegistration | undefined,
+): string {
   if (registration !== undefined) {
     if (reported !== null && reported !== registration.clientId) {
       throw failed("OpenAI answered for another client than pk-harness's saved one");
@@ -246,7 +250,8 @@ async function verifiedAccount(
 ): Promise<ChatGPTAccount> {
   if (tokens.idToken === undefined) throw failed("OpenAI sent no ID token");
   const discovery = await server.discover();
-  if (discovery.issuer !== ISSUER) throw failed("OpenAI's sign-in configuration names another issuer");
+  if (discovery.issuer !== ISSUER)
+    throw failed("OpenAI's sign-in configuration names another issuer");
   const keys = await server.jwks(discovery.jwksUri);
   try {
     return validateIdToken(tokens.idToken, { issuer: ISSUER, clientId, nonce, keys });
@@ -255,7 +260,11 @@ async function verifiedAccount(
   }
 }
 
-async function waitFor<T>(promise: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+async function waitFor<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<T> {
   const timeout = AbortSignal.timeout(timeoutMs);
   const stop = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
   return new Promise<T>((resolve, reject) => {

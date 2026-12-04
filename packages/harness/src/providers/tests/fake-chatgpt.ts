@@ -138,7 +138,9 @@ export function fakeChatGPT(options: FakeChatGPTOptions = {}) {
       });
     }
     if (endpoint === JWKS_URI) {
-      return json(200, { keys: [{ ...publicKey.export({ format: "jwk" }), kid: KID, use: "sig", alg: "RS256" }] });
+      return json(200, {
+        keys: [{ ...publicKey.export({ format: "jwk" }), kid: KID, use: "sig", alg: "RS256" }],
+      });
     }
     if (endpoint === TOKEN && form["grant_type"] === "authorization_code") {
       const pending = codes.get(form["code"] ?? "");
@@ -151,7 +153,10 @@ export function fakeChatGPT(options: FakeChatGPTOptions = {}) {
         pending.resource !== form["resource"] ||
         createHash("sha256").update(verifier).digest("base64url") !== pending.challenge
       ) {
-        return json(400, { error: "invalid_grant", error_description: "Invalid authorization code." });
+        return json(400, {
+          error: "invalid_grant",
+          error_description: "Invalid authorization code.",
+        });
       }
       return json(200, issueTokens(pending.clientId, pending.nonce));
     }
@@ -159,12 +164,14 @@ export function fakeChatGPT(options: FakeChatGPTOptions = {}) {
       if (options.refresh === "unreachable") throw new TypeError("fetch failed");
       const token = form["refresh_token"] ?? "";
       if (options.refresh === "invalid_grant" || !validRefresh.has(token)) {
-        return json(400, { error: "invalid_grant", error_description: "Refresh token is invalid." });
+        return json(400, {
+          error: "invalid_grant",
+          error_description: "Refresh token is invalid.",
+        });
       }
       // Refresh tokens rotate: the old one stops working.
       validRefresh.delete(token);
-      const { id_token: _unused, ...tokens } = issueTokens(form["client_id"] ?? "", undefined);
-      return json(200, tokens);
+      return json(200, issueTokens(form["client_id"] ?? "", undefined));
     }
     if (endpoint === REVOKE) {
       if (options.revoke === "server_error") return json(503, { error: "temporarily_unavailable" });

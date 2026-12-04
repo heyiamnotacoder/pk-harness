@@ -7,9 +7,7 @@
       "model": "gpt-6.2-sol",
       "stream": true,
       "store": false,
-      "include": [
-        "reasoning.encrypted_content"
-      ],
+      "include": ["reasoning.encrypted_content"],
       "instructions": "You are a pharmacometrics assistant. Every number comes from a Tool.",
       "input": [
         {
@@ -35,9 +33,7 @@
                     "description": "Dataset name"
                   }
                 },
-                "required": [
-                  "dataset"
-                ],
+                "required": ["dataset"],
                 "additionalProperties": false
               },
               "strict": false

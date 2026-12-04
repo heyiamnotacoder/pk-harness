@@ -38,6 +38,9 @@ importers:
       '@pkh/core':
         specifier: workspace:*
         version: link:../core
+      '@pkh/harness':
+        specifier: workspace:*
+        version: link:../harness
 
   packages/core:
     dependencies:
@@ -52,10 +55,10 @@ importers:
     dependencies:
       '@anthropic-ai/sdk':
         specifier: ^1.17.0
-        version: 1.17.0
+        version: 1.17.0(zod@4.6.7)
       openai:
         specifier: ^7.69.0
-        version: 7.69.0
+        version: 7.69.0(zod@4.6.7)
 
 packages:
 
@@ -1073,11 +1076,13 @@ packages:
 
 snapshots:
 
-  '@anthropic-ai/sdk@1.17.0':
+  '@anthropic-ai/sdk@1.17.0(zod@4.6.7)':
     dependencies:
       '@opentelemetry/api': 1.10.0
       json-schema-to-ts: 3.1.1
       standardwebhooks: 1.3.0
+    optionalDependencies:
+      zod: 4.6.7
 
   '@babel/runtime@7.29.17': {}
 
@@ -1705,7 +1710,9 @@ snapshots:
 
   obug@3.0.0: {}
 
-  openai@7.69.0: {}
+  openai@7.69.0(zod@4.6.7):
+    optionalDependencies:
+      zod: 4.6.7
 
   optionator@0.9.4:
     dependencies:

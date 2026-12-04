@@ -76,9 +76,13 @@ export function authServer(transport: Transport) {
     try {
       return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (error) {
-      throw new ProviderError("connection", `Could not reach OpenAI's sign-in service: ${message(error)}`, {
-        cause: error,
-      });
+      throw new ProviderError(
+        "connection",
+        `Could not reach OpenAI's sign-in service: ${message(error)}`,
+        {
+          cause: error,
+        },
+      );
     }
   }
 
@@ -119,7 +123,10 @@ export function authServer(transport: Transport) {
         typeof jwksUri !== "string" ||
         typeof revocationEndpoint !== "string"
       ) {
-        throw new ProviderError("invalid_response", "OpenAI's sign-in configuration could not be read.");
+        throw new ProviderError(
+          "invalid_response",
+          "OpenAI's sign-in configuration could not be read.",
+        );
       }
       return { issuer, jwksUri, revocationEndpoint };
     },
@@ -192,7 +199,10 @@ function tokenResponse(body: Record<string, unknown>): TokenResponse {
     typeof scope !== "string" ||
     (idToken !== undefined && typeof idToken !== "string")
   ) {
-    throw new ProviderError("invalid_response", "OpenAI's sign-in service sent an incomplete token response.");
+    throw new ProviderError(
+      "invalid_response",
+      "OpenAI's sign-in service sent an incomplete token response.",
+    );
   }
   return {
     accessToken,

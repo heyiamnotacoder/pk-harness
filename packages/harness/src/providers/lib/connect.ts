@@ -171,6 +171,8 @@ function noCredential(service: Service): ProviderError {
     ...(service.id === OPENAI.id ? ["sign in with `pkh login chatgpt`"] : []),
   ];
   const listed =
-    options.length === 1 ? options.join("") : `${options.slice(0, -1).join(", ")} or ${options.at(-1) ?? ""}`;
+    options.length === 1
+      ? options.join("")
+      : `${options.slice(0, -1).join(", ")} or ${options.at(-1) ?? ""}`;
   return new ProviderError("auth", `No API key for ${service.name}: ${listed}.`);
 }

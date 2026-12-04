@@ -26,7 +26,12 @@ const ALGORITHMS: Readonly<Record<string, { hash: string; dsaEncoding?: "ieee-p1
 /** Returns the token's identity, or throws saying what is wrong with it. */
 export function validateIdToken(token: string, expected: Expected): IdentityClaims {
   const [headerPart, payloadPart, signaturePart, ...rest] = token.split(".");
-  if (headerPart === undefined || payloadPart === undefined || signaturePart === undefined || rest.length > 0) {
+  if (
+    headerPart === undefined ||
+    payloadPart === undefined ||
+    signaturePart === undefined ||
+    rest.length > 0
+  ) {
     throw new Error("the ID token is not a signed JWT");
   }
   const header = decode(headerPart);
@@ -61,9 +66,11 @@ export function validateIdToken(token: string, expected: Expected): IdentityClai
   if (typeof expiry !== "number" || expiry + LEEWAY_SECONDS < Date.now() / 1000) {
     throw new Error("the ID token has expired");
   }
-  if (claims["nonce"] !== expected.nonce) throw new Error("the ID token belongs to another sign-in");
+  if (claims["nonce"] !== expected.nonce)
+    throw new Error("the ID token belongs to another sign-in");
   const subject = claims["sub"];
-  if (typeof subject !== "string" || subject === "") throw new Error("the ID token names no account");
+  if (typeof subject !== "string" || subject === "")
+    throw new Error("the ID token names no account");
   const email = claims["email"];
   return { subject, email: typeof email === "string" ? email : undefined };
 }
