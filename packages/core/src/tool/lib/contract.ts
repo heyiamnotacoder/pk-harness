@@ -41,6 +41,12 @@ export interface ToolDefinition<Input, Output, Preview = never> {
   readonly version: string;
   readonly input: z.ZodType<Input>;
   readonly output: z.ZodType<Output>;
+  /**
+   * True for a Tool that changes or removes earlier work, such as rolling back
+   * Model History or deleting a Run. The harness then asks the user before the
+   * Agent may run it, in every Permission Mode (D32). Default: false.
+   */
+  readonly destructive?: boolean;
   execute(input: Input, context: ToolContext): Promise<ToolResult<Output>>;
   /**
    * What the Tool would do with this input, shown to the user before they
@@ -81,6 +87,8 @@ export interface Tool {
   readonly name: string;
   readonly description: string;
   readonly version: string;
+  /** Whether the Tool changes or removes earlier work (see ToolDefinition.destructive). */
+  readonly destructive: boolean;
   /** JSON Schemas of the input and output, for provider tool calling (D19) and MCP. */
   readonly jsonSchema: { readonly input: unknown; readonly output: unknown };
   /** Validate raw input. Throws ToolInputError; invalid input never reaches execution. */
@@ -118,6 +126,7 @@ export function defineTool<Input, Output, Preview = never>(
     name: definition.name,
     description: definition.description,
     version: definition.version,
+    destructive: definition.destructive ?? false,
     jsonSchema: {
       input: z.toJSONSchema(definition.input, { io: "input" }),
       output: z.toJSONSchema(definition.output, { io: "output" }),

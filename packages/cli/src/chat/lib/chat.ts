@@ -30,7 +30,7 @@ type StaticItem = Entry | "header";
 
 export function Chat({ session, connection, projectRoot }: ChatProps): ReactElement {
   const { exit } = useApp();
-  const [state, dispatch] = useReducer(chatReducer, session.usage, initialState);
+  const [state, dispatch] = useReducer(chatReducer, session, initialState);
   const [draft, draftNow, setDraft] = useLine();
   const [limitDraft, limitDraftNow, setLimitDraft] = useLine();
   const mounted = useRef(true);
@@ -38,6 +38,7 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
   // away is kept in refs: the running turn, and the approval already answered.
   const turn = useRef<Promise<void> | undefined>(undefined);
   const answered = useRef<string | undefined>(undefined);
+  const switchingMode = useRef(false);
 
   useEffect(
     () => () => {
@@ -82,6 +83,28 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
     });
   };
 
+  /** Toggle Strict and Open; the session says whether the Project allows it, and why not. */
+  const switchMode = () => {
+    if (switchingMode.current) return;
+    switchingMode.current = true;
+    session
+      .setMode(session.mode === "strict" ? "open" : "strict")
+      .then(
+        (event) => {
+          if (mounted.current) dispatch({ type: "event", event });
+        },
+        (error: unknown) => {
+          if (mounted.current) {
+            const message = error instanceof Error ? error.message : String(error);
+            dispatch({ type: "event", event: { type: "error", message, retryable: false } });
+          }
+        },
+      )
+      .finally(() => {
+        switchingMode.current = false;
+      });
+  };
+
   const answer = (reply: ApprovalAnswer) => {
     const { approval } = state;
     if (approval === undefined || answered.current === approval.id) return;
@@ -119,6 +142,10 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
       if (turn.current !== undefined) session.cancel();
       return;
     }
+    if (key.tab) {
+      switchMode();
+      return;
+    }
     if (key.return) {
       const text = draftNow().trim();
       if (turn.current !== undefined || text === "") return;
@@ -151,6 +178,7 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
       usage: state.usage,
       spendingLimit: session.spendingLimit,
       priced: connection.price !== null,
+      mode: state.mode,
     }),
   );
 }

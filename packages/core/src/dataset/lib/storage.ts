@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { parseUnit } from "../../units/index.ts";
-import { DATASET_ORIGINS, type Dataset } from "./dataset.ts";
+import { DATASET_ORIGINS, type Dataset, type DatasetOrigin } from "./dataset.ts";
 
 const MISSING = ".";
 
@@ -81,6 +81,11 @@ export function decodeDataset(csv: string, metadata: string): Dataset {
     origin: meta.origin,
     sourceFingerprint: meta.sourceFingerprint,
   };
+}
+
+/** The Origin of a stored Dataset, from its description alone. */
+export function decodeDatasetOrigin(metadata: string): DatasetOrigin {
+  return metadataSchema.parse(JSON.parse(metadata)).origin;
 }
 
 /**

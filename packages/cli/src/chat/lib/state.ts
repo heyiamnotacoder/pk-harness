@@ -2,6 +2,7 @@
 // renders it and the event stream stays the one source of truth.
 import type {
   ApprovalRequest,
+  PermissionMode,
   SessionEvent,
   SessionUsage,
   ToolCallOutcome,
@@ -41,6 +42,8 @@ export interface ChatState {
   readonly approval: OpenApproval | undefined;
   /** The session's tokens and cost so far. */
   readonly usage: SessionUsage;
+  /** The session's Permission Mode. */
+  readonly mode: PermissionMode;
   readonly nextId: number;
 }
 
@@ -51,8 +54,14 @@ export type ChatAction =
   /** The turn failed outside its event stream. */
   | { readonly type: "failed"; readonly message: string };
 
-export function initialState(usage: SessionUsage): ChatState {
-  return { entries: [], settled: 0, running: false, approval: undefined, usage, nextId: 0 };
+export function initialState({
+  usage,
+  mode,
+}: {
+  readonly usage: SessionUsage;
+  readonly mode: PermissionMode;
+}): ChatState {
+  return { entries: [], settled: 0, running: false, approval: undefined, usage, mode, nextId: 0 };
 }
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
@@ -107,6 +116,17 @@ function applyEvent(state: ChatState, event: SessionEvent): ChatState {
       });
     case "usage":
       return { ...state, usage: event.total };
+    case "mode_changed":
+      return {
+        ...append(state, {
+          kind: "notice",
+          tone: event.cause === "user" ? "info" : "warning",
+          text: event.cause === "user" ? MODE_NOTES[event.mode] : event.reason,
+        }),
+        mode: event.mode,
+      };
+    case "mode_refused":
+      return append(state, { kind: "notice", tone: "warning", text: event.reason });
     case "turn_end": {
       const note = TURN_END_NOTES[event.reason];
       return endTurn(
@@ -115,6 +135,12 @@ function applyEvent(state: ChatState, event: SessionEvent): ChatState {
     }
   }
 }
+
+/** What each Permission Mode lets the Agent do, said when the user switches to it. */
+const MODE_NOTES: Record<PermissionMode, string> = {
+  strict: "Strict mode: the Agent may only use the Tools.",
+  open: "Open mode: the Agent may also run shell commands in the Project folder, each one only after you allow it.",
+};
 
 /** What to tell the user when a turn ends other than with an answer. */
 const TURN_END_NOTES: Partial<Record<TurnEndReason, string>> = {

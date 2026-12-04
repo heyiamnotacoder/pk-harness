@@ -1,4 +1,10 @@
-import { decodeDataset, fingerprintDataset, type Dataset } from "../../dataset/index.ts";
+import {
+  decodeDataset,
+  decodeDatasetOrigin,
+  fingerprintDataset,
+  type Dataset,
+  type DatasetOrigin,
+} from "../../dataset/index.ts";
 import { PROJECT_LAYOUT, type Project } from "../../project/index.ts";
 
 /** Where a Project keeps its Dataset (milestone 1: one Dataset per Project). */
@@ -26,4 +32,13 @@ export async function readProjectDataset(project: Project): Promise<ProjectDatas
     dataset: decodeDataset(encoded.csv, encoded.metadata),
     fingerprint: fingerprintDataset(encoded),
   };
+}
+
+/**
+ * The Origin of the Project's Dataset (D30), or `null` while it has none. Reads
+ * the Dataset's description only, never its rows.
+ */
+export async function readDatasetOrigin(project: Project): Promise<DatasetOrigin | null> {
+  if (!(await project.exists(DATASET_FILES.metadata))) return null;
+  return decodeDatasetOrigin(await project.readText(DATASET_FILES.metadata));
 }

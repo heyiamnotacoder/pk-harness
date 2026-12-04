@@ -33,6 +33,8 @@ export function createRunner(options: CreateRunnerOptions = {}): ToolRunner {
 
 export { initProject, openProject, ProjectError, ProjectNotFoundError } from "./project/index.ts";
 export type { Project, RunRecord, RunVersions } from "./project/index.ts";
+/** The Project's Dataset Origin (D30), without its rows: what the harness locks Strict mode on. */
+export { readDatasetOrigin } from "./tools/index.ts";
 export {
   RBridgeError,
   RCancelledError,
