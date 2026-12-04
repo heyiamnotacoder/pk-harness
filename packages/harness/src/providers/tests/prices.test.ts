@@ -78,6 +78,29 @@ describe("settings", () => {
     expect(await store.read()).toEqual(settings);
   });
 
+  it("remembers the last provider and language model next to the price overrides", async () => {
+    const file = join(await mkdtemp(join(tmpdir(), "pkh-settings-")), "settings.json");
+    const store = fileSettingsStore(file);
+    const settings = {
+      prices: { ollama: { "*": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } },
+      connection: {
+        provider: "openai-compatible",
+        service: "custom",
+        languageModel: "qwen3:32b",
+        baseURL: "http://gpu-box:8000/v1",
+        toolUse: "weak",
+      },
+    } as const;
+    await store.write(settings);
+    expect(await store.read()).toEqual(settings);
+
+    await writeFile(
+      file,
+      JSON.stringify({ version: 1, connection: { provider: "openai-compatible", service: "x" } }),
+    );
+    await expect(store.read()).rejects.toThrow(file);
+  });
+
   it("refuses a file that is not pk-harness settings, naming it", async () => {
     const file = join(await mkdtemp(join(tmpdir(), "pkh-settings-")), "settings.json");
     await writeFile(

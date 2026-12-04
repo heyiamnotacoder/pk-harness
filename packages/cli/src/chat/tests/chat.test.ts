@@ -1,0 +1,242 @@
+// The terminal chat rendered with Ink's test renderer over a scripted session:
+// what the user sees, and what their keys send back to the session.
+import { createElement } from "react";
+import { cleanup, render } from "ink-testing-library";
+import { afterEach, describe, expect, test } from "vitest";
+import { Chat, type ChatProps } from "../index.ts";
+import { INFO, play, ScriptedSession } from "./scripted-session.ts";
+
+afterEach(cleanup);
+
+const ENTER = "\r";
+const ESCAPE = "\u001B";
+
+function open(session: ScriptedSession, props: Partial<ChatProps> = {}) {
+  const chat = render(
+    createElement(Chat, { session, connection: INFO, projectRoot: "/study/theo", ...props }),
+  );
+  const screen = () => chat.lastFrame() ?? "";
+  return {
+    screen,
+    /** Type text, a character at a time like a person, then press `key`. */
+    type: async (text: string, key?: string) => {
+      for (const character of text) {
+        chat.stdin.write(character);
+        await tick();
+      }
+      if (key !== undefined) {
+        chat.stdin.write(key);
+        await tick();
+      }
+    },
+    /** Wait until the screen shows `text`. */
+    shows: async (text: string | RegExp) => {
+      await until(() => (typeof text === "string" ? screen().includes(text) : text.test(screen())));
+    },
+  };
+}
+
+function tick(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+async function until(condition: () => boolean, timeout = 2000): Promise<void> {
+  const start = Date.now();
+  while (!condition()) {
+    if (Date.now() - start > timeout) throw new Error("Timed out waiting for the screen.");
+    await tick();
+  }
+}
+
+/** A promise the test resolves when it wants the script to go on. */
+function gate() {
+  let open: () => void = () => undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open, opened };
+}
+
+describe("the chat", () => {
+  test("shows the language model and the Project, and warns about a weak one without a price", async () => {
+    const { shows, screen } = open(new ScriptedSession([]), {
+      connection: {
+        ...INFO,
+        service: "ollama",
+        languageModel: "qwen3:8b",
+        toolUse: "weak",
+        price: null,
+      },
+    });
+    await shows("qwen3:8b");
+    expect(screen()).toContain("/study/theo");
+    expect(screen()).toMatch(/weak at tool use/);
+    expect(screen()).toMatch(/price .* unknown/i);
+  });
+
+  test("streams the Agent's answer as it arrives, then shows tokens and cost", async () => {
+    const more = gate();
+    const session = new ScriptedSession([
+      async function* () {
+        yield { type: "text", text: "The median Cmax " };
+        await more.opened;
+        yield { type: "text", text: "is 8.6 mg/L." };
+        yield {
+          type: "usage",
+          request: { inputTokens: 1200, outputTokens: 80, cacheReadTokens: 0, cacheWriteTokens: 0 },
+          total: {
+            tokens: {
+              inputTokens: 1200,
+              outputTokens: 80,
+              cacheReadTokens: 0,
+              cacheWriteTokens: 0,
+            },
+            cost: 0.0064,
+          },
+        };
+        yield { type: "turn_end", reason: "end" };
+      },
+    ]);
+    const chat = open(session);
+
+    await chat.type("What is the median Cmax?", ENTER);
+    expect(session.sent).toEqual(["What is the median Cmax?"]);
+    await chat.shows("The median Cmax");
+    expect(chat.screen()).not.toContain("8.6 mg/L");
+    expect(chat.screen()).toContain("What is the median Cmax?");
+
+    more.open();
+    await chat.shows("The median Cmax is 8.6 mg/L.");
+    await chat.shows(/1,200 in · 80 out · \$0\.0064/);
+  });
+
+  test("shows each Tool call with its input and the Run it produced", async () => {
+    const finish = gate();
+    const session = new ScriptedSession([
+      async function* () {
+        yield {
+          type: "tool_call_started",
+          callId: "c1",
+          name: "nca",
+          input: { route: "iv-bolus" },
+        };
+        await finish.opened;
+        yield {
+          type: "tool_call_finished",
+          callId: "c1",
+          name: "nca",
+          outcome: {
+            kind: "run",
+            runId: "0002",
+            status: "succeeded",
+            summary: "NCA of 12 subjects",
+          },
+        };
+        yield { type: "text", text: "Done." };
+        yield { type: "turn_end", reason: "end" };
+      },
+    ]);
+    const chat = open(session);
+
+    await chat.type("Run NCA", ENTER);
+    await chat.shows('nca {"route":"iv-bolus"}');
+    expect(chat.screen()).toMatch(/running/i);
+
+    finish.open();
+    await chat.shows("Run 0002 succeeded: NCA of 12 subjects");
+    await chat.shows("Done.");
+  });
+
+  test("asks before an action and sends the user's key as the answer", async () => {
+    const session = new ScriptedSession([
+      async function* (self) {
+        yield { type: "tool_call_started", callId: "c1", name: "nca", input: {} };
+        yield {
+          type: "approval_requested",
+          id: "approval-1",
+          request: {
+            kind: "action",
+            action: { kind: "tool", name: "nca" },
+            reason: "It rewrites results.",
+          },
+        };
+        await self.next();
+        yield {
+          type: "tool_call_finished",
+          callId: "c1",
+          name: "nca",
+          outcome: { kind: "not_run", reason: "declined", message: "The user declined this call." },
+        };
+        yield { type: "turn_end", reason: "end" };
+      },
+    ]);
+    const chat = open(session);
+
+    await chat.type("Run NCA", ENTER);
+    await chat.shows("It rewrites results.");
+    await chat.type("n");
+    expect(session.answers).toEqual([{ id: "approval-1", answer: { type: "deny" } }]);
+    await chat.shows("Not run (declined): The user declined this call.");
+  });
+
+  test("asks for a new spending limit when the next request would go over it", async () => {
+    const session = new ScriptedSession(
+      [
+        async function* (self) {
+          yield {
+            type: "approval_requested",
+            id: "approval-1",
+            request: { kind: "spending_limit", spent: 0.98, limit: 1, nextRequestEstimate: 0.05 },
+          };
+          await self.next();
+          self.spendingLimit = 3;
+          yield { type: "text", text: "Going on." };
+          yield { type: "turn_end", reason: "end" };
+        },
+      ],
+      1,
+    );
+    const chat = open(session);
+    await chat.shows("limit $1.00");
+
+    await chat.type("Fit it", ENTER);
+    await chat.shows("$0.98 spent of your $1.00 limit");
+    await chat.type("3", ENTER);
+
+    expect(session.answers).toEqual([
+      { id: "approval-1", answer: { type: "raise_limit", limit: 3 } },
+    ]);
+    await chat.shows("Going on.");
+    await chat.shows("limit $3.00");
+  });
+
+  test("cancels the running turn with Esc", async () => {
+    const session = new ScriptedSession([
+      async function* (self) {
+        yield { type: "tool_call_started", callId: "c1", name: "long-fit", input: {} };
+        await self.next();
+        yield {
+          type: "tool_call_finished",
+          callId: "c1",
+          name: "long-fit",
+          outcome: { kind: "not_run", reason: "cancelled", message: "Cancelled." },
+        };
+        yield { type: "turn_end", reason: "cancelled" };
+      },
+      play([
+        { type: "text", text: "Ready again." },
+        { type: "turn_end", reason: "end" },
+      ]),
+    ]);
+    const chat = open(session);
+
+    await chat.type("Fit", ENTER);
+    await chat.shows("long-fit");
+    await chat.type("", ESCAPE);
+    await chat.shows(/cancelled/i);
+    expect(session.cancels).toBe(1);
+
+    await chat.type("Hello", ENTER);
+    await chat.shows("Ready again.");
+  });
+});

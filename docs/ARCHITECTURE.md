@@ -85,7 +85,10 @@ Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), includin
 
 | Module | Owns | May depend on |
 |---|---|---|
-| `commands` | Parsing `pkh` arguments into Tool input, calling core's Tool runner, and printing Runs; `pkh doctor`'s report and its confirmation prompt. No pharmacometric, Project or setup logic. | none |
+| `commands` | Parsing `pkh` arguments into Tool input, calling core's Tool runner, and printing Runs; `pkh doctor`'s report and its confirmation prompt; opening the chat (`pkh` with no command): the Project, the connection chosen from flags and the user's settings, and a session. No pharmacometric, Project or setup logic. | `chat` |
+| `chat` | The terminal chat (D23, D26), rendered with Ink: the session's event stream as streamed text, Tool calls with their input and Run, approval prompts answered with a key, Esc to cancel a turn, and the token, cost and spending-limit line. Its `Chat` component takes any `Session`, so its tests run Ink's test renderer over a scripted one. No loop logic: what the Agent may do is decided in `harness`. | none |
+
+The chat is written with `createElement` rather than JSX, so Node runs the source without a build step. It takes an interactive terminal only: `pkh` refuses with a message when stdin or stdout is not one. The Permission Mode toggle joins it with M2-4, which adds the modes to the session.
 
 ## Modules of `@pkh/harness` (milestone 2)
 
@@ -104,7 +107,7 @@ Confirmed in the milestone 2 spec (issue #18). The "May depend on" column is enf
 
 `providers` is built (M2-1, issue #14). Its entry points are `index.ts` (the provider-neutral contract and `connect`) and `credentials.ts` (the API-key store in the user's configuration directory). Anthropic connects over the Messages API, OpenAI over the Responses API (which Sign in with ChatGPT also speaks), and OpenAI-compatible services over Chat Completions. Its tests replay HTTP exchanges through the kits' `fetch` option and check the request sent as well as the response parsed. The first exchanges were written by hand from each vendor's documented wire format (each fixture's `source` says which); running the tests with `PKH_RECORD=1` and real API keys replaces them with live recordings.
 
-`providers` also holds what each language model charges (M2-3): built-in published prices in US dollars per million tokens, overridden by the user's settings file (`settings.ts`, `settings.json` next to the credentials), resolved at `connect` into `ConnectionInfo.price` next to tool-use strength; `null` when unknown, and then only tokens are counted.
+`providers` also holds what each language model charges (M2-3): built-in published prices in US dollars per million tokens, overridden by the user's settings file (`settings.ts`, `settings.json` next to the credentials), resolved at `connect` into `ConnectionInfo.price` next to tool-use strength; `null` when unknown, and then only tokens are counted. The settings file also remembers the last connection (M2-5), and `chooseConnection` fills in what the user asks for now (provider, language model, base URL) from it, so `pkh` alone reopens the last one. `connect` never reads the file itself: its callers read it and pass the settings, as `pkh` does.
 
 `policy` and `agent` are built (M2-3, issue #20). `policy`'s entry point gives `runForAgent`, the one function that turns a Run into what the Agent sees, and `decide`, which for now allows every Tool and denies everything else; M2-4 adds Permission Modes to it. `agent`'s entry points are `index.ts` (`openSession`) and `events.ts` (the event types). A session holds the conversation in memory; transcripts (M2-8) persist it. The spending limit is checked before each request against the cost so far plus the last request's cost, as an estimate of the next one (the conversation only grows).
 

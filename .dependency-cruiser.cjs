@@ -50,7 +50,8 @@ const MODULE_LAYERS = {
     agent: ["providers", "playbooks", "policy", "provenance", "conversation"],
   },
   cli: {
-    commands: [],
+    commands: ["chat"],
+    chat: [],
   },
 };
 

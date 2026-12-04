@@ -15,6 +15,8 @@ import {
   type RunRecord,
   type ToolRunner,
 } from "@pkh/core";
+import { ProviderError } from "@pkh/harness";
+import { chat } from "./chat.ts";
 import { doctor } from "./doctor.ts";
 import { formatImportPreview, formatRun } from "./format.ts";
 import { parseImportOptions, type ImportOptions } from "./import-options.ts";
@@ -22,7 +24,15 @@ import type { CliIo } from "./io.ts";
 import { parseNcaOptions } from "./nca-options.ts";
 import { UsageError } from "./usage.ts";
 
-const USAGE = `Usage: pkh <command> [options]
+const USAGE = `Usage: pkh [options]           Chat with the Agent about the Project in this folder.
+       pkh <command> [options] Run a Tool directly, with no AI.
+
+Chat options (each defaults to your last choice, then to Anthropic's default):
+  --provider <name>        anthropic, openai, or an OpenAI-compatible service: ollama,
+                           openrouter, deepseek, groq, gemini or custom.
+  --language-model <id>    The language model to use; required for OpenAI-compatible services.
+  --base-url <url>         The service's base URL (OpenAI-compatible services; required for custom).
+  --spending-limit <usd>   Ask before the session spends more than this many US dollars.
 
 Commands:
   init [folder]          Create a Project (a git repository) in folder, or here.
@@ -57,11 +67,12 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
   try {
     switch (command) {
       case undefined:
+        return await chat(rest, io);
       case "-h":
       case "--help":
       case "help":
         io.stdout(USAGE);
-        return command === undefined ? 1 : 0;
+        return 0;
       case "-v":
       case "--version":
         io.stdout(`${pkhVersion}\n`);
@@ -75,6 +86,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       case "nca":
         return await runTool("nca", parseNcaOptions(rest), io);
       default:
+        // Options before any command are the chat's.
+        if (command.startsWith("-")) return await chat(argv, io);
         io.stderr(`Unknown command "${command}".\n\n${USAGE}`);
         return 1;
     }
@@ -86,6 +99,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       error instanceof ProjectError ||
       error instanceof RBridgeError ||
       error instanceof RequirementsError ||
+      error instanceof ProviderError ||
       (error instanceof TypeError &&
         "code" in error &&
         String(error.code).startsWith("ERR_PARSE_ARGS"))
