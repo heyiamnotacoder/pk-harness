@@ -7,6 +7,7 @@ import {
   pkhVersion,
   ProjectError,
   RBridgeError,
+  RequirementsError,
   ToolInputError,
   ToolPreviewError,
   type ImportDatasetPreview,
@@ -14,17 +15,10 @@ import {
   type RunRecord,
   type ToolRunner,
 } from "@pkh/core";
+import { doctor } from "./doctor.ts";
 import { formatImportPreview, formatRun } from "./format.ts";
 import { parseImportOptions, UsageError, type ImportOptions } from "./import-options.ts";
-
-/** Where the CLI reads and writes; the real process in main.ts, a fake in tests. */
-export interface CliIo {
-  readonly cwd: string;
-  stdout(text: string): void;
-  stderr(text: string): void;
-  /** Ask the user a yes/no question; absent when nobody can answer (no terminal). */
-  confirm?(question: string): Promise<boolean>;
-}
+import type { CliIo } from "./io.ts";
 
 const USAGE = `Usage: pkh <command> [options]
 
@@ -41,6 +35,8 @@ Commands:
       --date-order <dmy|mdy>  Day or month first, for dates like 02/03/2024.
       -y, --yes            Import without asking once nothing is left to decide.
   nca                    Cmax, Tmax and AUClast per subject (PKNCA, linear trapezoidal).
+  doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
+      -y, --yes            Apply the offered fixes without asking.
 
 Options:
   -h, --help             Show this help.
@@ -66,6 +62,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await init(rest, io);
       case "import":
         return await importDataset(parseImportOptions(rest, io.cwd), io);
+      case "doctor":
+        return await doctor(rest, io);
       case "nca":
         parseArgs({ args: [...rest], options: {}, strict: true });
         return await runTool("nca", {}, io);
@@ -80,6 +78,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       error instanceof ToolPreviewError ||
       error instanceof ProjectError ||
       error instanceof RBridgeError ||
+      error instanceof RequirementsError ||
       (error instanceof TypeError &&
         "code" in error &&
         String(error.code).startsWith("ERR_PARSE_ARGS"))

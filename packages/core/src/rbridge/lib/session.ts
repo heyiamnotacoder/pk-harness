@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import { z } from "zod";
+import { withPkhRLibrary } from "./library.ts";
 
 /** R and R package versions, as the engine reports them when it starts. */
 export interface REngineVersions {
@@ -32,6 +33,7 @@ export interface RSessionOptions {
   readonly command?: string;
   /** Its arguments. Default: runs pkharness::serve(). */
   readonly args?: readonly string[];
+  /** R's environment. Default: this process's. pk-harness's own R library is always added. */
   readonly env?: NodeJS.ProcessEnv;
   /** How long R may take to start and load its packages. Default: 60 s. */
   readonly startupTimeoutMs?: number;
@@ -106,7 +108,7 @@ class EngineProcess {
       this.#onReady = { resolve, reject };
     });
     this.#child = spawn(command, [...(options.args ?? DEFAULT_ARGS)], {
-      env: options.env ?? process.env,
+      env: withPkhRLibrary(options.env ?? process.env),
       stdio: ["pipe", "pipe", "pipe"],
     });
     this.#child.stderr.setEncoding("utf8");

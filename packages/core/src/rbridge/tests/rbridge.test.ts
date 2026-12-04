@@ -1,3 +1,4 @@
+import { delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
 import {
@@ -8,6 +9,8 @@ import {
   RTimeoutError,
   type RSession,
   type RSessionOptions,
+  pkhRLibrary,
+  withPkhRLibrary,
 } from "../index.ts";
 
 const fakeEngine = fileURLToPath(new URL("fake-engine.ts", import.meta.url));
@@ -82,5 +85,20 @@ describe("an R session", () => {
     const session = fake({ command: "pkh-no-such-rscript" });
     await expect(session.call("echo", 1)).rejects.toThrow(RNotFoundError);
     await expect(session.call("echo", 1)).rejects.toThrow(/R was not found.*pkh doctor/s);
+  });
+});
+
+describe("pk-harness's R library", () => {
+  test("comes first among R's user libraries, once, per R version", () => {
+    const env = withPkhRLibrary({ PKH_R_LIBRARY: "/pkh/R", R_LIBS_USER: "/mine" });
+    expect(env).toMatchObject({
+      PKH_R_LIBRARY: "/pkh/R",
+      R_LIBS_USER: ["/pkh/R/%v", "/mine"].join(delimiter),
+    });
+    expect(withPkhRLibrary(env).R_LIBS_USER).toBe(env.R_LIBS_USER);
+  });
+
+  test.runIf(process.platform === "linux")("defaults to the XDG data folder on Linux", () => {
+    expect(pkhRLibrary({ XDG_DATA_HOME: "/data" })).toBe("/data/pk-harness/R");
   });
 });
