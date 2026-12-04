@@ -11,4 +11,24 @@ pk-harness starts `Rscript -e "pkharness::serve()"` and exchanges one JSON objec
 | `versions` | R and package versions, also sent once at start-up. |
 | `nca` | Single-dose NCA with PKNCA: per-subject parameters, the λz fit and its flags, and summary statistics (`R/nca.R`). |
 
-Install it for local use with `R CMD INSTALL r` (needs `PKNCA` and `jsonlite`). The test suite installs it into its own library automatically.
+Install it for local use with `pkh doctor`, or with `R CMD INSTALL r` once the packages in `renv.lock` are installed. The test suite installs it into its own library automatically.
+
+## Pinned package versions
+
+`renv.lock` pins the exact version of every package pkharness imports and of their dependencies, so a result can name the software that produced it (for example in a paper's methods). Packages that ship with R (base and recommended, such as nlme) are left out: they come with the R version, which every Run records.
+
+pk-harness keeps these packages in an R library of its own, one folder per R version (`~/.local/share/pk-harness/R/<x.y>` on Linux, `~/Library/Application Support/pk-harness/R/<x.y>` on macOS, `%LOCALAPPDATA%\pk-harness\R\<x.y>` on Windows; `PKH_R_LIBRARY` overrides the root), placed ahead of the user's own R library whenever pk-harness starts R. `pkh doctor` compares what R loads with the lockfile and, once the user agrees, installs the pinned versions there with `renv::restore()`, so the packages the user's other R work relies on are never changed. Packages that only later milestones need (rxode2, nlmixr2) are not pinned yet; `pkh doctor` reports them for information.
+
+When `DESCRIPTION`'s Imports change, regenerate the lockfile from a clean library holding only those packages from CRAN, so that nothing else from the machine leaks in (run from the repository root):
+
+```r
+lib <- tempfile("pkh-lock-"); dir.create(lib)
+assign(".lib.loc", c(lib, .Library), envir = environment(.libPaths))  # ignore site libraries
+install.packages(c("jsonlite", "PKNCA", "renv"), lib = lib, repos = "https://cloud.r-project.org")
+lock <- renv::lockfile_create(type = "explicit", project = "r", libpaths = c(lib, .Library))
+shipped <- rownames(installed.packages(.Library, priority = "recommended"))
+lock$Packages[intersect(names(lock$Packages), shipped)] <- NULL  # these come with R
+renv::lockfile_write(lock, file = "r/renv.lock")
+```
+
+The pk-harness test suite fails if `DESCRIPTION` imports a package that `renv.lock` does not pin.
