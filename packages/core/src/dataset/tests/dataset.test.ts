@@ -55,7 +55,7 @@ describe("buildDataset", () => {
     ]);
     expect(dataset.values.DV).toEqual([null, 6.5, 9.1, null, 8]);
     expect(dataset.origin).toBe("public");
-    expect(summarizeDataset(dataset)).toEqual({ subjects: 2, doses: 2, observations: 3 });
+    expect(summarizeDataset(dataset)).toEqual({ subjects: 2, doses: 2, observations: 3, blq: 0 });
   });
 
   test("maps source columns onto the standard layout and derives EVID and MDV", () => {
@@ -79,7 +79,7 @@ describe("buildDataset", () => {
   test("requires a unit for every value column, naming each one", () => {
     expect(problemsOf(nonmem, { ...options, units: { TIME: "h", DV: "mg/L" } })).toEqual([
       "Column AMT needs a unit (a mass unit such as mg, ug, ng, kg or an amount unit such as mmol, umol, nmol).",
-      "Column WT needs a unit.",
+      expect.stringMatching(/^Column WT needs a unit \(a time unit such as h, min, d or .*\)\.$/),
     ]);
   });
 
@@ -120,9 +120,9 @@ describe("buildDataset", () => {
       ],
     };
     expect(problemsOf(table, { ...options, units: { TIME: "h", DV: "mg/L", AMT: "mg" } })).toEqual([
-      "Row 2, column DV is not a number.",
-      "Subject 1: TIME goes backwards at row 3 (1 after 2).",
-      "Subject 2 has no dose record.",
+      "Column DV: row 2 is not a number.",
+      "Column TIME: row 3 is earlier than row 2 of the same subject; times must not decrease within a subject.",
+      "Column AMT: the subject first seen at row 4 has no dose record (no row with an amount above 0).",
     ]);
   });
 });

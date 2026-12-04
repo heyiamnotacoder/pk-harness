@@ -32,6 +32,10 @@ _Avoid_: data file, patient data
 Where a Dataset's records came from: patient-derived, public or simulated. Patient-derived Datasets get the strictest handling.
 _Avoid_: data source, data type
 
+**Below the limit of quantification (BLQ)**:
+A concentration record whose value was too low for the assay to measure reliably, marked as such rather than given a number. Recognised at import and handled in NCA by a named rule.
+_Avoid_: missing value, zero, ND
+
 **Identifier**:
 Any value that could single out a real person: name, hospital or registration number, date of birth, calendar dates, contact details. Never kept in a Dataset and never shown to the Agent.
 _Avoid_: PII, personal data, PHI

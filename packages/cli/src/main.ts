@@ -6,13 +6,17 @@ import { Writable } from "node:stream";
 import { runCli } from "./commands/index.ts";
 
 /** Asks on the terminal; only offered when someone is there to answer. */
-async function confirm(question: string): Promise<boolean> {
+async function ask(question: string): Promise<string> {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    return /^y(es)?$/i.test((await terminal.question(question)).trim());
+    return await terminal.question(question);
   } finally {
     terminal.close();
   }
+}
+
+async function confirm(question: string): Promise<boolean> {
+  return /^y(es)?$/i.test((await ask(question)).trim());
 }
 
 /** Asks without echoing the answer; reads all of stdin when it is not a terminal. */
@@ -52,7 +56,7 @@ process.exitCode = await runCli(process.argv.slice(2), {
   stderr: (text) => process.stderr.write(text),
   readSecret,
   openBrowser,
-  ...(process.stdin.isTTY ? { confirm } : {}),
+  ...(process.stdin.isTTY ? { confirm, ask } : {}),
   ...(process.stdin.isTTY && process.stdout.isTTY
     ? { terminal: { stdin: process.stdin, stdout: process.stdout } }
     : {}),
