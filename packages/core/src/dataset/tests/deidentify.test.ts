@@ -221,6 +221,39 @@ describe("deidentify", () => {
     });
   });
 
+  test("flags hospital-number column names and six-digit codes, whatever the values look like", () => {
+    const columns = ["PatientID", "IP Number", "UHIDNo", "Hosp_Num", "CR No", "Ref"];
+    const table: Table = {
+      columns: ["ID", "TIME", "DV", "AMT", ...columns],
+      rows: [["1", "0", "", "100", "7", "8", "9", "10", "11", "204518"]],
+    };
+    expect(deidentify(table, { units }).suspected.map((s) => s.column)).toEqual(columns);
+  });
+
+  test("counts EVID written as 1.0 as a dose", () => {
+    const table: Table = {
+      columns: ["ID", "TIME", "DV", "AMT", "EVID"],
+      rows: [
+        ["1", "2024-01-02 06:00", "", "100", "1.0"],
+        ["1", "2024-01-02 08:00", "3", "0", "0.0"],
+      ],
+    };
+    expect(column(ready(table, { units }).table, "TIME")).toEqual(["0", "2"]);
+  });
+
+  test("refuses a TIME column where some dates have a time of day and others do not", () => {
+    const table: Table = {
+      columns: ["ID", "TIME", "DV", "AMT"],
+      rows: [
+        ["1", "2024-01-02 06:00", "", "100"],
+        ["1", "2024-01-03", "3", "0"],
+      ],
+    };
+    expect(problemsOf(table, { units })).toEqual([
+      "Column TIME: row 2 has a date but no time of day, unlike the rest of the column.",
+    ]);
+  });
+
   test("flags single-word text outside the standard columns, which could be names", () => {
     const table: Table = {
       columns: ["ID", "TIME", "DV", "AMT", "Who"],

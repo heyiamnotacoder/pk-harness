@@ -36,11 +36,14 @@ const double = defineTool({
       files: [{ path: "results/doubled.txt", content: `${String(doubled)}\n` }],
     };
   },
-  // Says what it would do, without R, and fails when asked to.
-  preview: (input) =>
-    input.fail === true
-      ? Promise.reject(new Error("Cannot preview this"))
-      : Promise.resolve({ wouldDouble: input.x }),
+  // Says what it would do, without R; fails, or breaks its own preview schema, when asked to.
+  preview: {
+    output: z.object({ wouldDouble: z.number() }),
+    build: (input) =>
+      input.fail === true
+        ? Promise.reject(new Error("Cannot preview this"))
+        : Promise.resolve({ wouldDouble: input.x === 13 ? Number.NaN : input.x }),
+  },
   agentView: (output) => ({ doubled: output.doubled }),
 });
 
@@ -151,6 +154,9 @@ describe("previewing a Tool", () => {
   test("reports a preview that fails, or a Tool without one, as a ToolPreviewError", async () => {
     await expect(runner.preview(project, "double", { x: 1, fail: true })).rejects.toThrow(
       new ToolPreviewError("Cannot preview this"),
+    );
+    await expect(runner.preview(project, "double", { x: 13 })).rejects.toThrow(
+      /double produced an invalid preview/,
     );
     await expect(runner.preview(project, "broken", {})).rejects.toThrow(
       new ToolPreviewError("broken has no preview: run it directly."),

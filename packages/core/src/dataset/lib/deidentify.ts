@@ -7,7 +7,8 @@ import {
   type Conversion,
   type Subjects,
 } from "./conversions.ts";
-import { DatasetError, STANDARD_COLUMNS, type StandardColumn } from "./dataset.ts";
+import { STANDARD_COLUMNS, type StandardColumn } from "./dataset.ts";
+import { DatasetError } from "./errors.ts";
 import {
   applyDecisions,
   classify,
@@ -71,7 +72,9 @@ function findSubjects(
   const evidIndex = table.columns.indexOf(source("EVID"));
   const amtIndex = table.columns.indexOf(source("AMT"));
   const isDose = table.rows.map((row) =>
-    evidIndex >= 0 ? ["1", "4"].includes(cell(row, evidIndex)) : Number(cell(row, amtIndex)) > 0,
+    evidIndex >= 0
+      ? [1, 4].includes(Number(cell(row, evidIndex)))
+      : Number(cell(row, amtIndex)) > 0,
   );
   return { ofRow, number, isDose };
 }

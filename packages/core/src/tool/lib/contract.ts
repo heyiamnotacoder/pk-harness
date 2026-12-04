@@ -47,8 +47,12 @@ export interface ToolDefinition<Input, Output, Preview = never> {
    * confirm a Run (for example, the de-identification of a Dataset, D36).
    * Writes nothing and records nothing. A preview may reach the Agent, so it
    * must hold no more than the Tool's agentView would: never row-level values.
+   * Validated against its schema, like output.
    */
-  preview?(input: Input, context: PreviewContext): Promise<Preview>;
+  readonly preview?: {
+    readonly output: z.ZodType<Preview>;
+    build(input: Input, context: PreviewContext): Promise<Preview>;
+  };
   /**
    * What of the input is written to the Run, when that must differ from the
    * input itself: for example, a path to the user's original file, which may
@@ -99,15 +103,17 @@ export class ToolOutputError extends Error {
 export function defineTool<Input, Output, Preview = never>(
   definition: ToolDefinition<Input, Output, Preview>,
 ): Tool {
-  const parseOutput = (output: unknown): Output => {
-    const parsed = definition.output.safeParse(output);
+  const validate = <T>(schema: z.ZodType<T>, what: string, value: unknown): T => {
+    const parsed = schema.safeParse(value);
     if (!parsed.success) {
       throw new ToolOutputError(
-        `${definition.name} produced invalid output:\n${z.prettifyError(parsed.error)}`,
+        `${definition.name} produced ${what}:\n${z.prettifyError(parsed.error)}`,
       );
     }
     return parsed.data;
   };
+  const parseOutput = (output: unknown): Output =>
+    validate(definition.output, "invalid output", output);
   return {
     name: definition.name,
     description: definition.description,
@@ -124,7 +130,7 @@ export function defineTool<Input, Output, Preview = never>(
         );
       }
       const input = parsed.data;
-      const preview = definition.preview?.bind(definition);
+      const { preview } = definition;
       return {
         recordedInput: definition.recordedInput?.(input) ?? input,
         async execute(context) {
@@ -133,7 +139,10 @@ export function defineTool<Input, Output, Preview = never>(
         },
         ...(preview === undefined
           ? {}
-          : { preview: (context: PreviewContext) => preview(input, context) }),
+          : {
+              preview: async (context: PreviewContext) =>
+                validate(preview.output, "an invalid preview", await preview.build(input, context)),
+            }),
       };
     },
     agentView(output) {

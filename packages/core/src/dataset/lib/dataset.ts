@@ -5,6 +5,7 @@ import {
   type BaseDimension,
   type Unit,
 } from "../../units/index.ts";
+import { DatasetError } from "./errors.ts";
 import type { Table } from "./table.ts";
 
 /** Where a Dataset's records came from (D30). */
@@ -48,21 +49,6 @@ export interface BuildDatasetOptions {
   readonly units: Readonly<Record<string, string>>;
   readonly origin: DatasetOrigin;
   readonly sourceFingerprint: string;
-}
-
-export class DatasetError extends Error {
-  override readonly name = "DatasetError";
-  readonly problems: readonly string[];
-  constructor(problems: readonly string[]) {
-    const [first = "The Dataset has a problem.", ...rest] = problems;
-    // The first line stands alone (it becomes a failed Run's summary); the rest follow.
-    super(
-      rest.length === 0
-        ? first
-        : `${first} (and ${String(rest.length)} more)\n  ${rest.join("\n  ")}`,
-    );
-    this.problems = problems;
-  }
 }
 
 function isStandard(name: string): name is StandardColumn {
@@ -216,12 +202,8 @@ export function buildDataset(table: Table, options: BuildDatasetOptions): Datase
     values[name] = table.rows.map((row, rowIndex) => {
       const value = parseNumber(row[index]);
       if (value !== undefined) return value;
-      // A patient-derived value may be an Identifier: name the cell, never quote it.
-      valueProblems.push(
-        options.origin === "patient-derived"
-          ? `Row ${String(rowIndex + 1)}, column ${name} is not a number.`
-          : `Row ${String(rowIndex + 1)}, column ${name}: "${String(row[index])}" is not a number.`,
-      );
+      // Any value may be an Identifier, whatever the declared Origin: name the cell, never quote it.
+      valueProblems.push(`Row ${String(rowIndex + 1)}, column ${name} is not a number.`);
       return null;
     });
   }

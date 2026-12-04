@@ -156,6 +156,8 @@ async function importDataset({ input, confirmed }: ImportOptions, io: CliIo): Pr
       }
     }
     io.stdout("\n");
-    return report(await runner.run(project, "import-dataset", input), io);
+    // The Run refuses the file if it changed after the user saw this preview.
+    const confirmedInput = { ...input, previewedFingerprint: preview.sourceFingerprint };
+    return report(await runner.run(project, "import-dataset", confirmedInput), io);
   });
 }

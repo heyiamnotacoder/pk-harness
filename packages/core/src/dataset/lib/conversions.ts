@@ -9,12 +9,11 @@ import {
   completedYears,
   impliedOrder,
   needsOrder,
-  readDate,
   toInstant,
   type DateOrder,
   type WrittenDate,
 } from "./calendar.ts";
-import { isMissing, rowList, type ColumnChange, type Plan } from "./plan.ts";
+import { readDates, rowList, type ColumnChange, type Plan } from "./plan.ts";
 import type { Table } from "./table.ts";
 
 /** The column date of birth becomes, and its unit. */
@@ -59,6 +58,10 @@ export interface Conversion {
   readonly notes: Map<number, ColumnChange>;
   /** Units of columns the conversion creates or changes. */
   readonly addedUnits: Record<string, string>;
+}
+
+function needsIdColumn(column: string): string {
+  return `Column ${column} holds calendar dates: times since the first dose need an ID column.`;
 }
 
 function name(work: Conversion, index: number): string {
@@ -238,10 +241,19 @@ export function convertTime(work: Conversion): Map<string, number> | undefined {
     );
     return undefined;
   }
-  if (work.subjects.ofRow === undefined) {
-    work.problems.push(
-      `Column ${time} holds calendar dates: times since the first dose need an ID column.`,
+  if (plan.kind === "dates" && partner === undefined && !dateOnly(work, timeIndex)) {
+    const dayOnly = plan.dates.flatMap((date, row) =>
+      date !== undefined && date.clock === null ? [row] : [],
     );
+    if (dayOnly.length > 0) {
+      work.problems.push(
+        `Column ${time}: ${rowList(dayOnly)} ${dayOnly.length === 1 ? "has" : "have"} a date but no time of day, unlike the rest of the column.`,
+      );
+      return undefined;
+    }
+  }
+  if (work.subjects.ofRow === undefined) {
+    work.problems.push(needsIdColumn(time));
     return undefined;
   }
   if (unit === undefined) return undefined;
@@ -308,9 +320,7 @@ export function convertOtherDates(
     const unit = timeUnit(work, column);
     if (unit === undefined) continue;
     if (work.subjects.ofRow === undefined) {
-      work.problems.push(
-        `Column ${column} holds calendar dates: times since the first dose need an ID column.`,
-      );
+      work.problems.push(needsIdColumn(column));
       continue;
     }
     checkGivenUnit(work, column, unit.symbol);
@@ -376,11 +386,7 @@ export function convertBirthDate(
   const index = births[0];
   if (index === undefined) return;
   const column = name(work, index);
-  const values = work.table.rows.map((row) => (row[index] ?? "").trim());
-  const dates = values.map((value) => (isMissing(value) ? undefined : readDate(value)));
-  const unread = values.flatMap((value, row) =>
-    !isMissing(value) && dates[row] === undefined ? [row] : [],
-  );
+  const { dates, unread } = readDates(work.table.rows.map((row) => (row[index] ?? "").trim()));
   if (work.table.columns.some((other, i) => other === AGE && work.plans[i]?.kind !== "drop")) {
     work.problems.push(`The file already has an ${AGE} column: drop it or the date of birth.`);
     return;

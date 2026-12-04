@@ -23,7 +23,7 @@ function pairs(values: readonly string[], option: string, example: string): Reco
 /** A parsed `pkh import` command line. */
 export interface ImportOptions {
   /** The import-dataset Tool's input. The Tool validates it. */
-  readonly input: unknown;
+  readonly input: Readonly<Record<string, unknown>>;
   /** --yes: import without asking, once the preview shows nothing left to decide. */
   readonly confirmed: boolean;
 }

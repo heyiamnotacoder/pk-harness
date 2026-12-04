@@ -64,6 +64,12 @@ const IDENTIFIER_WORDS = new Set([
   "village",
 ]);
 
+/** Last words that make a name an identifying number: "IP Number", "CR No", "Patient ID". */
+const NUMBER_WORDS = new Set(["id", "no", "num", "nr", "number"]);
+/** Run-together names such as "UHIDNo" or "CRNo", which do not split into words. */
+const RUN_TOGETHER_NUMBER =
+  /^(uhid|mrn|crn|cr|ip|op|ipd|opd|hosp|hospital|reg|pt|patient|case|bed)(id|no|num|nr|number)$/;
+
 /** A column name split into lower-case words: "PatientName" and "patient_name" both give patient, name. */
 function words(column: string): string[] {
   return column
@@ -83,7 +89,13 @@ export function headerKind(column: string): HeaderKind | null {
   if (has(FREE_TEXT_WORDS) || (split.includes("free") && split.includes("text"))) {
     return "free-text";
   }
-  if (has(IDENTIFIER_WORDS)) return "identifier";
+  if (
+    has(IDENTIFIER_WORDS) ||
+    RUN_TOGETHER_NUMBER.test(joined) ||
+    (split.length >= 2 && NUMBER_WORDS.has(split.at(-1) ?? ""))
+  ) {
+    return "identifier";
+  }
   return null;
 }
 
@@ -91,15 +103,22 @@ const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 const PHONE = /^\+?[\d\s().-]+$/;
 /** A code with letters and at least four digits, such as MRN0012345 or UHID/2023/00042. */
 const HOSPITAL_NUMBER = /^(?=.*[A-Za-z])(?=(?:\D*\d){4})[A-Za-z0-9/._-]+$/;
+/** Whole numbers this long are more often phone or hospital numbers than measurements. */
 const LONG_DIGITS = /^\d{7,}$/;
+/** Outside the standard columns, where no amount or concentration is expected, six digits are enough. */
+const LONG_DIGITS_COVARIATE = /^\d{6,}$/;
 const PLAIN_NUMBER = /^-?\d*\.?\d+(?:e[+-]?\d+)?$/i;
 
 function digits(text: string): number {
   return text.replace(/\D/g, "").length;
 }
 
-/** What the values of a column hold that looks like an Identifier, as words for people. */
-export function identifierValues(values: readonly string[]): string | null {
+/**
+ * What the values of a column hold that looks like an Identifier, as words
+ * for people. `standard` is true for the standard columns (DV, AMT, ...),
+ * whose large numbers are more likely to be measurements.
+ */
+export function identifierValues(values: readonly string[], standard: boolean): string | null {
   if (values.some((value) => EMAIL.test(value))) return "email addresses";
   if (
     values.some(
@@ -115,7 +134,8 @@ export function identifierValues(values: readonly string[]): string | null {
   if (values.some((value) => !PLAIN_NUMBER.test(value) && HOSPITAL_NUMBER.test(value))) {
     return "hospital or registration numbers";
   }
-  if (values.some((value) => LONG_DIGITS.test(value))) {
+  const longDigits = standard ? LONG_DIGITS : LONG_DIGITS_COVARIATE;
+  if (values.some((value) => longDigits.test(value))) {
     return "long digit sequences such as phone or hospital numbers";
   }
   return null;

@@ -10,10 +10,14 @@ import type { Table } from "./table.ts";
 export const IDENTIFIER_DECISIONS = ["keep", "drop"] as const;
 export type IdentifierDecision = (typeof IDENTIFIER_DECISIONS)[number];
 
+/** What de-identification can do to a column. */
+export const COLUMN_ACTIONS = ["dropped", "kept", "renumbered", "converted"] as const;
+export type ColumnAction = (typeof COLUMN_ACTIONS)[number];
+
 /** What de-identification does to one column of the file, for the preview and the Run. */
 export interface ColumnChange {
   readonly column: string;
-  readonly action: "dropped" | "kept" | "renumbered" | "converted";
+  readonly action: ColumnAction;
   /** For people. Never holds a value from the file. */
   readonly detail: string;
 }
@@ -39,6 +43,20 @@ export function isMissing(value: string): boolean {
   return value === "" || value === ".";
 }
 
+/** Each cell read as a date, undefined where missing, and the rows that are not dates. */
+export function readDates(values: readonly string[]): {
+  readonly dates: readonly (WrittenDate | undefined)[];
+  readonly unread: readonly number[];
+} {
+  const dates = values.map((value) => (isMissing(value) ? undefined : readDate(value)));
+  return {
+    dates,
+    unread: values.flatMap((value, row) =>
+      !isMissing(value) && dates[row] === undefined ? [row] : [],
+    ),
+  };
+}
+
 export function rowList(rows: readonly number[]): string {
   const shown = rows.slice(0, 5).map((row) => String(row + 1));
   const more = rows.length > 5 ? ` and ${String(rows.length - 5)} more` : "";
@@ -62,7 +80,7 @@ export function classify(column: ColumnFacts, problems: string[]): Plan {
   if (header === "birth-date") return { kind: "birth" };
 
   const present = column.values.filter((value) => !isMissing(value));
-  const dates = column.values.map((value) => (isMissing(value) ? undefined : readDate(value)));
+  const { dates } = readDates(column.values);
   const clocks = column.values.map((value) => (isMissing(value) ? undefined : readClock(value)));
   const unread = (read: readonly unknown[]) =>
     column.values.flatMap((value, row) =>
@@ -87,7 +105,7 @@ export function classify(column: ColumnFacts, problems: string[]): Plan {
   }
 
   const held =
-    identifierValues(present) ??
+    identifierValues(present, column.isStandard) ??
     (calendarLike ? "calendar dates" : null) ??
     (!column.isStandard && present.some(hasLetters) ? "text that could be names" : null);
   if (header === "identifier") {
@@ -124,7 +142,7 @@ export function applyDecisions(
       problems.push(`Column ${name} ${plan.detail} and is always dropped; it cannot be kept.`);
     } else if (plan.kind !== "keep") {
       problems.push(
-        `Column ${name} is converted during de-identification; it cannot be kept as it is.`,
+        `Column ${name} is converted or dropped during de-identification; it cannot be kept as it is.`,
       );
     }
   }

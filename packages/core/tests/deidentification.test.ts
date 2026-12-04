@@ -164,15 +164,40 @@ describe("importing a patient-derived Dataset", () => {
     await expectNoIdentifierInProject();
   });
 
-  test("a value that is not a number is reported by row and column, never quoted", async () => {
-    await writeFile(file, HOSPITAL_EXPORT.replace(",70,loading dose", ",Ravi,loading dose"));
-    const failed = await runner.run(project, "import-dataset", {
+  test("a failed import records no value and no path, whatever the Origin", async () => {
+    // A name where a concentration should be, in a file wrongly declared public.
+    await writeFile(file, HOSPITAL_EXPORT.replace(",21.4,", ",Ravi Kumar,"));
+    const wrongValue = await runner.run(project, "import-dataset", {
       ...importInput,
-      identifiers: { Phone: "drop", WT: "keep" },
+      origin: "public",
+      identifiers: { Phone: "drop" },
     });
-    expect(failed.status).toBe("failed");
-    expect(failed.error?.message).toContain("Row 1, column WT is not a number.");
-    expect(failed.error?.message).not.toContain("Ravi");
+    expect(wrongValue.error?.message).toContain("Row 2, column DV is not a number.");
+    const missing = await runner.run(project, "import-dataset", {
+      ...importInput,
+      file: `${file}.missing`,
+    });
+    expect(missing.error?.message).toBe("The file could not be read (ENOENT).");
+    expect([wrongValue.status, missing.status]).toEqual(["failed", "failed"]);
     await expectNoIdentifierInProject();
+  });
+
+  test("refuses to import a file that changed after its preview", async () => {
+    const decided = { ...importInput, identifiers: { Phone: "drop" } };
+    const preview = (await runner.preview(
+      project,
+      "import-dataset",
+      decided,
+    )) as ImportDatasetPreview;
+    await writeFile(file, HOSPITAL_EXPORT.replace("21.4", "21.5"));
+    const run = await runner.run(project, "import-dataset", {
+      ...decided,
+      previewedFingerprint: preview.sourceFingerprint,
+    });
+    expect(run.status).toBe("failed");
+    expect(run.summary).toBe(
+      "The file has changed since its preview. Preview it again before importing.",
+    );
+    expect(await project.exists("dataset/dataset.csv")).toBe(false);
   });
 });
