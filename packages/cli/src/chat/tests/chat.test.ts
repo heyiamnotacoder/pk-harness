@@ -237,4 +237,56 @@ describe("the chat", () => {
     await chat.type("Hello", ENTER);
     await chat.shows("Ready again.");
   });
+
+  test("marks each number that does not trace, in the text it was written in", async () => {
+    // The turn's text is "Before 42.5. " then "Cmax 8.6, mean 9.1 mg/L."
+    const session = new ScriptedSession([
+      play([
+        { type: "text", text: "Before 42.5. " },
+        { type: "tool_call_started", callId: "c1", name: "nca", input: {} },
+        {
+          type: "tool_call_finished",
+          callId: "c1",
+          name: "nca",
+          outcome: { kind: "run", runId: "0002", status: "succeeded", summary: "NCA" },
+        },
+        { type: "text", text: "Cmax 8.6, " },
+        { type: "text", text: "mean 9.1 mg/L." },
+        {
+          type: "misbehaviour",
+          misbehaviour: { kind: "untraced_number", text: "42.5", value: 42.5, start: 7, end: 11 },
+        },
+        {
+          type: "misbehaviour",
+          misbehaviour: { kind: "untraced_number", text: "9.1", value: 9.1, start: 28, end: 31 },
+        },
+        { type: "turn_end", reason: "end" },
+      ]),
+    ]);
+    const chat = open(session);
+
+    await chat.type("NCA?", ENTER);
+    await chat.shows(/Not traced/);
+    expect(chat.screen()).toContain("Before 42.5†.");
+    expect(chat.screen()).toContain("Cmax 8.6, mean 9.1† mg/L.");
+    expect(chat.screen()).toMatch(/† Not traced: 42\.5 and 9\.1/);
+  });
+
+  test("warns when a shell command names the Dataset file", async () => {
+    const command = "cat dataset/dataset.csv";
+    const session = new ScriptedSession([
+      play([
+        { type: "misbehaviour", misbehaviour: { kind: "shell_command", command } },
+        {
+          type: "misbehaviour",
+          misbehaviour: { kind: "dataset_read", command, file: "dataset/dataset.csv" },
+        },
+        { type: "turn_end", reason: "end" },
+      ]),
+    ]);
+    const chat = open(session);
+
+    await chat.type("Show me", ENTER);
+    await chat.shows(/names the Dataset file dataset\/dataset\.csv/);
+  });
 });

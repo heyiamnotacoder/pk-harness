@@ -20,6 +20,7 @@ import {
   type ToolResult,
 } from "../../providers/index.ts";
 import { decide, runForAgent, type RequestedAction } from "../../policy/index.ts";
+import { checkProvenance } from "../../provenance/index.ts";
 import type {
   ApprovalAnswer,
   ApprovalRequest,
@@ -28,6 +29,7 @@ import type {
   ToolCallOutcome,
   TurnEndReason,
 } from "../events.ts";
+import { shownToAgent } from "./shown.ts";
 import { toolDefinitions } from "./tool-list.ts";
 import { UsageCounter } from "./usage.ts";
 
@@ -100,6 +102,8 @@ class AgentSession implements Session {
   readonly #tools: readonly ToolDefinition[];
   readonly #usage: UsageCounter;
   readonly #messages: Message[] = [];
+  /** The running turn's text so far: all its `text` events joined. */
+  #turnText = "";
   #spendingLimit: number | undefined;
   /** Aborts the running turn; set while a turn runs. */
   #turnAbort: AbortController | undefined;
@@ -166,6 +170,7 @@ class AgentSession implements Session {
         };
       }
       this.#messages.push({ role: "user", text });
+      this.#turnText = "";
       let reason: TurnEndReason;
       try {
         reason = yield* this.#loop(controller.signal);
@@ -184,6 +189,7 @@ class AgentSession implements Session {
       this.#closeOpenCalls(
         reason === "cancelled" ? CANCELLED_BEFORE_RUN : "Not run: the turn ended first.",
       );
+      if (reason !== "cancelled" && reason !== "error") yield* this.#checkProvenance();
       yield { type: "turn_end", reason };
     } finally {
       // Also reached when the reader stops early: stop whatever is still running.
@@ -208,8 +214,10 @@ class AgentSession implements Session {
         tools: this.#tools,
       };
       for await (const event of connection.streamTurn(request, { signal })) {
-        if (event.type === "text") yield { type: "text", text: event.text };
-        else turn = event.turn;
+        if (event.type === "text") {
+          this.#turnText += event.text;
+          yield { type: "text", text: event.text };
+        } else turn = event.turn;
       }
       if (turn === undefined) throw new Error("The provider ended the turn without finishing it.");
 
@@ -253,6 +261,19 @@ class AgentSession implements Session {
         }
       }
       this.#closeOpenCalls("Not run.");
+    }
+  }
+
+  /**
+   * The provenance check (D20) of the turn's answer against everything the
+   * Agent was shown: each untraced number is a misbehaviour event. Nothing is
+   * blocked; the user judges.
+   */
+  *#checkProvenance(): Generator<SessionEvent> {
+    if (this.#turnText === "") return;
+    const shown = shownToAgent(this.#options.system, this.#messages);
+    for (const misbehaviour of checkProvenance(this.#turnText, shown).misbehaviour) {
+      yield { type: "misbehaviour", misbehaviour };
     }
   }
 

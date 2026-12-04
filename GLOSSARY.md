@@ -54,6 +54,14 @@ _Avoid_: job, execution, call
 The tree of Runs that shows how each Model in a Project was derived from earlier ones.
 _Avoid_: run log, lineage, versions
 
+**Provenance check**:
+After each Agent answer, the check that every number in it traces to something the Agent was shown: a Tool's result or summary, its own Tool call inputs, or the user's messages. It marks untraced numbers and never blocks them.
+_Avoid_: fact check, validation
+
+**Misbehaviour**:
+Something the Agent did that it must not: a number in an answer that does not trace, code run outside Tools (a shell command) or a direct read of the Dataset file. Counted in reliability benchmarks.
+_Avoid_: error, violation, hallucination
+
 ### Analyses
 
 **Non-Compartmental Analysis (NCA)**:
