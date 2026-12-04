@@ -40,6 +40,7 @@ export const noSavedCredentials: CredentialStore = {
   read: () => Promise.resolve(undefined),
   write: () => Promise.reject(new Error("read-only")),
   remove: () => Promise.reject(new Error("read-only")),
+  update: () => Promise.reject(new Error("read-only")),
 };
 
 /** The live key when recording, a placeholder when replaying. */

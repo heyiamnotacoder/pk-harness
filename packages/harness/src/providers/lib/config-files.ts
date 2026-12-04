@@ -36,11 +36,16 @@ export async function readJsonFile(file: string): Promise<unknown> {
  * (mode 0600 in a 0700 directory).
  */
 export async function writePrivateJsonFile(file: string, contents: unknown): Promise<void> {
-  // `mode` applies only to what is created here, so tighten existing ones too.
-  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-  await chmod(dirname(file), 0o700);
+  await makePrivateDirectory(dirname(file));
   const temporary = `${file}.${String(process.pid)}.tmp`;
   await writeFile(temporary, `${JSON.stringify(contents, null, 2)}\n`, { mode: 0o600 });
   await chmod(temporary, 0o600);
   await rename(temporary, file);
+}
+
+/** Creates a folder only its owner can read, or tightens an existing one. */
+export async function makePrivateDirectory(directory: string): Promise<void> {
+  // `mode` applies only to what is created here, so tighten existing ones too.
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await chmod(directory, 0o700);
 }

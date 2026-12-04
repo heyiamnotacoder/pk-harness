@@ -15,10 +15,12 @@ import {
   type RunRecord,
   type ToolRunner,
 } from "@pkh/core";
+import { ProviderError } from "@pkh/harness";
 import { doctor } from "./doctor.ts";
 import { formatImportPreview, formatRun } from "./format.ts";
 import { parseImportOptions, type ImportOptions } from "./import-options.ts";
 import type { CliIo } from "./io.ts";
+import { login, logout } from "./login.ts";
 import { parseNcaOptions } from "./nca-options.ts";
 import { UsageError } from "./usage.ts";
 
@@ -50,6 +52,11 @@ Commands:
                            repeat per subject. Other subjects use PKNCA's automatic rule.
   doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
       -y, --yes            Apply the offered fixes without asking.
+  login <service>        Sign in to an AI provider, saved outside any Project:
+                           chatgpt uses your ChatGPT plan for OpenAI (opens your browser);
+                           any other service (anthropic, openai, openrouter, ...) asks for an API key.
+      --new-account        With chatgpt: sign in to a different ChatGPT account or workspace.
+  logout <service>       Forget a service's API key, or sign out of ChatGPT.
 
 Options:
   -h, --help             Show this help.
@@ -77,6 +84,10 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await importDataset(parseImportOptions(rest, io.cwd), io);
       case "doctor":
         return await doctor(rest, io);
+      case "login":
+        return await login(rest, io);
+      case "logout":
+        return await logout(rest, io);
       case "nca":
         return await runTool("nca", parseNcaOptions(rest), io);
       default:
@@ -91,6 +102,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       error instanceof ProjectError ||
       error instanceof RBridgeError ||
       error instanceof RequirementsError ||
+      error instanceof ProviderError ||
       (error instanceof TypeError &&
         "code" in error &&
         String(error.code).startsWith("ERR_PARSE_ARGS"))

@@ -38,6 +38,9 @@ importers:
       '@pkh/core':
         specifier: workspace:*
         version: link:../core
+      '@pkh/harness':
+        specifier: workspace:*
+        version: link:../harness
 
   packages/core:
     dependencies:
