@@ -48,7 +48,7 @@ Five rules, all errors in `pnpm lint:boundaries`:
 1. **Packages by name, through their entry points.** Another package is imported as `@pkh/<pkg>`, which resolves to the files directly in its `src/`. Never a relative path into another package, never one of its modules.
 2. **Modules through their entry points.** Inside a package, a module is reached only through the files directly in its folder. Anything in its subfolders is private. A module's own files import each other freely.
 3. **Tests through entry points.** Tests exercise a module or package the way callers do. A module's `tests/` may import its own fixtures and any module's entry points, never internals; a package's `tests/` may import only the package's public entry points.
-4. **Module layering.** Each module may depend only on the modules its package's table below allows (`MODULE_LAYERS` in the config). Add a module there in the change that creates it.
+4. **Module layering.** Each module may depend only on the modules its package's table below allows (`MODULE_LAYERS` in the config). Add a module there in the change that creates it, or earlier in the milestone spec that plans it, so its boundaries hold from its first file.
 5. **No cycles.**
 
 Prefer several small entry points (`index.ts`, `contract.ts`) to one barrel file that re-exports a whole subtree.
@@ -88,15 +88,15 @@ Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), includin
 
 ## Modules of `@pkh/harness` (milestone 2)
 
-Confirmed in the milestone 2 spec (issue #18). The "May depend on" column is enforced through `MODULE_LAYERS`, listed before most of the modules exist so their boundaries hold from the first file.
+Confirmed in the milestone 2 spec (issue #18). The "May depend on" column is enforced through `MODULE_LAYERS`, which the spec filled in before most of these modules exist.
 
 | Module | Owns | May depend on |
 |---|---|---|
-| `providers` | One provider interface (streamed turns, tool calls, usage), with Anthropic, OpenAI and OpenAI-compatible connections over the vendors' own kits (D28, D29, ADR-0005). Credentials and Sign in with ChatGPT. | none |
+| `providers` | One provider interface (streamed turns, tool calls, usage), with Anthropic, OpenAI and OpenAI-compatible connections over the vendors' own kits (D28, D29, ADR-0005). Facts about each language model (tool-use strength, prices, context window). Credentials, Sign in with ChatGPT, and the user's pk-harness settings file (last provider and language model, price overrides), all outside Projects. | none |
 | `playbooks` | Reading Playbooks from a folder: the catalogue (name, one-line description, version) and full text on demand (D24). | none |
-| `policy` | Permission Modes (D15, D30, D32): given the mode, the Project's Dataset Origin and a requested action, decide allow, ask or deny; lock patient-derived Projects to Strict; the data boundary, turning a Run into what the Agent may see (ADR-0002). | none |
-| `provenance` | The provenance check (D20): which numbers in an Agent answer trace to Run outputs, and the misbehaviour events (untraced numbers, shell commands, reads of the Dataset file). | none |
-| `conversation` | The versioned system prompt with the Playbook catalogue, transcripts saved to the Project (D33), and compaction from Project records (D31). | `providers`, `playbooks` |
+| `policy` | The data boundary, turning a Run into what the Agent may see (ADR-0002), and Permission Modes (D15, D30, D32): given the mode, the Project's Dataset Origin and a requested action, decide allow, ask or deny; lock patient-derived Projects to Strict. | none |
+| `provenance` | The provenance check (D20): which numbers in an Agent answer trace to what the Agent was shown, and the one shape of misbehaviour events (untraced numbers, shell commands, reads of the Dataset file). | none |
+| `conversation` | The versioned system prompt with the Playbook catalogue, transcripts saved to the Project (D33), and compaction from Project records (D31). | `providers`, `playbooks`, `policy`, `provenance` |
 | `agent` | Sessions and the agent loop (D19, D32): turns, one Tool call at a time through core's runner, cancellation, token and cost counting with a spending limit, the harness actions, and the event stream the UI consumes. | `providers`, `playbooks`, `policy`, `provenance`, `conversation` |
 
 `provenance` is split out of `policy`, where the first plan put it: matching numbers against Run outputs knows nothing of modes or approvals, and inside `policy` it would make one module two unrelated things.
@@ -115,7 +115,7 @@ Confirmed in the milestone 2 spec (issue #18). The "May depend on" column is enf
 
 ### What milestone 2 adds to `@pkh/core`
 
-Each change is owned by one unit: the Project's Dataset Origin readable through core's entry point and an optional `destructive` flag on the Tool contract (M2-4); a Project operation that commits non-Run files such as transcripts, all or nothing like `recordRun` (M2-8); the warm per-Project R process behind the `rbridge` interface (M2-9); and a profile of an original file before import, aggregates and column names only (M2-11).
+Each change is owned by one unit, named in its PLAN.md row: the Project's Dataset Origin and a `destructive` flag on the Tool contract (M2-4), committing non-Run files such as transcripts (M2-8), the warm per-Project R process (M2-9), and a pre-import Profile of the original file (M2-11).
 
 ## The R package
 
