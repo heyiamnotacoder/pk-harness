@@ -172,7 +172,9 @@ describe("importing a patient-derived Dataset", () => {
       origin: "public",
       identifiers: { Phone: "drop" },
     });
-    expect(wrongValue.error?.message).toContain("Row 2, column DV is not a number.");
+    expect(wrongValue.error?.message).toContain(
+      "Column DV (file column Conc): row 2 is not a number.",
+    );
     const missing = await runner.run(project, "import-dataset", {
       ...importInput,
       file: `${file}.missing`,

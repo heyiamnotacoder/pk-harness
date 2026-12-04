@@ -5,6 +5,8 @@ import { PROJECT_LAYOUT, type Project } from "../../project/index.ts";
 export const DATASET_FILES = {
   table: `${PROJECT_LAYOUT.dataset}/dataset.csv`,
   metadata: `${PROJECT_LAYOUT.dataset}/dataset.json`,
+  /** The import settings used, in the mapping-file format, to repeat the import. */
+  mapping: `${PROJECT_LAYOUT.dataset}/mapping.json`,
 } as const;
 
 /** The Project's Dataset, with the fingerprint of its stored files. */
