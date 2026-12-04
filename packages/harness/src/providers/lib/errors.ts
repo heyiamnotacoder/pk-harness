@@ -60,6 +60,7 @@ function kindForStatus(status: number): ProviderErrorKind {
  */
 export function kindForCode(code: string | null | undefined): ProviderErrorKind {
   if (code === undefined || code === null) return "server";
+  if (Object.hasOwn(PLAN_USAGE_CODES, code)) return PLAN_USAGE_CODES[code] ?? "server";
   if (code.includes("rate_limit")) return "rate_limit";
   if (code === "overloaded_error") return "overloaded";
   if (code === "authentication_error" || code === "invalid_api_key") return "auth";
@@ -75,3 +76,16 @@ export function kindForCode(code: string | null | undefined): ProviderErrorKind 
   }
   return "server";
 }
+
+/** The ChatGPT plan route's own error codes, from the Sign in with ChatGPT guide. */
+const PLAN_USAGE_CODES: Readonly<Record<string, ProviderErrorKind>> = {
+  subscription_sharing_user_not_eligible: "permission",
+  subscription_sharing_usage_limit_exceeded: "rate_limit",
+  subscription_sharing_usage_unavailable: "overloaded",
+  subscription_sharing_unsupported_capability: "bad_request",
+  subscription_sharing_route_not_supported: "permission",
+  subscription_sharing_invalid_user: "auth",
+  subscription_sharing_user_unavailable: "overloaded",
+  chatpass_v2_scope_not_authorized: "permission",
+  chatpass_v2_invalid_authorization_context: "permission",
+};

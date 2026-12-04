@@ -31,6 +31,7 @@ export const INFO: ConnectionInfo = {
   service: "anthropic",
   languageModel: "claude-opus-5-5",
   toolUse: "strong",
+  credential: "api_key",
   price: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
 };
 

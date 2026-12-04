@@ -126,6 +126,12 @@ export type ToolUseStrength = "strong" | "weak";
 
 export type ProviderKind = "anthropic" | "openai" | "openai-compatible";
 
+/**
+ * What pays for the connection's requests: an API key, the user's ChatGPT
+ * plan (Sign in with ChatGPT), or nothing (a local service such as Ollama).
+ */
+export type CredentialKind = "api_key" | "chatgpt" | "none";
+
 /** What a language model charges, in US dollars per million tokens of each kind. */
 export interface Price {
   readonly input: number;
@@ -141,7 +147,11 @@ export interface ConnectionInfo {
   /** The language model's id at the provider, such as `claude-opus-5-5`. */
   readonly languageModel: string;
   readonly toolUse: ToolUseStrength;
-  /** What the language model charges, or `null` when unknown: then only tokens are counted. */
+  readonly credential: CredentialKind;
+  /**
+   * What the language model charges, or `null` when unknown or when the user's
+   * ChatGPT plan pays: then only tokens are counted.
+   */
   readonly price: Price | null;
 }
 
