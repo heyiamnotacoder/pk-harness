@@ -1,0 +1,9 @@
+{
+  "R": { "Version": "4.5.1", "Repositories": [{ "Name": "CRAN", "URL": "https://cloud.r-project.org" }] },
+  "Packages": {
+    "dplyr": { "Package": "dplyr", "Version": "1.1.4", "Source": "Repository" },
+    "jsonlite": { "Package": "jsonlite", "Version": "2.0.0", "Source": "Repository" },
+    "PKNCA": { "Package": "PKNCA", "Version": "0.12.1", "Source": "Repository" },
+    "renv": { "Package": "renv", "Version": "1.3.1", "Source": "Repository" }
+  }
+}

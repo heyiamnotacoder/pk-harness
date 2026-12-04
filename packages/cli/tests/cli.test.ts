@@ -43,6 +43,20 @@ test("a Tool run outside a Project fails with a clear message", async () => {
   expect(result.stderr).toMatch(/is not inside a pk-harness Project. Run `pkh init`/);
 });
 
+test("pkh doctor reports the setup and changes nothing without confirmation", async () => {
+  const { code, stdout } = await pkh(tmpdir(), "doctor");
+  const rAvailable = inject("rAvailable");
+
+  expect(stdout).toMatch(/^pk-harness setup on (macOS|Windows|Linux)\n/);
+  expect(stdout).toMatch(rAvailable ? /\nR\s+found\s/ : /\nR\s+missing\s/);
+  if (rAvailable) {
+    expect(stdout).toMatch(/\nPKNCA\s+(found|wrong version)\s/);
+    expect(stdout).toMatch(/\nnlmixr2\s+(found|missing)\s+.*needed from milestone 3/);
+  }
+  if (code === 0) expect(stdout).toMatch(/Everything pk-harness needs is installed/);
+  else expect(stdout).toMatch(/Nothing was changed|Some of what pk-harness needs is missing/);
+}, 60_000);
+
 describe.runIf(inject("rAvailable"))("init, import and nca", () => {
   test("go from a public CSV to NCA results", async () => {
     const dir = await mkdtemp(join(tmpdir(), "pkh-cli-"));

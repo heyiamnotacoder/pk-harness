@@ -1,0 +1,7 @@
+Package: pkharness
+Version: 0.1.0
+Depends: R (>= 4.1.0)
+Imports:
+    jsonlite,
+    PKNCA (>= 0.11.0),
+    stats

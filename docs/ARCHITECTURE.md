@@ -67,9 +67,10 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May dep
 | `units` | The unit vocabulary: parsing and validating units, and the units of derived parameters. Symbolic only; numeric conversion happens in R. | none |
 | `dataset` | The standard NONMEM-style layout (D35), reading CSV/TSV, column mapping, consistency checks, de-identification (D36) and the original file's fingerprint (D22). | `units` |
 | `report` | Report templates whose numbers are references to Run outputs, filled in and rendered to Markdown and self-contained HTML (D21, D38). | `project` |
+| `doctor` | The user's R setup (D27): probing R, a working C/C++ compiler and the R packages without the engine (which may not be installed yet), comparing them with `r/renv.lock` and `r/DESCRIPTION`, plain-words advice per operating system, and the fixes `pkh doctor` may run once the user agrees (`rig`, `renv::restore`, installing `pkharness`). Its `Machine` is the test seam. | none |
 | `tools` | The concrete Tools: `import-dataset`, `profile-dataset`, `nca`, `report`, and later `fit-model`, `simulate-regimen`, `individualize-dose`, `covariate-search`. Each is a thin definition that composes the modules above and calls R. | `tool`, `dataset`, `units`, `report`, `project` |
 
-`@pkh/core`'s public entry points expose Project operations, the Tool runner, the Tool registry with each Tool's JSON Schema and `agentView`, and the Run types. That is everything `harness`, `cli` and `mcp` need.
+`@pkh/core`'s public entry points expose Project operations, the Tool runner, the Tool registry with each Tool's JSON Schema and `agentView`, the Run types, and the setup check (`checkSetup`, `applyFix`). That is everything `harness`, `cli` and `mcp` need.
 
 ### Two contracts that matter beyond milestone 1
 
@@ -104,7 +105,7 @@ The terminal UI lives in `@pkh/cli` and talks to `harness` through an event stre
 
 ## The R package
 
-`r/` is the `pkharness` R package (GPL-3). It runs as a long-lived process (`Rscript -e "pkharness::serve()"`) that reads JSON requests on stdin and writes JSON responses on stdout, one method per Tool computation; the protocol is described in `r/R/serve.R`, and `rbridge` is its only client. Each method can also emit a standalone R script that reproduces its result without pk-harness (milestone 1, issue #10). Package versions are pinned with an `renv` lockfile that `pkh doctor` installs (D27).
+`r/` is the `pkharness` R package (GPL-3). It runs as a long-lived process (`Rscript -e "pkharness::serve()"`) that reads JSON requests on stdin and writes JSON responses on stdout, one method per Tool computation; the protocol is described in `r/R/serve.R`, and `rbridge` is its only client. Each method can also emit a standalone R script that reproduces its result without pk-harness (milestone 1, issue #10). Package versions are pinned in `r/renv.lock`, which `pkh doctor` checks and installs on request (D27); `r/README.md` says how to regenerate it.
 
 ## Checks
 
