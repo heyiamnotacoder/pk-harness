@@ -10,6 +10,9 @@ export interface PlaybookEntry {
   readonly version: string;
 }
 
+/** A Playbook the Agent read, as the transcript records it (D33). */
+export type PlaybookRead = Pick<PlaybookEntry, "name" | "version">;
+
 export interface Playbook extends PlaybookEntry {
   /** The markdown after the front matter. */
   readonly text: string;

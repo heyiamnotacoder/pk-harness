@@ -21,7 +21,7 @@ export class PlaybookError extends Error {
 }
 
 /** The folder's README describes the Playbooks; it is not one. */
-const NOT_A_PLAYBOOK = "README.md";
+const NOT_A_PLAYBOOK = "readme.md";
 
 /**
  * Read every Playbook in `folder`. Fails with a `PlaybookError` listing every
@@ -37,7 +37,9 @@ export async function loadPlaybooks(folder: string): Promise<Playbooks> {
     }
     throw error;
   }
-  const files = names.filter((name) => name.endsWith(".md") && name !== NOT_A_PLAYBOOK).sort();
+  const files = names
+    .filter((name) => name.endsWith(".md") && name.toLowerCase() !== NOT_A_PLAYBOOK)
+    .sort();
 
   const playbooks: Playbook[] = [];
   const problems: string[] = [];

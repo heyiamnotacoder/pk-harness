@@ -20,7 +20,7 @@ import {
   type ToolResult,
 } from "../../providers/index.ts";
 import { systemPrompt, type SystemPrompt } from "../../conversation/index.ts";
-import type { PlaybookEntry, Playbooks } from "../../playbooks/index.ts";
+import type { PlaybookRead, Playbooks } from "../../playbooks/index.ts";
 import { decide, runForAgent, type RequestedAction } from "../../policy/index.ts";
 import type {
   ApprovalAnswer,
@@ -71,7 +71,7 @@ export interface Session {
   /** The version of the system prompt the Agent was given, for the transcript (D33). */
   readonly systemPromptVersion: string;
   /** Each Playbook the Agent has read, once, in the order first read, for the transcript (D33). */
-  readonly playbooksRead: readonly Pick<PlaybookEntry, "name" | "version">[];
+  readonly playbooksRead: readonly PlaybookRead[];
 }
 
 export function openSession(options: SessionOptions): Session {
@@ -147,7 +147,7 @@ class AgentSession implements Session {
     return this.#system.version;
   }
 
-  get playbooksRead(): readonly Pick<PlaybookEntry, "name" | "version">[] {
+  get playbooksRead(): readonly PlaybookRead[] {
     return [...this.#playbooksRead].map(([name, version]) => ({ name, version }));
   }
 

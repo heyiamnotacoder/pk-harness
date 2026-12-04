@@ -14,7 +14,8 @@ export interface HarnessAction {
 
 export interface HarnessActionResult {
   readonly content: string;
-  readonly outcome: ToolCallOutcome;
+  /** A harness action never makes a Run. */
+  readonly outcome: Exclude<ToolCallOutcome, { kind: "run" }>;
 }
 
 /** The session's harness actions by name; `read_playbook` only when there are Playbooks to read. */

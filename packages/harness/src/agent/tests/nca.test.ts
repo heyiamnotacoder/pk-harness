@@ -53,16 +53,17 @@ describe.runIf(inject("rAvailable"))("an NCA conversation", () => {
 
     // The system prompt lists the NCA Playbook; its text arrives only when read.
     const nca = playbooks.get("nca");
-    expect(connection.requests[0]?.system).toContain(`- nca: ${nca?.description ?? ""}`);
-    expect(connection.requests[0]?.system).not.toContain(nca?.text);
+    if (nca === undefined) throw new Error("The repository has no NCA Playbook.");
+    expect(connection.requests[0]?.system).toContain(`- nca: ${nca.description}`);
+    expect(connection.requests[0]?.system).not.toContain(nca.text);
     const finished = (event: SessionEvent) =>
       event.type === "tool_call_finished" ? [event.name] : [];
     expect(events.flatMap(finished)).toEqual(["import-dataset", "read_playbook", "nca"]);
     const playbookResult = connection.requests[2]?.messages.at(-1);
     expect(playbookResult?.role === "tool_results" && playbookResult.results[0]?.content).toContain(
-      nca?.text,
+      nca.text,
     );
-    expect(session.playbooksRead).toEqual([{ name: "nca", version: nca?.version }]);
+    expect(session.playbooksRead).toEqual([{ name: "nca", version: nca.version }]);
 
     const read = async (id: string): Promise<RunRecord> =>
       JSON.parse(await project.readText(`runs/${id}/run.json`)) as RunRecord;

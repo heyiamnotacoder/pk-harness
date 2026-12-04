@@ -3,6 +3,12 @@ export * from "./providers/index.ts";
 export * from "./providers/credentials.ts";
 export * from "./providers/settings.ts";
 export * from "./agent/index.ts";
-export * from "./playbooks/index.ts";
-export * from "./conversation/index.ts";
+export {
+  loadPlaybooks,
+  PlaybookError,
+  type PlaybookEntry,
+  type PlaybookRead,
+  type Playbooks,
+} from "./playbooks/index.ts";
+export { SYSTEM_PROMPT_VERSION } from "./conversation/index.ts";
 export * from "./providers/login.ts";

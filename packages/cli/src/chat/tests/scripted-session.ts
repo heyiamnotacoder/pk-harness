@@ -4,6 +4,7 @@
 import type {
   ApprovalAnswer,
   ConnectionInfo,
+  PlaybookRead,
   Session,
   SessionEvent,
   SessionUsage,
@@ -42,7 +43,7 @@ export class ScriptedSession implements Session {
   usage: SessionUsage = NO_USAGE;
   spendingLimit: number | undefined;
   readonly systemPromptVersion = "0.0.0-scripted";
-  readonly playbooksRead: readonly { readonly name: string; readonly version: string }[] = [];
+  readonly playbooksRead: readonly PlaybookRead[] = [];
   readonly #turns: ScriptedTurn[];
   readonly #waiting = new Set<() => void>();
 

@@ -1,6 +1,7 @@
 // The session's event stream: what the terminal chat, a GUI and the reliability
 // benchmark read. Plain data, so any interface can render or record it.
 import type { Usage } from "../providers/index.ts";
+import type { PlaybookRead } from "../playbooks/index.ts";
 import type { RequestedAction } from "../policy/index.ts";
 
 /** The session's tokens so far, and their cost in US dollars (`null` when the price is unknown). */
@@ -22,11 +23,7 @@ export type ToolCallOutcome =
    * The Agent read a Playbook (the read_playbook harness action), by its name
    * and version, which the transcript records (D33). Not a Run.
    */
-  | {
-      readonly kind: "playbook";
-      readonly name: string;
-      readonly version: string;
-    }
+  | ({ readonly kind: "playbook" } & PlaybookRead)
   /**
    * The call did not run and nothing was recorded: its arguments were not valid
    * JSON, it named no Tool or failed the Tool's input schema (`invalid`), policy

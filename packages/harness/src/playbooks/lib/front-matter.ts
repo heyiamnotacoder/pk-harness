@@ -67,10 +67,12 @@ export function parsePlaybook(file: string, content: string): Parsed {
     if (!values.has(key)) problems.push(`${file}: the front matter has no ${key}.`);
   }
 
+  // Blank lines around the text go; indentation on its first line stays.
   const text = `${lines
     .slice(close + 1)
     .join("\n")
-    .trim()}\n`;
+    .replace(/^(?:[ \t]*\n)+/, "")
+    .trimEnd()}\n`;
   if (text.trim() === "")
     problems.push(`${file}: the Playbook has no text after its front matter.`);
 

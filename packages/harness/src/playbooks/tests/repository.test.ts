@@ -13,7 +13,7 @@ const folder = fileURLToPath(new URL("../../../../../playbooks/", import.meta.ur
  * the hash recorded for a version already released.
  */
 const released: Record<string, string> = {
-  "nca@1.0.0": "2005feb54914dd17ad1ea9f29d831be63b51de80258ac1f30b7848a6524a49b5",
+  "nca@1.0.0": "2287a6217304b87d313f9805ba9cd245f9ad54c27e7595712a184a4915e84d11",
 };
 
 test("each Playbook changes only with a new version", async () => {

@@ -19,7 +19,7 @@ A versioned guide to one kind of pharmacometric task, holding the expert workflo
 _Avoid_: skill, prompt, instructions
 
 **Permission Mode**:
-The setting that decides what the Agent may do: Strict (Tools only) or Open (Tools plus user-approved shell and code).
+The setting that decides what the Agent may do: Strict (Tools and Playbooks only) or Open (Tools and Playbooks plus user-approved shell and code).
 _Avoid_: safety level, sandbox
 
 ### Data

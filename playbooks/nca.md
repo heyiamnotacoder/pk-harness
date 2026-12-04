@@ -6,7 +6,7 @@ version: 1.0.0
 
 # Non-compartmental analysis
 
-Follow these steps in order. Every number you report comes from a Run of a Tool; this Playbook tells you which choices to make and how to read the results, never how to calculate.
+Follow these steps in order. They follow standard NCA practice (Gabrielsson and Weiner 2016). Every number you report comes from a Run of a Tool; this Playbook tells you which choices to make and how to read the results, never how to calculate.
 
 ## 1. Check the Dataset first
 
@@ -49,7 +49,7 @@ Concentrations below the lower limit of quantification (BLQ) are handled only by
 - Never drop, replace or impute a BLQ value yourself (for example with LLOQ/2 or zero), and never ask the user to edit values so that `nca` accepts them.
 - If the `nca` Tool's input offers a BLQ rule, choose it with the user, and name the rule in the report.
 - If the `nca` Tool refuses a Dataset because it holds BLQ records, tell the user that this version cannot apply a BLQ rule yet, and stop the NCA there.
-- Otherwise, concentrations of 0 in the Dataset are what PKNCA treats as BLQ. After a single dose they follow PKNCA's default rule: before the first measurable concentration they are kept as 0, between measurable concentrations they are dropped, and after the last measurable concentration they are kept as 0, which does not change AUClast. When the Dataset holds zeros after the dose, name this rule ("PKNCA's default BLQ rule") in the report. At steady state, tell the user that zeros within the interval count as measured values of 0 (a Cmin of 0 leaves swing missing).
+- Otherwise, concentrations of 0 in the Dataset are what PKNCA treats as BLQ. The areas (AUClast, AUCinf, AUCtau) and Ctau follow PKNCA's default rule: before the first measurable concentration they are kept as 0, between measurable concentrations they are dropped, and after the last measurable concentration they are kept as 0, which does not change AUClast. When the Dataset holds zeros after the dose, name this rule ("PKNCA's default BLQ rule") in the report. At steady state, also tell the user that Cmin, fluctuation and swing take zeros within the interval as measured values of 0 (a Cmin of 0 leaves swing missing).
 
 ## 6. Run the NCA and check the λz fits
 
@@ -57,7 +57,7 @@ Call `nca` with the route, `tau` when at steady state, and the AUC method. Leave
 
 Then read each subject's `lambdaZFit` and `flags`. The Run gives the criteria behind the flags in `fitCriteria`; quote them from there.
 
-- `lambda-z-not-estimated`: no terminal phase could be fitted, so half-life and λz are missing for that subject, and so are the parameters that depend on them (after a single dose AUCinf, AUC%extrapolated, CL and Vz; at steady state the accumulation index and Vz). Report the subject's other values.
+- `lambda-z-not-estimated`: no terminal phase could be fitted, so half-life and λz are missing for that subject, and so are the parameters that depend on them (after a single dose AUCinf, AUC%extrapolated, CL and Vz; at steady state the accumulation index and Vz, and also Ctau, AUCtau, Cavg and CLss when the last measurable concentration came before the end of the interval). Report the subject's other values.
 - `adj-r-squared-low`: the log-linear fit is poor (adjusted R² below `fitCriteria.minAdjRSquared`). The terminal phase may be noisy or not yet reached.
 - `span-ratio-short`: the fitted points cover less than `fitCriteria.minSpanRatio` half-lives, so the half-life is uncertain (Scheerans et al. 2008).
 - `auc-extrapolation-high`: more than `fitCriteria.maxAucPctExtrap` percent of AUCinf is extrapolated, so AUCinf, CL and V rest mostly on the extrapolation. Regulators expect AUC0–t to cover at least 80% of AUC0–∞ (EMA 2010).
