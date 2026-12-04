@@ -35,7 +35,13 @@ afterEach(async () => {
 
 function open(script: readonly ScriptedTurn[], library: Playbooks = playbooks) {
   const connection = scriptedConnection(script);
-  const session = openSession({ project, connection, runner, tools: testTools, playbooks: library });
+  const session = openSession({
+    project,
+    connection,
+    runner,
+    tools: testTools,
+    playbooks: library,
+  });
   return { session, connection };
 }
 

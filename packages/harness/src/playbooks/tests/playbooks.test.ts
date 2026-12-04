@@ -58,7 +58,9 @@ describe("a Playbook folder", () => {
 
   test("is an error when it does not exist", async () => {
     const missing = join(await folderWith({}), "missing");
-    await expect(loadPlaybooks(missing)).rejects.toThrow(/Playbook folder .*missing.* does not exist/);
+    await expect(loadPlaybooks(missing)).rejects.toThrow(
+      /Playbook folder .*missing.* does not exist/,
+    );
   });
 });
 
@@ -81,11 +83,7 @@ describe("malformed front matter", () => {
       "---\nname: nca\nname: nca\ndescription: d\nversion: 1.0.0\n---\nBody\n",
       /nca\.md, line 3: "name" is given twice/,
     ],
-    [
-      "a missing key",
-      "---\nname: nca\nversion: 1.0.0\n---\nBody\n",
-      /nca\.md: .*no description/,
-    ],
+    ["a missing key", "---\nname: nca\nversion: 1.0.0\n---\nBody\n", /nca\.md: .*no description/],
     [
       "an empty value",
       "---\nname: nca\ndescription:\nversion: 1.0.0\n---\nBody\n",

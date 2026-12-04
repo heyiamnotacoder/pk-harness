@@ -49,7 +49,9 @@ export function parsePlaybook(file: string, content: string): Parsed {
     const key = line.slice(0, colon).trim();
     const value = unquote(line.slice(colon + 1).trim());
     if (!isKey(key)) {
-      problems.push(`${at}: unknown key "${key}"; a Playbook's front matter has ${KEYS.join(", ")}.`);
+      problems.push(
+        `${at}: unknown key "${key}"; a Playbook's front matter has ${KEYS.join(", ")}.`,
+      );
     } else if (values.has(key)) {
       problems.push(`${at}: "${key}" is given twice.`);
     } else if (value === "") {
@@ -69,7 +71,8 @@ export function parsePlaybook(file: string, content: string): Parsed {
     .slice(close + 1)
     .join("\n")
     .trim()}\n`;
-  if (text.trim() === "") problems.push(`${file}: the Playbook has no text after its front matter.`);
+  if (text.trim() === "")
+    problems.push(`${file}: the Playbook has no text after its front matter.`);
 
   if (problems.length > 0) return { ok: false, problems };
   return {

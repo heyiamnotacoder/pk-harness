@@ -111,11 +111,14 @@ Confirmed in the milestone 2 spec (issue #18). The "May depend on" column is enf
 
 `policy` and `agent` are built (M2-3, issue #20). `policy`'s entry point gives `runForAgent`, the one function that turns a Run into what the Agent sees, and `decide`, which for now allows every Tool and denies everything else; M2-4 adds Permission Modes to it. `agent`'s entry points are `index.ts` (`openSession`) and `events.ts` (the event types). A session holds the conversation in memory; transcripts (M2-8) persist it. The spending limit is checked before each request against the cost so far plus the last request's cost, as an estimate of the next one (the conversation only grows).
 
+`playbooks` and `conversation` are built (M2-6, issue #23). `playbooks`' entry point gives `loadPlaybooks(folder)`, which reads every `<name>.md` but README.md once, so a session's Playbook versions always name the text the Agent read; malformed front matter fails with a `PlaybookError` listing every problem by file and line. `createPlaybooks` holds Playbooks in memory for tests. `conversation`'s entry point gives `systemPrompt({ playbooks, permissionMode })` and `SYSTEM_PROMPT_VERSION`; its tests hold each version to a hash of its text, as `playbooks`' tests do for the repository's Playbooks, so changing either without a new version fails `pnpm check`. A session takes the Playbooks instead of a system prompt (`openSession({ ..., playbooks })`), builds the prompt itself (Strict until M2-4 adds the toggle), and exposes `systemPromptVersion` and `playbooksRead` for the transcript (M2-8). `pkh` passes the repository's `playbooks/` folder. `PermissionMode` is declared in `policy`, which M2-4 builds on.
+
 ### The Agent's tool list
 
 - **Tools** come from core's registry, each sent as a provider tool definition built from its name, description and input JSON Schema (D19). Core's runner validates every call's input with the Tool's own schema, so the loop does not validate again: it returns invalid JSON, unknown names and `ToolInputError` to the language model as error results.
 - **Harness actions** are the loop's own entries, which produce no numbers and are not Tools: `read_playbook`, and `run_shell` in Open mode only. Their names use underscores so they never collide with kebab-case Tool names.
 - For each Tool call the Agent receives the Run id, status, summary and `agentView(output)`, or a failed Run's error message; never the raw output.
+- `read_playbook` takes a Playbook's name (an enum of the catalogue) and returns its full text with its version; it is offered only when the session has Playbooks. Its `tool_call_finished` outcome is `{ kind: "playbook", name, version }`, not a Run. An unknown name is an `invalid` error result.
 
 ### The session event stream
 

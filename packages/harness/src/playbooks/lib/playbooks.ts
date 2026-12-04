@@ -32,7 +32,9 @@ export async function loadPlaybooks(folder: string): Promise<Playbooks> {
   try {
     names = await readdir(folder);
   } catch (error) {
-    if (isMissing(error)) throw new Error(`The Playbook folder ${folder} does not exist.`);
+    if (isMissing(error)) {
+      throw new Error(`The Playbook folder ${folder} does not exist.`, { cause: error });
+    }
     throw error;
   }
   const files = names.filter((name) => name.endsWith(".md") && name !== NOT_A_PLAYBOOK).sort();

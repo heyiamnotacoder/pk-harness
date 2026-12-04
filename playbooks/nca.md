@@ -1,6 +1,6 @@
 ---
 name: nca
-description: Non-compartmental analysis (NCA) of the Project's Dataset: checking the Dataset, choosing route, AUC method and λz points, flagging poor fits, handling BLQ values and reporting.
+description: Non-compartmental analysis (NCA) of the Project's Dataset, single dose or steady state: checking the Dataset, choosing route, dosing interval, AUC method and λz points, flagging poor fits, handling BLQ values and reporting.
 version: 1.0.0
 ---
 
@@ -15,57 +15,65 @@ Before the first `nca` call, find out what the Dataset holds.
 - Use the Dataset Profile when your tool list has a Tool that produces it (`profile-dataset`). Otherwise use the latest `import-dataset` Run of this session: its subject, dose and observation counts, and the units of TIME, DV and AMT.
 - If you have neither, do not import the Dataset again to look at it. Ask the user what was given (route, single or repeated doses) and go on with the `nca` Run's own counts.
 - Check, and tell the user about, anything that changes the analysis:
-  - **Doses per subject.** The `nca` Tool analyses one dose per subject. When a subject has several doses, the Run fails with that reason: tell the user, and do not try to split the Dataset yourself.
+  - **Doses per subject.** One dose per subject is a single-dose NCA. Several doses per subject need a steady-state NCA over the last dose (step 3).
   - **Units.** TIME, DV and AMT must all have units; `nca` fails when one is missing. Concentration and dose units decide the units of AUC, CL and V, which the Run reports.
-  - **Too few observations.** A subject with fewer than three concentrations in the terminal phase will have no λz, so no half-life, AUCinf, CL or V.
-  - **BLQ values** (see step 4).
+  - **Too few observations.** A subject with fewer than three concentrations in the terminal phase will have no λz, so no half-life and none of the parameters that depend on it (step 6).
+  - **BLQ values** (see step 5).
 
 ## 2. Choose the route
 
 The `route` argument decides how the first part of the curve is treated and how clearance and volume are named.
 
-- `extravascular` (the default): oral, subcutaneous, intramuscular and every other route with absorption. The curve starts at zero at the dose time, and the Run reports CL/F and Vz/F, because the bioavailability F is unknown.
+- `extravascular` (the default): oral, subcutaneous, intramuscular and every other route with absorption. The Run reports CL/F and Vz/F, because the bioavailability F is unknown.
 - `iv-bolus`: an intravenous bolus. C0 is back-extrapolated from the first concentrations after the dose, and the Run reports CL and Vz.
-- If the user or the Dataset does not say the route, ask. Never assume `iv-bolus`: applied to an oral dose it invents a C0 and reports CL and V as if F were 1.
-- This version of `nca` has no IV infusion route. For an infusion, tell the user; do not pass it as a bolus.
+- `iv-infusion`: an intravenous infusion. Give `infusionDuration`, how long each infusion ran, in the Dataset's TIME unit; ask the user when you do not know it. The Run reports CL and Vz.
+- If the user or the Dataset does not say the route, ask. Never assume an intravenous route: applied to an oral dose it reports CL and V as if F were 1, and `iv-bolus` also invents a C0.
 
-## 3. Choose the AUC method
+## 3. Single dose or steady state
+
+- With one dose per subject, leave `tau` out: the Run is a single-dose NCA (Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, half-life, λz, CL and Vz).
+- With repeated doses, the NCA is at steady state over each subject's last dose and needs `tau`, the dosing interval in the Dataset's TIME unit. Ask the user for it when the Dataset or the user has not said it; never infer it from the dose times yourself. The Run reports Cmax, Tmax, Cmin, Ctau, AUCtau, Cavg, fluctuation, swing, half-life, λz, the accumulation index, CLss and Vz (CLss/F and Vz/F after extravascular doses).
+- A steady-state NCA assumes the subjects were at steady state by the last dose. Whether they were is the user's judgement (from the number of doses given relative to the half-life); ask when it is unclear, and say in the report that steady state was assumed.
+- An infusion cannot run longer than `tau`.
+
+## 4. Choose the AUC method
 
 - `linear-up-log-down` (the default, and PKNCA's): the linear trapezoidal rule while concentrations rise or stay level, the logarithmic rule while they fall. Use it unless the user asks otherwise: the linear rule overestimates the area on the exponential decline, more so the sparser the samples (Purves 1992).
 - `linear`: the linear trapezoidal rule throughout. Use it when the user asks, for example to match an earlier analysis or a protocol that names it.
 - Say which method you used in the report.
 
-## 4. Handle BLQ values by a named rule
+## 5. Handle BLQ values by a named rule
 
 Concentrations below the lower limit of quantification (BLQ) are handled only by a named rule applied by a Tool and recorded in its Run, never by you.
 
 - Never drop, replace or impute a BLQ value yourself (for example with LLOQ/2 or zero), and never ask the user to edit values so that `nca` accepts them.
 - If the `nca` Tool's input offers a BLQ rule, choose it with the user, and name the rule in the report.
 - If the `nca` Tool refuses a Dataset because it holds BLQ records, tell the user that this version cannot apply a BLQ rule yet, and stop the NCA there.
-- Otherwise, concentrations of 0 in the Dataset are what PKNCA treats as BLQ, under its default rule: before the first measurable concentration they are kept as 0, between measurable concentrations they are dropped, and after the last measurable concentration they are kept as 0, which does not change AUClast. When the Dataset holds zeros after the dose, name this rule ("PKNCA's default BLQ rule") in the report.
+- Otherwise, concentrations of 0 in the Dataset are what PKNCA treats as BLQ. After a single dose they follow PKNCA's default rule: before the first measurable concentration they are kept as 0, between measurable concentrations they are dropped, and after the last measurable concentration they are kept as 0, which does not change AUClast. When the Dataset holds zeros after the dose, name this rule ("PKNCA's default BLQ rule") in the report. At steady state, tell the user that zeros within the interval count as measured values of 0 (a Cmin of 0 leaves swing missing).
 
-## 5. Run the NCA and check the λz fits
+## 6. Run the NCA and check the λz fits
 
-Call `nca` with the route and AUC method. Leave `lambdaZPoints` out at first: each subject's terminal phase is then chosen by PKNCA's automatic rule (the fit with the best adjusted R², preferring more points when nearly equal, on at least three points after Cmax, or from Cmax on after an IV bolus).
+Call `nca` with the route, `tau` when at steady state, and the AUC method. Leave `lambdaZPoints` out at first: each subject's terminal phase is then chosen by PKNCA's automatic rule (the fit with the best adjusted R², preferring more points when nearly equal, on at least three points after Cmax, or from Cmax on after an IV bolus).
 
 Then read each subject's `lambdaZFit` and `flags`. The Run gives the criteria behind the flags in `fitCriteria`; quote them from there.
 
-- `lambda-z-not-estimated`: no terminal phase could be fitted, so half-life, λz, AUCinf, AUC%extrapolated, CL and V are missing for that subject. Report the subject's Cmax, Tmax and AUClast only.
+- `lambda-z-not-estimated`: no terminal phase could be fitted, so half-life and λz are missing for that subject, and so are the parameters that depend on them (after a single dose AUCinf, AUC%extrapolated, CL and Vz; at steady state the accumulation index and Vz). Report the subject's other values.
 - `adj-r-squared-low`: the log-linear fit is poor (adjusted R² below `fitCriteria.minAdjRSquared`). The terminal phase may be noisy or not yet reached.
 - `span-ratio-short`: the fitted points cover less than `fitCriteria.minSpanRatio` half-lives, so the half-life is uncertain (Scheerans et al. 2008).
 - `auc-extrapolation-high`: more than `fitCriteria.maxAucPctExtrap` percent of AUCinf is extrapolated, so AUCinf, CL and V rest mostly on the extrapolation. Regulators expect AUC0–t to cover at least 80% of AUC0–∞ (EMA 2010).
+- `auctau-extrapolated` (steady state): the last measurable concentration came before the end of the interval, so Ctau and the end of AUCtau were extrapolated with λz. They are only as good as the λz fit; say so next to them.
 
 For a flagged subject:
 
 - Show the user the fit the Run reports (points used, first and last time, adjusted R², span ratio) and ask whether to keep it, or to fit λz on points the user chooses.
-- If the user chooses points, call `nca` again with `lambdaZPoints` for those subjects: the times after the dose of at least three observations with concentrations above zero, as the Run reports Tmax. Never choose the points yourself without the user's agreement, and never pick points to make a flag go away.
+- If the user chooses points, call `nca` again with `lambdaZPoints` for those subjects: the times after the dose (the last dose, at steady state) of at least three observations with concentrations above zero, as the Run reports Tmax. Never choose the points yourself without the user's agreement, and never pick points to make a flag go away.
 - Do not drop a flagged subject from the analysis or from the summary. Report the flag next to the subject's values instead. Excluding a subject is the user's decision, and this version of `nca` cannot do it, so tell the user when they ask.
 
-## 6. Report
+## 7. Report
 
 - Report every number with the Run it comes from, such as "Run 0003". When you ran `nca` more than once, report from the Run whose choices the user accepted, and say which earlier Runs it replaces.
-- State the choices behind the Run: route, AUC method, the BLQ rule (step 4), and which subjects have λz points chosen by the user.
-- Give per-subject results in a table, with each parameter's unit from the Run's `units`, and the clearance and volume labels from its `labels` (CL/F and Vz/F after an extravascular dose).
+- State the choices behind the Run: route (with the infusion duration), single dose or steady state (with tau), AUC method, the BLQ rule (step 5), and which subjects have λz points chosen by the user.
+- Give per-subject results in a table, with each parameter's unit from the Run's `units`, and the clearance and volume labels from its `labels` (such as CL/F and Vz/F, or CLss and Vz).
 - Give the summary statistics the Run reports (n, mean, SD, geometric mean, CV%, geometric CV%, median, range). Do not compute others. Note that they include flagged subjects.
 - List the flagged subjects with their flags, and what the user decided for each.
 

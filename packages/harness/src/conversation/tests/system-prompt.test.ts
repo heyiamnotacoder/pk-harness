@@ -56,7 +56,7 @@ describe("the system prompt", () => {
   // change the hash recorded for a version already released.
   test("changes only with a new version", () => {
     const released: Record<string, string> = {
-      "1.0.0": "",
+      "1.0.0": "491afcd0a58c222ccae60472eaf5b3f64cf66d1ba346aa0755bedc88dd9bced3",
     };
     const hash = createHash("sha256")
       .update(systemPrompt({ playbooks: catalogue, permissionMode: "strict" }).text)
