@@ -6,14 +6,47 @@ import { readProjectDataset } from "./project-dataset.ts";
 /** The Dataset columns NCA sends to R. */
 const NCA_COLUMNS = ["ID", "TIME", "DV", "AMT", "EVID", "MDV"] as const;
 
-const ROUTES = ["extravascular", "iv-bolus"] as const;
+const ROUTES = ["extravascular", "iv-bolus", "iv-infusion"] as const;
 const AUC_METHODS = ["linear", "linear-up-log-down"] as const;
 const FLAGS = [
   "lambda-z-not-estimated",
   "adj-r-squared-low",
   "span-ratio-short",
   "auc-extrapolation-high",
+  "auctau-extrapolated",
 ] as const;
+
+/** Parameters reported per subject after a single dose. */
+const SINGLE_DOSE_PARAMETERS = [
+  "cmax",
+  "tmax",
+  "auclast",
+  "aucinf",
+  "aucPctExtrap",
+  "halfLife",
+  "lambdaZ",
+  "cl",
+  "vz",
+] as const;
+
+/** Parameters reported per subject at steady state. */
+const STEADY_STATE_PARAMETERS = [
+  "cmax",
+  "tmax",
+  "cmin",
+  "ctau",
+  "auctau",
+  "cavg",
+  "fluctuation",
+  "swing",
+  "halfLife",
+  "lambdaZ",
+  "accumulationIndex",
+  "cl",
+  "vz",
+] as const;
+
+const positiveTime = z.number().positive();
 
 const input = z
   .object({
@@ -21,7 +54,17 @@ const input = z
       .enum(ROUTES)
       .default("extravascular")
       .describe(
-        "How the dose was given. iv-bolus back-extrapolates C0 and reports CL and Vz; extravascular (oral and other absorption routes) assumes no drug at the dose time and reports CL/F and Vz/F.",
+        "How the dose was given. iv-bolus back-extrapolates C0 and reports CL and Vz; iv-infusion (give infusionDuration) starts the curve from zero, or at steady state from the lowest concentration in the interval, and reports CL and Vz; extravascular (oral and other absorption routes) does the same as iv-infusion but reports CL/F and Vz/F.",
+      ),
+    infusionDuration: positiveTime
+      .optional()
+      .describe(
+        "For iv-infusion only: how long each infusion ran, in the Dataset's TIME unit. Recorded with the results; none of the reported parameters depends on it.",
+      ),
+    tau: positiveTime
+      .optional()
+      .describe(
+        "The dosing interval, in the Dataset's TIME unit, for steady-state NCA: each subject's last dose is analysed over [dose, dose + tau], giving AUCtau, Cmax, Cmin, Ctau, Cavg, fluctuation, swing, the accumulation index, CLss and Vz. Required when subjects have more than one dose; without it, NCA covers a single dose per subject.",
       ),
     aucMethod: z
       .enum(AUC_METHODS)
@@ -41,7 +84,7 @@ const input = z
                 error: "Give each λz time once.",
               })
               .describe(
-                "Times after the dose of the observations to fit λz on, as Tmax is reported; at least 3, each with a concentration above zero.",
+                "Times after the dose (the last dose, at steady state) of the observations to fit λz on, as Tmax is reported; at least 3, each with a concentration above zero.",
               ),
           })
           .strict(),
@@ -54,7 +97,35 @@ const input = z
         "Subjects whose terminal phase the user chose by hand. Every other subject uses PKNCA's automatic rule: the fit with the best adjusted R² (within 1e-4, preferring more points) on at least 3 points after Cmax (from Cmax on, after an IV bolus, as in Phoenix WinNonlin).",
       ),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    const infusion = value.route === "iv-infusion";
+    if (infusion && value.infusionDuration === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["infusionDuration"],
+        message: "An iv-infusion needs its infusionDuration.",
+      });
+    }
+    if (!infusion && value.infusionDuration !== undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["infusionDuration"],
+        message: "infusionDuration applies to the iv-infusion route only.",
+      });
+    }
+    if (
+      value.tau !== undefined &&
+      value.infusionDuration !== undefined &&
+      value.infusionDuration > value.tau
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["infusionDuration"],
+        message: "The infusion cannot run longer than the dosing interval (tau).",
+      });
+    }
+  });
 
 const value = z.number().nullable();
 
@@ -72,18 +143,13 @@ const statistics = z.object({
   max: value,
 });
 
-const parameterRecord = <T extends z.ZodType>(schema: T) =>
-  z.object({
-    cmax: schema,
-    tmax: schema,
-    auclast: schema,
-    aucinf: schema,
-    aucPctExtrap: schema,
-    halfLife: schema,
-    lambdaZ: schema,
-    cl: schema,
-    vz: schema,
-  });
+/** An object with one entry per parameter name. */
+function parameterRecord<const K extends string, T extends z.ZodType>(
+  names: readonly K[],
+  schema: T,
+) {
+  return z.object(Object.fromEntries(names.map((name) => [name, schema])) as Record<K, T>);
+}
 
 const fitCriteria = z.object({
   minAdjRSquared: z.number(),
@@ -91,7 +157,7 @@ const fitCriteria = z.object({
   maxAucPctExtrap: z.number(),
 });
 
-const subject = parameterRecord(value).extend({
+const fit = {
   id: z.number(),
   lambdaZFit: z.object({
     selection: z.enum(["automatic", "user"]),
@@ -103,27 +169,58 @@ const subject = parameterRecord(value).extend({
     spanRatio: value,
   }),
   flags: z.array(z.enum(FLAGS)),
-});
+};
 
-/** What the pkharness R engine's `nca` method returns. */
-const engineResult = z.object({
-  fitCriteria,
-  subjects: z.array(subject),
-  summary: parameterRecord(statistics),
-});
+const singleDoseSubject = parameterRecord(SINGLE_DOSE_PARAMETERS, value).extend(fit);
+const steadyStateSubject = parameterRecord(STEADY_STATE_PARAMETERS, value).extend(fit);
 
-const output = z.object({
+/** What the pkharness R engine's `nca` method returns, by regimen. */
+const engineResult = {
+  singleDose: z.object({
+    fitCriteria,
+    subjects: z.array(singleDoseSubject),
+    summary: parameterRecord(SINGLE_DOSE_PARAMETERS, statistics),
+  }),
+  steadyState: z.object({
+    fitCriteria,
+    subjects: z.array(steadyStateSubject),
+    summary: parameterRecord(STEADY_STATE_PARAMETERS, statistics),
+  }),
+};
+
+const common = {
   route: z.enum(ROUTES),
+  /** For iv-infusion, the infusion's duration in the Dataset's TIME unit; otherwise null. */
+  infusionDuration: z.number().nullable(),
   aucMethod: z.enum(AUC_METHODS),
-  /** How clearance and volume are named for the route: CL and Vz, or CL/F and Vz/F. */
-  labels: z.object({ cl: z.enum(["CL", "CL/F"]), vz: z.enum(["Vz", "Vz/F"]) }),
-  units: parameterRecord(z.string()),
   /** PKNCA's criteria for flagging a poor λz fit. */
   fitCriteria,
-  subjects: z.array(subject),
-  /** Statistics across the subjects with a value, flagged or not. */
-  summary: parameterRecord(statistics),
-});
+};
+
+const output = z.discriminatedUnion("regimen", [
+  z.object({
+    regimen: z.literal("single-dose"),
+    ...common,
+    /** How clearance and volume are named for the route: CL and Vz, or CL/F and Vz/F. */
+    labels: z.object({ cl: z.enum(["CL", "CL/F"]), vz: z.enum(["Vz", "Vz/F"]) }),
+    units: parameterRecord(SINGLE_DOSE_PARAMETERS, z.string()),
+    subjects: z.array(singleDoseSubject),
+    /** Statistics across the subjects with a value, flagged or not. */
+    summary: parameterRecord(SINGLE_DOSE_PARAMETERS, statistics),
+  }),
+  z.object({
+    regimen: z.literal("steady-state"),
+    /** The dosing interval, in the Dataset's TIME unit. */
+    tau: z.number(),
+    ...common,
+    /** How clearance and volume are named for the route: CLss and Vz, or CLss/F and Vz/F. */
+    labels: z.object({ cl: z.enum(["CLss", "CLss/F"]), vz: z.enum(["Vz", "Vz/F"]) }),
+    units: parameterRecord(STEADY_STATE_PARAMETERS, z.string()),
+    subjects: z.array(steadyStateSubject),
+    /** Statistics across the subjects with a value, flagged or not. */
+    summary: parameterRecord(STEADY_STATE_PARAMETERS, statistics),
+  }),
+]);
 
 /** The output of the nca Tool. */
 export type NcaOutput = z.output<typeof output>;
@@ -131,8 +228,8 @@ export type NcaOutput = z.output<typeof output>;
 export const nca = defineTool({
   name: "nca",
   description:
-    "Single-dose non-compartmental analysis of the Project's Dataset with PKNCA. Per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses), with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects.",
-  version: "0.2.0",
+    "Non-compartmental analysis of the Project's Dataset with PKNCA, after a single dose or, given the dosing interval tau, at steady state over each subject's last dose. Routes: extravascular, IV bolus and IV infusion. Single dose, per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses). Steady state, per subject: Cmax, Tmax, Cmin, Ctau, AUCtau, Cavg, fluctuation, swing, half-life, λz, accumulation index, CLss and Vz (CLss/F and Vz/F). Both with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects.",
+  version: "0.3.0",
   input,
   output,
   async execute(input, { project, r, signal }) {
@@ -146,42 +243,86 @@ export const nca = defineTool({
     const dose = unitOf("AMT");
     const units = pkParameterUnits({ time: unitOf("TIME"), concentration: unitOf("DV"), dose });
     const data = Object.fromEntries(NCA_COLUMNS.map((name) => [name, dataset.values[name] ?? []]));
-    const result = engineResult.parse(
-      await r.call(
-        "nca",
-        {
-          data,
-          route: input.route,
-          aucMethod: input.aucMethod,
-          lambdaZPoints: input.lambdaZPoints,
-          units: { dose: dose.symbol, doseBasis: units.doseBasis.symbol },
-        },
-        signal === undefined ? {} : { signal },
-      ),
+    const raw = await r.call(
+      "nca",
+      {
+        data,
+        route: input.route,
+        infusionDuration: input.infusionDuration ?? null,
+        tau: input.tau ?? null,
+        aucMethod: input.aucMethod,
+        lambdaZPoints: input.lambdaZPoints,
+        units: { dose: dose.symbol, doseBasis: units.doseBasis.symbol },
+      },
+      signal === undefined ? {} : { signal },
     );
-    const extravascular = input.route === "extravascular";
-    const flagged = result.subjects.filter((s) => s.flags.length > 0).length;
+    const common = {
+      route: input.route,
+      infusionDuration: input.infusionDuration ?? null,
+      aucMethod: input.aucMethod,
+    };
+    const perF = input.route === "extravascular";
+    const vz = perF ? ("Vz/F" as const) : ("Vz" as const);
+    const flaggedOf = (subjects: readonly { flags: readonly string[] }[]) =>
+      String(subjects.filter((s) => s.flags.length > 0).length);
+    const route =
+      input.route === "iv-infusion"
+        ? `iv-infusion over ${String(input.infusionDuration)} ${units.time.symbol}`
+        : input.route;
+
+    if (input.tau === undefined) {
+      const result = engineResult.singleDose.parse(raw);
+      return {
+        output: {
+          regimen: "single-dose" as const,
+          ...common,
+          fitCriteria: result.fitCriteria,
+          labels: { cl: perF ? ("CL/F" as const) : ("CL" as const), vz },
+          units: {
+            cmax: units.concentration.symbol,
+            tmax: units.time.symbol,
+            auclast: units.auc.symbol,
+            aucinf: units.auc.symbol,
+            aucPctExtrap: units.percent.symbol,
+            halfLife: units.time.symbol,
+            lambdaZ: units.rateConstant.symbol,
+            cl: units.clearance.symbol,
+            vz: units.volume.symbol,
+          },
+          subjects: result.subjects,
+          summary: result.summary,
+        },
+        summary: `Single-dose NCA (${route}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
+        datasetFingerprint: fingerprint,
+      };
+    }
+    const result = engineResult.steadyState.parse(raw);
     return {
       output: {
-        route: input.route,
-        aucMethod: input.aucMethod,
-        labels: extravascular ? { cl: "CL/F", vz: "Vz/F" } : { cl: "CL", vz: "Vz" },
+        regimen: "steady-state" as const,
+        tau: input.tau,
+        ...common,
+        fitCriteria: result.fitCriteria,
+        labels: { cl: perF ? ("CLss/F" as const) : ("CLss" as const), vz },
         units: {
           cmax: units.concentration.symbol,
           tmax: units.time.symbol,
-          auclast: units.auc.symbol,
-          aucinf: units.auc.symbol,
-          aucPctExtrap: units.percent.symbol,
+          cmin: units.concentration.symbol,
+          ctau: units.concentration.symbol,
+          auctau: units.auc.symbol,
+          cavg: units.concentration.symbol,
+          fluctuation: units.percent.symbol,
+          swing: units.percent.symbol,
           halfLife: units.time.symbol,
           lambdaZ: units.rateConstant.symbol,
+          accumulationIndex: units.ratio.symbol,
           cl: units.clearance.symbol,
           vz: units.volume.symbol,
         },
-        fitCriteria: result.fitCriteria,
         subjects: result.subjects,
         summary: result.summary,
       },
-      summary: `Single-dose NCA (${input.route}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${String(flagged)} flagged`,
+      summary: `Steady-state NCA (tau ${String(input.tau)} ${units.time.symbol}, ${route}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
       datasetFingerprint: fingerprint,
     };
   },
