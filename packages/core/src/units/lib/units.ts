@@ -211,6 +211,8 @@ export interface PkParameterUnits {
   readonly auc: Unit;
   /** Percentages such as AUC%extrapolated. */
   readonly percent: Unit;
+  /** Dimensionless ratios such as the accumulation index: "1", as in UCUM. */
+  readonly ratio: Unit;
   /** Rate constants such as λz: 1/time. */
   readonly rateConstant: Unit;
   /** Clearance: the concentration's volume unit per time unit. */
@@ -268,6 +270,7 @@ export function pkParameterUnits(units: {
     time,
     auc: multiplyUnits(time, concentration),
     percent: { symbol: "%", dimension: "dimensionless" },
+    ratio: { symbol: "1", dimension: "dimensionless" },
     rateConstant: { symbol: `1/${time.symbol}`, dimension: "1/time" },
     clearance: { symbol: `${volume.symbol}/${time.symbol}`, dimension: "flow" },
     volume,

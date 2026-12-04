@@ -145,6 +145,13 @@ describe.runIf(inject("rAvailable"))("init, import and nca", () => {
     expect(nca.stdout).toMatch(/\n1\s+10\.5\s+1\.12\s+148\.92\s/);
     expect(nca.stdout).toMatch(/\n1\s+3 \(user\)\s+9\.05–24\.37/);
     expect(nca.stdout).toMatch(/\nCL\/F \(L\/h\)\s+12\s/);
+
+    const steady = await pkh(dir, "nca", "--tau", "24");
+    expect(steady.stderr).toBe("");
+    expect(steady.stdout).toMatch(
+      /^Run 0003 nca: Steady-state NCA \(tau 24 h, extravascular, linear-up-log-down\)/,
+    );
+    expect(steady.stdout).toMatch(/AUCτ \(h\*mg\/L\).*Accumulation index\s+CLss\/F \(L\/h\)/);
   });
 });
 

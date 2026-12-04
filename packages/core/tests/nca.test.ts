@@ -1,22 +1,21 @@
 // Validation arm 1: the nca Tool, through the Tool runner with real R, against
 // exact analytical answers on simulated one-compartment data and against
 // published Phoenix WinNonlin results on public datasets.
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFile, writeFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
+import { createRunner, type Project, type ToolRunner } from "@pkh/core";
 import {
-  createRunner,
-  initProject,
-  type NcaOutput,
-  type Project,
-  type RunRecord,
-  type ToolRunner,
-} from "@pkh/core";
-
-const benchmarks = (path: string) =>
-  fileURLToPath(new URL(`../../../benchmarks/${path}`, import.meta.url));
+  benchmarks,
+  EXACT,
+  projectWith as importInto,
+  relative,
+  runNca,
+  subjectOf,
+  writeDataset,
+  type ImportOptions,
+  type SingleDoseNca,
+  type Subject,
+} from "./nca-fixtures.ts";
 
 let runner: ToolRunner;
 beforeAll(() => {
@@ -26,61 +25,14 @@ afterAll(async () => {
   await runner.close();
 });
 
-interface Subject {
-  readonly id: number;
-  readonly dose: number;
-  readonly samples: readonly (readonly [time: number, concentration: number])[];
+const projectWith = (file: string, options: ImportOptions = {}) =>
+  importInto(runner, file, options);
+
+async function nca(project: Project, input: object): Promise<SingleDoseNca> {
+  const output = await runNca(runner, project, input);
+  if (output.regimen !== "single-dose") throw new Error("Expected single-dose results.");
+  return output;
 }
-
-/** Write subjects as a NONMEM-style CSV, one dose at time 0 each, at full double precision. */
-async function writeDataset(subjects: readonly Subject[]): Promise<string> {
-  const rows = ["ID,TIME,DV,AMT,EVID,MDV"];
-  for (const { id, dose, samples } of subjects) {
-    rows.push(`${String(id)},0,.,${String(dose)},1,1`);
-    for (const [time, concentration] of samples) {
-      rows.push(`${String(id)},${String(time)},${String(concentration)},0,0,0`);
-    }
-  }
-  const file = join(await mkdtemp(join(tmpdir(), "pkh-nca-data-")), "data.csv");
-  await writeFile(file, `${rows.join("\n")}\n`);
-  return file;
-}
-
-interface ImportOptions {
-  readonly origin?: "public" | "simulated";
-  readonly units?: Record<string, string>;
-}
-
-/** A new Project holding the file as its Dataset. */
-async function projectWith(file: string, options: ImportOptions = {}): Promise<Project> {
-  const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-nca-")));
-  const run = await runner.run(project, "import-dataset", {
-    file,
-    origin: options.origin ?? "simulated",
-    units: options.units ?? { TIME: "h", DV: "mg/L", AMT: "mg" },
-  });
-  expect(run.status, run.error?.message).toBe("succeeded");
-  return project;
-}
-
-async function nca(project: Project, input: object): Promise<NcaOutput> {
-  const run: RunRecord = await runner.run(project, "nca", input);
-  expect(run.status, run.error?.message).toBe("succeeded");
-  return run.output as NcaOutput;
-}
-
-/** Relative difference, for tolerances stated as a fraction of the expected value. */
-const relative = (actual: number | null | undefined, expected: number) =>
-  Math.abs((actual ?? Number.NaN) - expected) / Math.abs(expected);
-
-const subjectOf = (output: NcaOutput, id: number) => {
-  const subject = output.subjects.find((s) => s.id === id);
-  if (subject === undefined) throw new Error(`No results for subject ${String(id)}.`);
-  return subject;
-};
-
-/** Floating-point rounding only: R's regression and PKNCA's sums on exact inputs. */
-const EXACT = 1e-9;
 
 /**
  * One-compartment IV bolus: C(t) = Dose/V · e^(−k·t), with k = CL/V. On a
@@ -309,7 +261,7 @@ describe.runIf(inject("rAvailable"))("one-compartment oral absorption, analytica
     expect(unknown.error?.message).toMatch(/no subject 7/);
   });
 
-  test("more than one dose per subject is refused until steady-state NCA exists", async () => {
+  test("more than one dose per subject needs a dosing interval", async () => {
     const file = await writeDataset([
       {
         id: 1,
@@ -324,7 +276,62 @@ describe.runIf(inject("rAvailable"))("one-compartment oral absorption, analytica
     await writeFile(file, `${await readFile(file, "utf8")}1,12,.,100,1,1\n`);
     const run = await runner.run(await projectWith(file), "nca", {});
     expect(run.status).toBe("failed");
-    expect(run.error?.message).toMatch(/Subject 1 has 2 doses/);
+    expect(run.error?.message).toMatch(/Subject 1 has 2 doses.*dosing interval \(tau\)/);
+  });
+});
+
+/**
+ * One-compartment IV infusion of Dose = 100 mg over T = 1 h, with V = 10 L and
+ * CL = 1 L/h (k = 0.1/h): C(t) = Dose/T/CL · (1 − e^(−k·t)) while the infusion
+ * runs, then C(T) · e^(−k·(t − T)). After the infusion the decline is
+ * mono-exponential, so λz (fit after Cmax, at the end of the infusion) is exact;
+ * the trapezoids under the slightly concave rise lose under 0.1% of AUCinf.
+ */
+describe.runIf(inject("rAvailable"))("one-compartment IV infusion, analytical", () => {
+  const duration = 1;
+  const k = 0.1;
+  const times = [0.25, 0.5, 1, 2, 4, 8, 12, 24, 48];
+  const rising = (t: number) => (100 / duration) * (1 - Math.exp(-k * t));
+  const concentration = (t: number) =>
+    t <= duration ? rising(t) : rising(duration) * Math.exp(-k * (t - duration));
+  let project: Project;
+
+  beforeAll(async () => {
+    project = await projectWith(
+      await writeDataset([{ id: 1, dose: 100, samples: times.map((t) => [t, concentration(t)]) }]),
+    );
+  });
+
+  test("λz is exact, CL and Vz are not divided by F, and the duration is recorded", async () => {
+    const output = await nca(project, { route: "iv-infusion", infusionDuration: duration });
+    expect(output).toMatchObject({ route: "iv-infusion", infusionDuration: duration });
+    expect(output.labels).toEqual({ cl: "CL", vz: "Vz" });
+    const s = subjectOf(output, 1);
+    expect(s.tmax).toBe(duration);
+    expect(s.lambdaZFit).toMatchObject({ firstTime: 2, lastTime: 48 });
+    expect(relative(s.lambdaZ, k)).toBeLessThan(EXACT);
+    expect(relative(s.aucinf, 100)).toBeLessThan(1e-3);
+    expect(relative(s.cl, 1)).toBeLessThan(1e-3);
+    expect(relative(s.vz, 10)).toBeLessThan(1e-3);
+  });
+
+  test("the area starts from zero at the start of the infusion, as after an extravascular dose", async () => {
+    const infusion = subjectOf(
+      await nca(project, { route: "iv-infusion", infusionDuration: duration }),
+      1,
+    );
+    const oral = subjectOf(await nca(project, { route: "extravascular" }), 1);
+    expect(infusion.auclast).toBe(oral.auclast);
+    expect(infusion.aucinf).toBe(oral.aucinf);
+  });
+
+  test("an infusion needs its duration, and other routes take none", async () => {
+    await expect(runner.run(project, "nca", { route: "iv-infusion" })).rejects.toThrow(
+      /infusionDuration/,
+    );
+    await expect(
+      runner.run(project, "nca", { route: "iv-bolus", infusionDuration: 1 }),
+    ).rejects.toThrow(/infusionDuration/);
   });
 });
 
@@ -378,20 +385,35 @@ describe.runIf(inject("rAvailable"))("published results: Phoenix WinNonlin", () 
       reference: "indomethacin",
       referenceDose: 25,
     },
+    {
+      // The same data analysed as a 15-minute infusion, as NonCompart's
+      // validation did in WinNonlin.
+      dataset: "indomethacin.csv",
+      units: { TIME: "h", DV: "mg/L", AMT: "mg" },
+      route: "iv-infusion",
+      infusionDuration: 0.25,
+      reference: "indomethacin-infusion",
+      referenceDose: 25,
+    },
   ] as const;
   const methods = [
     ["linear", "linear"],
     ["linear-up-log-down", "log"],
   ] as const;
 
-  for (const { dataset, units, route, reference, referenceDose } of cases) {
+  for (const testCase of cases) {
+    const { dataset, units, route, reference, referenceDose } = testCase;
+    const routeInput =
+      "infusionDuration" in testCase
+        ? { route, infusionDuration: testCase.infusionDuration }
+        : { route };
     for (const [aucMethod, suffix] of methods) {
       test(`${reference}, ${route}, ${aucMethod}`, async () => {
         const project = await projectWith(benchmarks(`datasets/${dataset}`), {
           origin: "public",
           units,
         });
-        const output = await nca(project, { route, aucMethod });
+        const output = await nca(project, { ...routeInput, aucMethod });
         const doses = await dosesOf(dataset);
         const expected = await readReference(`winnonlin-${reference}-${suffix}.csv`);
         expect(output.subjects.map((s) => s.id)).toEqual(expected.map((row) => row.Subject));

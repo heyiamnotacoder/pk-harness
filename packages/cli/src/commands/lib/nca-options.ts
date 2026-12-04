@@ -34,6 +34,15 @@ function lambdaZPoints(values: readonly string[]): { id: number; times: number[]
   return points;
 }
 
+/** Read a time option such as `--tau 12`; the Tool checks that it is positive. */
+function time(option: string, value: string): number {
+  const parsed = value.trim() === "" ? Number.NaN : Number(value);
+  if (!Number.isFinite(parsed)) {
+    throw new UsageError(`--${option} takes a time in the Dataset's TIME unit; got "${value}".`);
+  }
+  return parsed;
+}
+
 /** Turn `pkh nca` arguments into the nca Tool's input. The Tool validates it. */
 export function parseNcaOptions(args: readonly string[]): unknown {
   const { values } = parseArgs({
@@ -41,6 +50,8 @@ export function parseNcaOptions(args: readonly string[]): unknown {
     options: {
       route: { type: "string" },
       "auc-method": { type: "string" },
+      "infusion-duration": { type: "string" },
+      tau: { type: "string" },
       "lambda-z": { type: "string", multiple: true, default: [] },
     },
   });
@@ -48,6 +59,10 @@ export function parseNcaOptions(args: readonly string[]): unknown {
   return {
     ...(values.route === undefined ? {} : { route: values.route }),
     ...(values["auc-method"] === undefined ? {} : { aucMethod: values["auc-method"] }),
+    ...(values["infusion-duration"] === undefined
+      ? {}
+      : { infusionDuration: time("infusion-duration", values["infusion-duration"]) }),
+    ...(values.tau === undefined ? {} : { tau: time("tau", values.tau) }),
     ...(points.length > 0 ? { lambdaZPoints: points } : {}),
   };
 }
