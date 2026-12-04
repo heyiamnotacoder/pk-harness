@@ -5,8 +5,11 @@ Public datasets used by the validation arms and by the test suite. Each file nam
 | File | Source | Layout and units |
 |---|---|---|
 | `theophylline.csv` | R's `datasets::Theoph`: Boeckmann, Sheiner and Beal, *NONMEM Users Guide Part V* (1994). 12 subjects, single oral dose. Derived by `make-theophylline.R`. | NONMEM-style: ID, TIME (h), DV (mg/L), AMT (mg, = mg/kg dose × weight), EVID, MDV, CMT, WT (kg). |
+| `indomethacin.csv` | R's `datasets::Indometh`: Kwan, Breault, Umbenhauer, McMahon and Duggan, *J Pharmacokinet Biopharm* 4:255–280 (1976). 6 subjects, single IV bolus. Derived by `make-indomethacin.R`, with the 25 mg dose of the WinNonlin reference run (`../reference/README.md`). | NONMEM-style: ID, TIME (h), DV (mg/L), AMT (mg), EVID, MDV, CMT. |
 
 ## Reference values
+
+The full NCA (`packages/core/tests/nca.test.ts`) is checked against exact analytical answers on simulated one-compartment data and against Phoenix WinNonlin's published results on both datasets above (`../reference/README.md`).
 
 The milestone 1 tracer bullet checks Cmax, Tmax and AUClast for `theophylline.csv` (`packages/core/tests/tracer.test.ts`). Cmax and Tmax are read off the data. AUClast (linear trapezoidal rule, time 0 to the last measurable concentration) was computed independently of PKNCA with:
 
