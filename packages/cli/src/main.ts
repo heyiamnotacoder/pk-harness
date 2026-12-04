@@ -57,4 +57,7 @@ process.exitCode = await runCli(process.argv.slice(2), {
   readSecret,
   openBrowser,
   ...(process.stdin.isTTY ? { confirm, ask } : {}),
+  ...(process.stdin.isTTY && process.stdout.isTTY
+    ? { terminal: { stdin: process.stdin, stdout: process.stdout } }
+    : {}),
 });
