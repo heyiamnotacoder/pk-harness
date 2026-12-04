@@ -41,6 +41,11 @@ const MODULE_LAYERS = {
   },
   harness: {
     providers: [],
+    playbooks: [],
+    policy: [],
+    provenance: [],
+    conversation: ["providers", "playbooks"],
+    agent: ["providers", "playbooks", "policy", "provenance", "conversation"],
   },
   cli: {
     commands: [],
