@@ -47,6 +47,7 @@ export const SCRIPTED_INFO: ConnectionInfo = {
   service: "scripted",
   languageModel: "scripted-1",
   toolUse: "strong",
+  credential: "api_key",
   price: { input: 1, output: 10, cacheRead: 0.1, cacheWrite: 1.25 },
 };
 

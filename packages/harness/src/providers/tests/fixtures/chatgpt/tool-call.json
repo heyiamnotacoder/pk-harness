@@ -1,0 +1,95 @@
+{
+  "source": "written by hand from the Sign in with ChatGPT guide (developers.openai.com/siwc, December 2026) and the Responses wire format; re-record with PKH_RECORD=1",
+  "request": {
+    "method": "POST",
+    "path": "/v1/responses",
+    "body": {
+      "model": "gpt-6.2-sol",
+      "stream": true,
+      "store": false,
+      "include": ["reasoning.encrypted_content"],
+      "instructions": "You are a pharmacometrics assistant. Every number comes from a Tool.",
+      "input": [
+        {
+          "role": "user",
+          "content": "Run an NCA on the theophylline dataset."
+        }
+      ],
+      "tools": [
+        {
+          "type": "namespace",
+          "name": "pkh",
+          "description": "pk-harness Tools and actions.",
+          "tools": [
+            {
+              "type": "function",
+              "name": "nca",
+              "description": "Non-compartmental analysis: Cmax, Tmax and AUClast per subject.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "dataset": {
+                    "type": "string",
+                    "description": "Dataset name"
+                  }
+                },
+                "required": ["dataset"],
+                "additionalProperties": false
+              },
+              "strict": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/event-stream; charset=utf-8",
+    "body": [
+      "event: response.created",
+      "data: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp_68af4030592c81938ec0a5fbab4a3e9f\",\"object\":\"response\",\"created_at\":1764787200,\"status\":\"in_progress\",\"background\":false,\"error\":null,\"incomplete_details\":null,\"instructions\":\"You are a pharmacometrics assistant. Every number comes from a Tool.\",\"max_output_tokens\":null,\"model\":\"gpt-6.2-sol\",\"output\":[],\"parallel_tool_calls\":true,\"previous_response_id\":null,\"reasoning\":{\"effort\":\"medium\",\"summary\":null},\"store\":false,\"temperature\":1,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"namespace\",\"name\":\"pkh\",\"description\":\"pk-harness Tools and actions.\",\"tools\":[{\"type\":\"function\",\"name\":\"nca\",\"description\":\"Non-compartmental analysis: Cmax, Tmax and AUClast per subject.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"dataset\":{\"type\":\"string\",\"description\":\"Dataset name\"}},\"required\":[\"dataset\"],\"additionalProperties\":false},\"strict\":false}]}],\"top_p\":1,\"truncation\":\"disabled\",\"usage\":null,\"metadata\":{}}}",
+      "",
+      "event: response.output_item.added",
+      "data: {\"type\":\"response.output_item.added\",\"sequence_number\":1,\"output_index\":0,\"item\":{\"type\":\"reasoning\",\"id\":\"rs_68af4031c2a081939b8b5e1f4e0a1c3d\",\"summary\":[],\"encrypted_content\":\"gAAAAABor0AxQk2hTzv0aPmW1lS3x8uKqv4yR7nJdE2bFZc9oXtL6sYw\"}}",
+      "",
+      "event: response.output_item.done",
+      "data: {\"type\":\"response.output_item.done\",\"sequence_number\":2,\"output_index\":0,\"item\":{\"type\":\"reasoning\",\"id\":\"rs_68af4031c2a081939b8b5e1f4e0a1c3d\",\"summary\":[],\"encrypted_content\":\"gAAAAABor0AxQk2hTzv0aPmW1lS3x8uKqv4yR7nJdE2bFZc9oXtL6sYw\"}}",
+      "",
+      "event: response.output_item.added",
+      "data: {\"type\":\"response.output_item.added\",\"sequence_number\":3,\"output_index\":1,\"item\":{\"type\":\"message\",\"id\":\"msg_68af4032a8f88193a3d1f0b7a0e65b2c\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}",
+      "",
+      "event: response.output_text.delta",
+      "data: {\"type\":\"response.output_text.delta\",\"sequence_number\":4,\"item_id\":\"msg_68af4032a8f88193a3d1f0b7a0e65b2c\",\"output_index\":1,\"content_index\":0,\"delta\":\"I'll run the NCA \",\"logprobs\":[]}",
+      "",
+      "event: response.output_text.delta",
+      "data: {\"type\":\"response.output_text.delta\",\"sequence_number\":5,\"item_id\":\"msg_68af4032a8f88193a3d1f0b7a0e65b2c\",\"output_index\":1,\"content_index\":0,\"delta\":\"on theophylline.\",\"logprobs\":[]}",
+      "",
+      "event: response.output_text.done",
+      "data: {\"type\":\"response.output_text.done\",\"sequence_number\":6,\"item_id\":\"msg_68af4032a8f88193a3d1f0b7a0e65b2c\",\"output_index\":1,\"content_index\":0,\"text\":\"I'll run the NCA on theophylline.\",\"logprobs\":[]}",
+      "",
+      "event: response.output_item.done",
+      "data: {\"type\":\"response.output_item.done\",\"sequence_number\":7,\"output_index\":1,\"item\":{\"type\":\"message\",\"id\":\"msg_68af4032a8f88193a3d1f0b7a0e65b2c\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I'll run the NCA on theophylline.\",\"annotations\":[],\"logprobs\":[]}]}}",
+      "",
+      "event: response.output_item.added",
+      "data: {\"type\":\"response.output_item.added\",\"sequence_number\":8,\"output_index\":2,\"item\":{\"type\":\"function_call\",\"id\":\"fc_68af4033b1c48193a6f2f5d8e9c07d11\",\"call_id\":\"call_n8Qz4XvTb2rLkM5pW1yH\",\"name\":\"nca\",\"namespace\":\"pkh\",\"arguments\":\"\",\"status\":\"in_progress\"}}",
+      "",
+      "event: response.function_call_arguments.delta",
+      "data: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":9,\"item_id\":\"fc_68af4033b1c48193a6f2f5d8e9c07d11\",\"output_index\":2,\"delta\":\"{\\\"dataset\\\":\"}",
+      "",
+      "event: response.function_call_arguments.delta",
+      "data: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":10,\"item_id\":\"fc_68af4033b1c48193a6f2f5d8e9c07d11\",\"output_index\":2,\"delta\":\"\\\"theophylline\\\"}\"}",
+      "",
+      "event: response.function_call_arguments.done",
+      "data: {\"type\":\"response.function_call_arguments.done\",\"sequence_number\":11,\"item_id\":\"fc_68af4033b1c48193a6f2f5d8e9c07d11\",\"output_index\":2,\"name\":\"nca\",\"namespace\":\"pkh\",\"arguments\":\"{\\\"dataset\\\":\\\"theophylline\\\"}\"}",
+      "",
+      "event: response.output_item.done",
+      "data: {\"type\":\"response.output_item.done\",\"sequence_number\":12,\"output_index\":2,\"item\":{\"type\":\"function_call\",\"id\":\"fc_68af4033b1c48193a6f2f5d8e9c07d11\",\"call_id\":\"call_n8Qz4XvTb2rLkM5pW1yH\",\"name\":\"nca\",\"namespace\":\"pkh\",\"arguments\":\"{\\\"dataset\\\":\\\"theophylline\\\"}\",\"status\":\"completed\"}}",
+      "",
+      "event: response.completed",
+      "data: {\"type\":\"response.completed\",\"sequence_number\":13,\"response\":{\"id\":\"resp_68af4030592c81938ec0a5fbab4a3e9f\",\"object\":\"response\",\"created_at\":1764787200,\"status\":\"completed\",\"background\":false,\"error\":null,\"incomplete_details\":null,\"instructions\":\"You are a pharmacometrics assistant. Every number comes from a Tool.\",\"max_output_tokens\":null,\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"reasoning\",\"id\":\"rs_68af4031c2a081939b8b5e1f4e0a1c3d\",\"summary\":[],\"encrypted_content\":\"gAAAAABor0AxQk2hTzv0aPmW1lS3x8uKqv4yR7nJdE2bFZc9oXtL6sYw\"},{\"type\":\"message\",\"id\":\"msg_68af4032a8f88193a3d1f0b7a0e65b2c\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I'll run the NCA on theophylline.\",\"annotations\":[],\"logprobs\":[]}]},{\"type\":\"function_call\",\"id\":\"fc_68af4033b1c48193a6f2f5d8e9c07d11\",\"call_id\":\"call_n8Qz4XvTb2rLkM5pW1yH\",\"name\":\"nca\",\"namespace\":\"pkh\",\"arguments\":\"{\\\"dataset\\\":\\\"theophylline\\\"}\",\"status\":\"completed\"}],\"parallel_tool_calls\":true,\"previous_response_id\":null,\"reasoning\":{\"effort\":\"medium\",\"summary\":null},\"store\":false,\"temperature\":1,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"namespace\",\"name\":\"pkh\",\"description\":\"pk-harness Tools and actions.\",\"tools\":[{\"type\":\"function\",\"name\":\"nca\",\"description\":\"Non-compartmental analysis: Cmax, Tmax and AUClast per subject.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"dataset\":{\"type\":\"string\",\"description\":\"Dataset name\"}},\"required\":[\"dataset\"],\"additionalProperties\":false},\"strict\":false}]}],\"top_p\":1,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":380,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0},\"output_tokens\":64,\"output_tokens_details\":{\"reasoning_tokens\":32},\"total_tokens\":444},\"metadata\":{}}}",
+      "",
+      ""
+    ]
+  }
+}
