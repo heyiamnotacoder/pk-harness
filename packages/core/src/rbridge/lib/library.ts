@@ -1,0 +1,34 @@
+import { homedir } from "node:os";
+import { delimiter, join } from "node:path";
+
+/**
+ * pk-harness keeps the R packages it pins in a library of its own, one folder
+ * per R version (x.y), so that installing the pinned versions never changes
+ * the packages the user's other R work relies on. `PKH_R_LIBRARY` overrides
+ * the location.
+ */
+export function pkhRLibrary(env: NodeJS.ProcessEnv = process.env): string {
+  const chosen = env.PKH_R_LIBRARY;
+  if (chosen !== undefined && chosen !== "") return chosen;
+  const home = homedir();
+  switch (process.platform) {
+    case "darwin":
+      return join(home, "Library", "Application Support", "pk-harness", "R");
+    case "win32":
+      return join(env.LOCALAPPDATA ?? join(home, "AppData", "Local"), "pk-harness", "R");
+    default:
+      return join(env.XDG_DATA_HOME ?? join(home, ".local", "share"), "pk-harness", "R");
+  }
+}
+
+/**
+ * The environment R runs in for pk-harness: `env` with pk-harness's library
+ * first among the user libraries (R expands `%v` to its own x.y version) and
+ * `PKH_R_LIBRARY` naming its root for scripts that install into it.
+ */
+export function withPkhRLibrary(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const root = pkhRLibrary(env);
+  const own = join(root, "%v");
+  const others = (env.R_LIBS_USER ?? "").split(delimiter).filter((p) => p !== "" && p !== own);
+  return { ...env, PKH_R_LIBRARY: root, R_LIBS_USER: [own, ...others].join(delimiter) };
+}

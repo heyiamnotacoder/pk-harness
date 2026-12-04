@@ -1,7 +1,7 @@
 // Smoke tests: the real `pkh` program, wired to @pkh/core. Keep these few;
 // behaviour is tested through core's Tool runner.
 import { execFile } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { access, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,11 +20,15 @@ interface Result {
 }
 
 function pkh(cwd: string, ...args: string[]): Promise<Result> {
+  return pkhWith({}, cwd, ...args);
+}
+
+function pkhWith(env: NodeJS.ProcessEnv, cwd: string, ...args: string[]): Promise<Result> {
   return new Promise((resolve) => {
     execFile(
       process.execPath,
       ["--conditions=@pkh/source", main, ...args],
-      { cwd },
+      { cwd, env: { ...process.env, ...env } },
       (error, stdout, stderr) => {
         resolve({ code: typeof error?.code === "number" ? error.code : 0, stdout, stderr });
       },
@@ -44,17 +48,27 @@ test("a Tool run outside a Project fails with a clear message", async () => {
 });
 
 test("pkh doctor reports the setup and changes nothing without confirmation", async () => {
-  const { code, stdout } = await pkh(tmpdir(), "doctor");
-  const rAvailable = inject("rAvailable");
+  const library = join(await mkdtemp(join(tmpdir(), "pkh-cli-doctor-")), "R");
+  const { code, stdout } = await pkhWith({ PKH_R_LIBRARY: library }, tmpdir(), "doctor");
 
   expect(stdout).toMatch(/^pk-harness setup on (macOS|Windows|Linux)\n/);
-  expect(stdout).toMatch(rAvailable ? /\nR\s+found\s/ : /\nR\s+missing\s/);
-  if (rAvailable) {
+  if (inject("rAvailable")) {
+    expect(stdout).toMatch(/\nR\s+found\s/);
     expect(stdout).toMatch(/\nPKNCA\s+(found|wrong version)\s/);
     expect(stdout).toMatch(/\nnlmixr2\s+(found|missing)\s+.*needed from milestone 3/);
+  } else {
+    expect(stdout).toMatch(/\nR\s+missing\s/);
   }
-  if (code === 0) expect(stdout).toMatch(/Everything pk-harness needs is installed/);
-  else expect(stdout).toMatch(/Nothing was changed|Some of what pk-harness needs is missing/);
+  expect(stdout).toMatch(
+    code === 0
+      ? /Everything pk-harness needs is installed/
+      : /Some of what pk-harness needs is missing/,
+  );
+  if (stdout.includes("pkh doctor can do this for you")) {
+    expect(stdout).toMatch(/Nothing was changed\. Run `pkh doctor --yes`/);
+  }
+  // Nothing was installed: pk-harness's own R library was not even created.
+  await expect(access(library)).rejects.toThrow();
 }, 60_000);
 
 describe.runIf(inject("rAvailable"))("init, import and nca", () => {

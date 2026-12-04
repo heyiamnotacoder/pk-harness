@@ -8,7 +8,7 @@ import type { FixStep, OperatingSystem } from "./setup.ts";
 export interface MachineState {
   readonly os: OperatingSystem;
   /** Whether rig, the R installation manager, is on PATH. */
-  readonly rig: boolean;
+  readonly rigInstalled: boolean;
   readonly r: RState;
 }
 
@@ -19,8 +19,8 @@ export type RState =
   | {
       readonly kind: "present";
       readonly version: string;
-      /** The user's own R package library, where fixes install packages. */
-      readonly userLibrary: string;
+      /** pk-harness's own R library for this R version, where fixes install packages. */
+      readonly library: string;
       /** Each package asked about, with its installed version, or undefined when not installed. */
       readonly packages: Readonly<Record<string, string | undefined>>;
       /** Whether R could compile a small C and C++ library; `detail` names the compilers or the error. */
@@ -52,8 +52,8 @@ const PROBE = String.raw`
 enc <- function(x) utils::URLencode(enc2utf8(as.character(x)), reserved = TRUE)
 say <- function(...) cat(paste(vapply(c(...), enc, ""), collapse = "\t"), "\n", sep = "")
 say("r", as.character(getRversion()))
-lib <- strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1]][1]
-say("userlib", path.expand(lib))
+root <- Sys.getenv("PKH_R_LIBRARY")
+say("library", if (nzchar(root)) file.path(root, paste(R.version$major, sub("[.].*$", "", R.version$minor), sep = ".")) else "")
 for (p in commandArgs(trailingOnly = TRUE)) {
   v <- suppressWarnings(utils::packageDescription(p, fields = "Version"))
   say("pkg", p, if (is.na(v)) "" else v)
@@ -88,11 +88,11 @@ export function createMachine(options: MachineOptions = {}): Machine {
   const env = options.env ?? process.env;
   return {
     async inspect(packages) {
-      const [rig, r] = await Promise.all([
+      const [rigInstalled, r] = await Promise.all([
         capture("rig", ["--version"], env).then((result) => result?.code === 0),
         probeR(rscript, packages, env),
       ]);
-      return { os: operatingSystem(), rig, r };
+      return { os: operatingSystem(), rigInstalled, r };
     },
     run(step) {
       return step.kind === "command"
@@ -117,6 +117,12 @@ async function probeR(
     capture(rscript, ["--no-echo", "--no-restore", file, ...packages], env),
   );
   if (result === undefined) return { kind: "absent" };
+  if (result.timedOut) {
+    return {
+      kind: "broken",
+      message: `R did not answer within ${String(PROBE_TIMEOUT_MS / 1000)} s.`,
+    };
+  }
   const records = result.stdout
     .split(/\r?\n/)
     .filter((line) => line !== "")
@@ -135,7 +141,7 @@ async function probeR(
   return {
     kind: "present",
     version,
-    userLibrary: field("userlib")?.[1] ?? "",
+    library: field("library")?.[1] ?? "",
     packages: installed,
     compiler: { works: compiler[1] === "ok", detail: compiler[2] ?? "" },
   };
@@ -153,8 +159,11 @@ async function withScript<T>(script: string, use: (file: string) => Promise<T>):
   }
 }
 
+const PROBE_TIMEOUT_MS = 120_000;
+
 interface Captured {
   readonly code: number;
+  readonly timedOut: boolean;
   readonly stdout: string;
   readonly stderr: string;
 }
@@ -166,13 +175,13 @@ function capture(
   env: NodeJS.ProcessEnv,
 ): Promise<Captured | undefined> {
   return new Promise((resolve) => {
-    execFile(program, [...args], { env, timeout: 120_000 }, (error, stdout, stderr) => {
+    execFile(program, [...args], { env, timeout: PROBE_TIMEOUT_MS }, (error, stdout, stderr) => {
       if (error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") {
         resolve(undefined);
         return;
       }
       const code = error === null ? 0 : typeof error.code === "number" ? error.code : 1;
-      resolve({ code, stdout, stderr });
+      resolve({ code, timedOut: error?.killed === true, stdout, stderr });
     });
   });
 }

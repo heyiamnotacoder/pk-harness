@@ -12,37 +12,51 @@ const RIG_INSTALL: Record<OperatingSystem, string> = {
 };
 
 const RIG_ADD_RELEASE = "Install the current R release: `rig add release`.";
-const NEW_TERMINAL = "Open a new terminal so it finds R, and run `pkh doctor` again.";
+const RIG_DEFAULT = "Make it the R your terminal starts: `rig default release`.";
+const NEW_TERMINAL = "Open a new terminal so it finds that R, and run `pkh doctor` again.";
 
-export function noR(os: OperatingSystem, rig: boolean, said: string | undefined): SetupAdvice {
+const installRig = (os: OperatingSystem, rigInstalled: boolean) =>
+  rigInstalled ? [] : [RIG_INSTALL[os]];
+
+export function noR(
+  os: OperatingSystem,
+  rigInstalled: boolean,
+  error: string | undefined,
+): SetupAdvice {
   return {
     problem:
-      said === undefined
+      error === undefined
         ? "R is not installed, or Rscript is not on your PATH. pk-harness runs every calculation in R."
-        : `R is installed but could not run. It said:\n${said}`,
-    steps: [...(rig ? [] : [RIG_INSTALL[os]]), RIG_ADD_RELEASE, NEW_TERMINAL],
+        : `R is installed but could not run. It said:\n${error}`,
+    steps: [...installRig(os, rigInstalled), RIG_ADD_RELEASE, NEW_TERMINAL],
   };
 }
 
 export function oldR(
   os: OperatingSystem,
-  rig: boolean,
+  rigInstalled: boolean,
   found: string,
   minimum: string,
 ): SetupAdvice {
   return {
-    problem: `R ${found} is older than R ${minimum}, the oldest pk-harness supports.`,
-    steps: [
-      ...(rig ? [] : [RIG_INSTALL[os]]),
-      RIG_ADD_RELEASE,
-      "Make it the default: `rig default release`.",
-      NEW_TERMINAL,
-    ],
+    problem: `R ${found} is older than R ${minimum}, the oldest pk-harness supports. The compiler and packages are checked once R is new enough.`,
+    steps: [...installRig(os, rigInstalled), RIG_ADD_RELEASE, RIG_DEFAULT, NEW_TERMINAL],
   };
 }
 
-export function rigFixes(rig: boolean): SetupFix[] {
-  return rig ? [command("Install the current R release with rig", "rig", ["add", "release"])] : [];
+export function installRFixes(rigInstalled: boolean): SetupFix[] {
+  return rigInstalled
+    ? [command("Install the current R release with rig", "rig", ["add", "release"])]
+    : [];
+}
+
+export function updateRFixes(rigInstalled: boolean): SetupFix[] {
+  return rigInstalled
+    ? [
+        ...installRFixes(rigInstalled),
+        command("Make it the R your terminal starts", "rig", ["default", "release"]),
+      ]
+    : [];
 }
 
 const COMPILER_STEPS: Record<OperatingSystem, readonly string[]> = {
@@ -63,49 +77,57 @@ export function noCompiler(os: OperatingSystem, detail: string): SetupAdvice {
   };
 }
 
-export function compilerFixes(os: OperatingSystem, rig: boolean): SetupFix[] {
+export function compilerFixes(os: OperatingSystem, rigInstalled: boolean): SetupFix[] {
   if (os === "macos") {
-    return [command("Install Apple's command line tools", "xcode-select", ["--install"])];
+    // Opens Apple's installer and returns at once: the user finishes it, then re-runs doctor.
+    return [
+      command("Start the installer for Apple's command line tools", "xcode-select", ["--install"]),
+    ];
   }
-  if (os === "windows" && rig) {
+  if (os === "windows" && rigInstalled) {
     return [command("Install Rtools with rig", "rig", ["rtools", "add"])];
   }
   return []; // Linux needs the distribution's package manager and sudo: steps only.
 }
 
 export function packagesNeeded(
-  os: OperatingSystem,
   problems: readonly string[],
   lockfile: string,
+  library: string,
 ): SetupAdvice {
   return {
     problem: problems.join("\n"),
     steps: [
-      `Let \`pkh doctor\` install the versions pinned in ${lockfile}, or in R run \`renv::restore(lockfile = "${rPath(lockfile)}")\`.`,
-      ...(os === "linux"
-        ? [
-            "On Linux, R builds packages from source: this needs the compiler and can take several minutes.",
-          ]
-        : []),
+      `Let \`pkh doctor\` install the versions pinned in ${lockfile}. They go into pk-harness's own R library, ${library}, so the packages your other R work uses are not changed.`,
+      "Versions with no ready-made binary for your R are built from source: this needs the compiler and can take several minutes.",
+      `To do it yourself, in R: \`renv::restore(lockfile = "${rPath(lockfile)}", library = "${rPath(library)}")\`.`,
     ],
   };
 }
 
-export function pkharnessNeeded(problem: string, rPackageDir: string): SetupAdvice {
+export function pkharnessNeeded(
+  problem: string,
+  rPackageDir: string,
+  library: string,
+): SetupAdvice {
   return {
     problem,
-    steps: [`Let \`pkh doctor\` install it, or run \`R CMD INSTALL "${rPackageDir}"\`.`],
+    steps: [
+      `Let \`pkh doctor\` install it, or run \`R CMD INSTALL -l "${library}" "${rPackageDir}"\`.`,
+    ],
   };
 }
 
 /**
- * Shared start of the fix scripts: install into the user's own library
- * (creating it if needed, as R does interactively) from CRAN unless the user
- * chose a repository.
+ * Shared start of the fix scripts: install into pk-harness's own library for
+ * this R version (the folder R_LIBS_USER's "%v" entry names; see rbridge),
+ * from CRAN unless the user chose a repository.
  */
 const PRELUDE = String.raw`
 args <- commandArgs(trailingOnly = TRUE)
-lib <- path.expand(strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1]][1])
+root <- Sys.getenv("PKH_R_LIBRARY")
+if (!nzchar(root)) stop("PKH_R_LIBRARY is not set.")
+lib <- file.path(root, paste(R.version$major, sub("[.].*$", "", R.version$minor), sep = "."))
 dir.create(lib, recursive = TRUE, showWarnings = FALSE)
 .libPaths(c(lib, .libPaths()))
 cran <- getOption("repos")["CRAN"]
@@ -121,18 +143,18 @@ const INSTALL_SOURCE = String.raw`${PRELUDE}
 install.packages(args[[1]], repos = NULL, type = "source", lib = lib)
 `;
 
-export function restoreFix(lockfile: string, userLibrary: string): SetupFix {
+export function restoreFix(lockfile: string, library: string): SetupFix {
   return {
-    title: `Install the pinned R package versions into ${userLibrary}`,
-    display: `renv::restore(lockfile = "${rPath(lockfile)}")`,
+    title: `Install the pinned R package versions into ${library}`,
+    display: `renv::restore(lockfile = "${rPath(lockfile)}", library = "${rPath(library)}")`,
     step: { kind: "r-script", script: RESTORE, args: [lockfile] },
   };
 }
 
-export function installPkharnessFix(rPackageDir: string, userLibrary: string): SetupFix {
+export function installPkharnessFix(rPackageDir: string, library: string): SetupFix {
   return {
-    title: `Install the pkharness R package into ${userLibrary}`,
-    display: `R CMD INSTALL "${rPackageDir}"`,
+    title: `Install the pkharness R package into ${library}`,
+    display: `R CMD INSTALL -l "${library}" "${rPackageDir}"`,
     step: { kind: "r-script", script: INSTALL_SOURCE, args: [rPackageDir] },
   };
 }

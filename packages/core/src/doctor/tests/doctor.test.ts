@@ -24,7 +24,7 @@ const complete: Record<string, string | undefined> = {
 
 interface FakeOptions {
   readonly os?: OperatingSystem;
-  readonly rig?: boolean;
+  readonly rigInstalled?: boolean;
   readonly r?: MachineState["r"];
   readonly packages?: Record<string, string | undefined>;
   readonly compiler?: boolean;
@@ -38,11 +38,11 @@ function fakeMachine(options: FakeOptions = {}): Machine & { ran: FixStep[] } {
     inspect: (packages) =>
       Promise.resolve({
         os: options.os ?? "linux",
-        rig: options.rig ?? false,
+        rigInstalled: options.rigInstalled ?? false,
         r: options.r ?? {
           kind: "present",
           version: "4.5.1",
-          userLibrary: "/home/me/R/library",
+          library: "/home/me/.local/share/pk-harness/R/4.5",
           packages: Object.fromEntries(
             packages.map((name) => [name, { ...complete, ...options.packages }[name]]),
           ),
@@ -119,6 +119,9 @@ test("missing and wrong-version packages are reported, and the pinned versions a
   });
   expect(report.advice.map((a) => a.problem).join("\n")).toMatch(/PKNCA is not installed/);
   expect(report.advice[0]?.problem).toMatch(/dplyr 1\.1\.3 \(pinned 1\.1\.4\)/);
+  expect(allSteps(report)).toMatch(
+    /pk-harness's own R library, .*, so the packages your other R work uses are not changed/,
+  );
   expect(report.fixes).toHaveLength(1);
   const [install] = report.fixes;
   expect(install?.display).toContain(report.lockfile);
@@ -167,7 +170,7 @@ describe("without R", () => {
 
   test("offers rig add release when rig is installed", async () => {
     const report = await checkSetup({
-      machine: fakeMachine({ rig: true, r: { kind: "absent" } }),
+      machine: fakeMachine({ rigInstalled: true, r: { kind: "absent" } }),
       rPackageDir,
     });
     expect(report.fixes.map((f) => f.step)).toEqual([
@@ -185,25 +188,26 @@ describe("without R", () => {
   });
 });
 
-test("an R older than the minimum is the wrong version", async () => {
+test("an R older than the minimum is the wrong version, and is fixed before anything else", async () => {
   const report = await checkSetup({
     machine: fakeMachine({
+      rigInstalled: true,
       r: {
         kind: "present",
         version: "4.0.5",
-        userLibrary: "",
-        packages: complete,
+        library: "",
+        packages: {},
         compiler: { works: true, detail: "" },
       },
     }),
     rPackageDir,
   });
-  expect(check(report, "R")).toMatchObject({
-    status: "wrong-version",
-    found: "4.0.5",
-    expected: ">= 4.1.0",
-  });
+
   expect(report.ready).toBe(false);
+  expect(report.checks).toEqual([
+    { name: "R", status: "wrong-version", found: "4.0.5", expected: ">= 4.1.0", required: true },
+  ]);
+  expect(report.fixes.map((f) => f.display)).toEqual(["rig add release", "rig default release"]);
 });
 
 describe("a compiler that does not work", () => {
@@ -222,9 +226,9 @@ describe("a compiler that does not work", () => {
     ],
     ["windows", false, /Rtools/, []],
     ["linux", false, /sudo apt-get install build-essential/, []],
-  ])("on %s (rig: %s) gets the right steps and fixes", async (os, rig, step, fixes) => {
+  ])("on %s (rig: %s) gets the right steps and fixes", async (os, rigInstalled, step, fixes) => {
     const report = await checkSetup({
-      machine: fakeMachine({ os, rig, compiler: false }),
+      machine: fakeMachine({ os, rigInstalled, compiler: false }),
       rPackageDir,
     });
 
@@ -233,6 +237,16 @@ describe("a compiler that does not work", () => {
     expect(allSteps(report)).toMatch(step);
     expect(report.fixes.map((f) => f.step)).toEqual(fixes);
   });
+});
+
+test("packages wait for a working compiler, since pinned versions may be built from source", async () => {
+  const report = await checkSetup({
+    machine: fakeMachine({ compiler: false, packages: { PKNCA: undefined } }),
+    rPackageDir,
+  });
+  expect(check(report, "PKNCA")).toMatchObject({ status: "missing" });
+  expect(report.advice.map((a) => a.problem).join("\n")).toMatch(/PKNCA is not installed/);
+  expect(report.fixes).toEqual([]);
 });
 
 test("the repository's lockfile pins every package pkharness imports", async () => {

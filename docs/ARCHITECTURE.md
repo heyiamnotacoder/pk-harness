@@ -63,11 +63,11 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May dep
 |---|---|---|
 | `tool` | The Tool contract (`defineTool`: name, description, version, input and output schemas convertible to JSON Schema, `execute`, and `agentView`), the Tool registry and the **Tool runner**: validate input, open an R session, execute, write outputs, record and commit the Run. The runner is the main test seam. | `project`, `rbridge` |
 | `project` | A Project on disk: `init`, `open`, its folder layout, its git repository, Run records (one commit per Run), and later the Model History tree. | none |
-| `rbridge` | The R child process: JSON message protocol, timeouts, cancellation, restart on crash or hang, R and package version reporting. One interface, whether the process lives for one command (milestone 1) or is kept warm per Project (milestone 2, D25). | none |
+| `rbridge` | The R child process: JSON message protocol, timeouts, cancellation, restart on crash or hang, R and package version reporting, and the environment R runs in, with pk-harness's own R library (`withPkhRLibrary`, see `r/README.md`). One interface, whether the process lives for one command (milestone 1) or is kept warm per Project (milestone 2, D25). | none |
 | `units` | The unit vocabulary: parsing and validating units, and the units of derived parameters. Symbolic only; numeric conversion happens in R. | none |
 | `dataset` | The standard NONMEM-style layout (D35), reading CSV/TSV, column mapping, consistency checks, de-identification (D36) and the original file's fingerprint (D22). | `units` |
 | `report` | Report templates whose numbers are references to Run outputs, filled in and rendered to Markdown and self-contained HTML (D21, D38). | `project` |
-| `doctor` | The user's R setup (D27): probing R, a working C/C++ compiler and the R packages without the engine (which may not be installed yet), comparing them with `r/renv.lock` and `r/DESCRIPTION`, plain-words advice per operating system, and the fixes `pkh doctor` may run once the user agrees (`rig`, `renv::restore`, installing `pkharness`). Its `Machine` is the test seam. | none |
+| `doctor` | The user's R setup (D27): probing R, a working C/C++ compiler and the R packages without the engine (which may not be installed yet, so it runs its own one-off `Rscript`), comparing them with `r/renv.lock` and `r/DESCRIPTION`, plain-words advice per operating system, and the fixes `pkh doctor` may run once the user agrees (`rig`, `renv::restore` into pk-harness's own R library, installing `pkharness`), staged R, then compiler, then packages. Its `Machine` is the test seam. | `rbridge` (the R environment) |
 | `tools` | The concrete Tools: `import-dataset`, `profile-dataset`, `nca`, `report`, and later `fit-model`, `simulate-regimen`, `individualize-dose`, `covariate-search`. Each is a thin definition that composes the modules above and calls R. | `tool`, `dataset`, `units`, `report`, `project` |
 
 `@pkh/core`'s public entry points expose Project operations, the Tool runner, the Tool registry with each Tool's JSON Schema and `agentView`, the Run types, and the setup check (`checkSetup`, `applyFix`). That is everything `harness`, `cli` and `mcp` need.
@@ -85,7 +85,7 @@ Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), includin
 
 | Module | Owns | May depend on |
 |---|---|---|
-| `commands` | Parsing `pkh` arguments into Tool input, calling core's Tool runner, and printing Runs. No pharmacometric or Project logic. | none |
+| `commands` | Parsing `pkh` arguments into Tool input, calling core's Tool runner, and printing Runs; `pkh doctor`'s report and its confirmation prompt. No pharmacometric, Project or setup logic. | none |
 
 ## Modules of `@pkh/harness` (milestone 2)
 

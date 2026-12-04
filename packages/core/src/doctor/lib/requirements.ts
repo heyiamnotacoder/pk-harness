@@ -18,8 +18,26 @@ export interface Requirements {
   readonly direct: readonly string[];
 }
 
-/** Packages that ship with R itself, so a lockfile never pins them. */
-const BASE_PACKAGES = new Set([
+/**
+ * Packages that ship with R itself (base and recommended), so they come with
+ * the R version and the lockfile does not pin them.
+ */
+const SHIPPED_WITH_R = new Set([
+  "boot",
+  "class",
+  "cluster",
+  "codetools",
+  "foreign",
+  "KernSmooth",
+  "lattice",
+  "MASS",
+  "Matrix",
+  "mgcv",
+  "nlme",
+  "nnet",
+  "rpart",
+  "spatial",
+  "survival",
   "base",
   "compiler",
   "datasets",
@@ -58,7 +76,7 @@ export async function readRequirements(rPackageDir: string): Promise<Requirement
   );
 
   const direct = packageNames(description.get("Imports") ?? "").filter(
-    (name) => !BASE_PACKAGES.has(name),
+    (name) => !SHIPPED_WITH_R.has(name),
   );
   const unpinned = direct.filter((name) => !pinned.has(name));
   if (unpinned.length > 0) {
