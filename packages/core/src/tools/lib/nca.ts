@@ -157,7 +157,8 @@ const fitCriteria = z.object({
   maxAucPctExtrap: z.number(),
 });
 
-const fit = {
+/** What every subject's results carry besides the parameters. */
+const subjectFields = {
   id: z.number(),
   lambdaZFit: z.object({
     selection: z.enum(["automatic", "user"]),
@@ -171,8 +172,8 @@ const fit = {
   flags: z.array(z.enum(FLAGS)),
 };
 
-const singleDoseSubject = parameterRecord(SINGLE_DOSE_PARAMETERS, value).extend(fit);
-const steadyStateSubject = parameterRecord(STEADY_STATE_PARAMETERS, value).extend(fit);
+const singleDoseSubject = parameterRecord(SINGLE_DOSE_PARAMETERS, value).extend(subjectFields);
+const steadyStateSubject = parameterRecord(STEADY_STATE_PARAMETERS, value).extend(subjectFields);
 
 /** What the pkharness R engine's `nca` method returns, by regimen. */
 const engineResult = {
@@ -188,7 +189,7 @@ const engineResult = {
   }),
 };
 
-const common = {
+const analysisFields = {
   route: z.enum(ROUTES),
   /** For iv-infusion, the infusion's duration in the Dataset's TIME unit; otherwise null. */
   infusionDuration: z.number().nullable(),
@@ -200,7 +201,7 @@ const common = {
 const output = z.discriminatedUnion("regimen", [
   z.object({
     regimen: z.literal("single-dose"),
-    ...common,
+    ...analysisFields,
     /** How clearance and volume are named for the route: CL and Vz, or CL/F and Vz/F. */
     labels: z.object({ cl: z.enum(["CL", "CL/F"]), vz: z.enum(["Vz", "Vz/F"]) }),
     units: parameterRecord(SINGLE_DOSE_PARAMETERS, z.string()),
@@ -212,7 +213,7 @@ const output = z.discriminatedUnion("regimen", [
     regimen: z.literal("steady-state"),
     /** The dosing interval, in the Dataset's TIME unit. */
     tau: z.number(),
-    ...common,
+    ...analysisFields,
     /** How clearance and volume are named for the route: CLss and Vz, or CLss/F and Vz/F. */
     labels: z.object({ cl: z.enum(["CLss", "CLss/F"]), vz: z.enum(["Vz", "Vz/F"]) }),
     units: parameterRecord(STEADY_STATE_PARAMETERS, z.string()),
@@ -256,7 +257,7 @@ export const nca = defineTool({
       },
       signal === undefined ? {} : { signal },
     );
-    const common = {
+    const recorded = {
       route: input.route,
       infusionDuration: input.infusionDuration ?? null,
       aucMethod: input.aucMethod,
@@ -275,7 +276,7 @@ export const nca = defineTool({
       return {
         output: {
           regimen: "single-dose" as const,
-          ...common,
+          ...recorded,
           fitCriteria: result.fitCriteria,
           labels: { cl: perF ? ("CL/F" as const) : ("CL" as const), vz },
           units: {
@@ -301,7 +302,7 @@ export const nca = defineTool({
       output: {
         regimen: "steady-state" as const,
         tau: input.tau,
-        ...common,
+        ...recorded,
         fitCriteria: result.fitCriteria,
         labels: { cl: perF ? ("CLss/F" as const) : ("CLss" as const), vz },
         units: {

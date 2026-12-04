@@ -200,13 +200,13 @@ function formatNca(output: NcaOutput): string {
     output.infusionDuration === null
       ? output.route
       : `${output.route} over ${show(output.infusionDuration)} ${time}`;
-  const regimen =
+  const context =
     output.regimen === "steady-state"
-      ? `Steady state over the last dose, tau ${show(output.tau)} ${time}. `
-      : "";
+      ? `Steady state over the last dose, tau ${show(output.tau)} ${time}. Route: ${route}. AUC method: ${method}. Times are after the last dose.`
+      : `Route: ${route}. AUC method: ${method}. Times are after the dose.`;
   return (
     [
-      `${regimen}Route: ${route}. AUC method: ${method}. Times are after the${output.regimen === "steady-state" ? " last" : ""} dose.`,
+      context,
       results,
       `Terminal phase (λz) fits:\n${fits}`,
       `Summary across subjects:\n${summary}`,

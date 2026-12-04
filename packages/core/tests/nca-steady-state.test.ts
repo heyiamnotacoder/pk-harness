@@ -111,6 +111,48 @@ describe.runIf(inject("rAvailable"))("one-compartment IV bolus at steady state, 
 });
 
 /**
+ * One-compartment oral absorption at steady state, 100 mg every 24 h with
+ * ka = 3/h, k = 0.1/h, V/F = 10 L: over the last interval C(t) =
+ * Dose·ka/(V/F·(ka − k)) · (e^(−k·t)/(1 − e^(−k·τ)) − e^(−ka·t)/(1 − e^(−ka·τ))),
+ * so AUCτ = Dose/(CL/F) = 100 h·mg/L. The linear-up/log-down trapezoids are not
+ * exact while absorption shapes the curve; on this design they, and λz fitted
+ * where e^(−ka·t) is not quite negligible, are within 0.5%.
+ */
+describe.runIf(inject("rAvailable"))("oral absorption at steady state, analytical", () => {
+  const ka = 3;
+  const k = 0.1;
+  const tau = 24;
+  const steady = (t: number) =>
+    ((100 * ka) / (10 * (ka - k))) *
+    (Math.exp(-k * t) / (1 - Math.exp(-k * tau)) - Math.exp(-ka * t) / (1 - Math.exp(-ka * tau)));
+  const times = [0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 20, 24];
+  const APPROXIMATE = 5e-3;
+
+  test("AUCτ, CLss/F, λz and the accumulation index within 0.5% of the closed form", async () => {
+    const project = await projectOf([
+      {
+        id: 1,
+        dose: 100,
+        doseTimes: [0, 24, 48, 72],
+        samples: times.map((t) => [72 + t, steady(t)] as const),
+      },
+    ]);
+    const s = subjectOf(await nca(project, { tau }), 1);
+    expect(relative(s.auctau, 100)).toBeLessThan(APPROXIMATE);
+    expect(relative(s.cavg, 100 / tau)).toBeLessThan(APPROXIMATE);
+    expect(relative(s.cl, 1)).toBeLessThan(APPROXIMATE);
+    expect(relative(s.lambdaZ, k)).toBeLessThan(APPROXIMATE);
+    expect(relative(s.vz, 10)).toBeLessThan(APPROXIMATE);
+    expect(relative(s.accumulationIndex, 1 / (1 - Math.exp(-k * tau)))).toBeLessThan(APPROXIMATE);
+    // Observed values are exact.
+    expect(relative(s.cmin, steady(0))).toBeLessThan(EXACT);
+    expect(relative(s.ctau, steady(tau))).toBeLessThan(EXACT);
+    const sampled = times.map(steady);
+    expect(relative(s.cmax, Math.max(...sampled))).toBeLessThan(EXACT);
+  });
+});
+
+/**
  * Hand sums on NonCompart's steady-state fixture (tests/Test-SS.R in
  * NonCompart 0.8.5, CRAN): 100 mg every 12 h, with samples 0, 1, 2, 4, 8 and
  * 12 h after the last dose of 2, 6, 10, 8, 4 and 2 mg/L. With the linear
@@ -208,7 +250,17 @@ describe.runIf(inject("rAvailable"))("extravascular steady state, hand sums", ()
     expect(relative(s.lambdaZ, lambdaZ)).toBeLessThan(EXACT);
   });
 
+  test("a subject whose concentrations in the interval are all zero gets zero areas", async () => {
+    const zeros = await projectOf([
+      { id: 1, dose: 100, doseTimes: [0, 12], samples: [12, 18, 24].map((t) => [t, 0] as const) },
+    ]);
+    const s = subjectOf(await nca(zeros, { tau: 12 }), 1);
+    expect(s).toMatchObject({ auctau: 0, cavg: 0, ctau: 0, cmax: 0, lambdaZ: null });
+    expect(s.flags).toEqual(["lambda-z-not-estimated"]);
+  });
+
   test("a subject without concentrations in the interval fails the Run", async () => {
+    // A pre-dose sample at the last dose time alone describes no interval.
     const empty = await projectOf([
       {
         id: 1,
@@ -218,6 +270,7 @@ describe.runIf(inject("rAvailable"))("extravascular steady state, hand sums", ()
           [1, 5],
           [2, 4],
           [4, 3],
+          [12, 2],
         ],
       },
     ]);
@@ -247,17 +300,31 @@ describe.runIf(inject("rAvailable"))("IV infusion at steady state, hand sums", (
     );
   const input = { route: "iv-infusion", infusionDuration: 1, tau: 12, aucMethod: "linear" };
 
-  test("AUCτ is the trapezoid sum and CLss is not divided by F", async () => {
+  test("AUCτ is the trapezoid sum, CLss is not divided by F, and the observed values come from the interval", async () => {
     const project = await projectOf([
-      { id: 1, dose: 100, samples: times.map((t, i) => [t, concentrations[i] ?? Number.NaN]) },
+      {
+        id: 1,
+        dose: 100,
+        doseTimes: [0, 12, 24],
+        samples: times.map((t, i) => [24 + t, concentrations[i] ?? Number.NaN]),
+      },
     ]);
     const output = await nca(project, input);
     expect(output.labels).toEqual({ cl: "CLss", vz: "Vz" });
     expect(output.infusionDuration).toBe(1);
     const s = subjectOf(output, 1);
+    const cavg = trapezoids / 12;
     expect(relative(s.auctau, trapezoids)).toBeLessThan(EXACT);
     expect(relative(s.cl, 100 / trapezoids)).toBeLessThan(EXACT);
-    expect(relative(s.cavg, trapezoids / 12)).toBeLessThan(EXACT);
+    expect(relative(s.cavg, cavg)).toBeLessThan(EXACT);
+    expect(s).toMatchObject({ cmax: 8, tmax: 1, cmin: 1, ctau: 1.5 });
+    expect(relative(s.fluctuation, (100 * 7) / cavg)).toBeLessThan(EXACT);
+    expect(relative(s.swing, 700)).toBeLessThan(EXACT);
+    // λz, and the parameters that need it, follow from the fit PKNCA reports.
+    const lambdaZ = s.lambdaZ ?? Number.NaN;
+    expect(relative(s.halfLife, Math.LN2 / lambdaZ)).toBeLessThan(EXACT);
+    expect(relative(s.accumulationIndex, 1 / (1 - Math.exp(-lambdaZ * 12)))).toBeLessThan(EXACT);
+    expect(relative(s.vz, 100 / trapezoids / lambdaZ)).toBeLessThan(EXACT);
   });
 
   test("without a sample at the dose time, the lowest concentration within tau starts the curve", async () => {

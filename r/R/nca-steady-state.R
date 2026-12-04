@@ -17,8 +17,9 @@
 #   - after an IV bolus a concentration at the dose time is the pre-dose
 #     trough, never C0: it counts for Cmin but does not start the curve;
 #   - Ctau and AUCtau are interpolated between samples when no sample falls at
-#     tau, and extrapolated with λz beyond the last measurable one (flagged
-#     "auctau-extrapolated").
+#     tau, and extrapolated with λz from the observed Clast beyond the last
+#     measurable one (flagged "auctau-extrapolated"), as AUCinf (observed) is;
+#   - with no concentration above zero in the interval, Ctau and AUCtau are 0.
 steady_state_parameters <- c(
   "cmax", "tmax", "cmin", "ctau", "auctau", "cavg", "fluctuation", "swing",
   "halfLife", "lambdaZ", "accumulationIndex", "cl", "vz"
@@ -47,15 +48,19 @@ steady_state_nca <- function(observations, doses, tau, analysis) {
 steady_state_result <- function(id, value, conc, time, tau, dose, analysis) {
   lambda_z <- value("lambda.z")
   estimated <- !is.na(lambda_z)
-  within <- time <= tau + 1e-9 * max(1, tau)
+  within <- within_tau(time, tau)
   cmax <- PKNCA::pk.calc.cmax(conc[within])
   cmin <- PKNCA::pk.calc.cmin(conc[within])
 
   curve <- interval_curve(conc, time, cmin, identical(analysis$route, "iv-bolus"))
   clast <- PKNCA::pk.calc.clast.obs(curve$conc, curve$time)
   tlast <- PKNCA::pk.calc.tlast(curve$conc, curve$time)
-  extrapolated <- tau > tlast
-  if (extrapolated && !estimated) {
+  extrapolated <- !is.na(tlast) && tau > tlast
+  if (is.na(tlast)) {
+    # No concentration above zero: nothing to integrate.
+    ctau <- 0
+    auctau <- 0
+  } else if (extrapolated && !estimated) {
     # Past the last measurable concentration, the curve needs λz.
     ctau <- NA_real_
     auctau <- NA_real_
@@ -113,13 +118,18 @@ last_doses <- function(doses) {
   doses[!duplicated(doses$ID, fromLast = TRUE), ]
 }
 
+# Whether times after the dose fall within the dosing interval, allowing for
+# the rounding in TIME minus the dose time.
+within_tau <- function(time, tau) time <= tau + 1e-9 * max(1, tau)
+
 # The observations from each subject's last dose on. Every subject needs at
-# least one within the dosing interval.
+# least one after the dose time and within the dosing interval: a pre-dose
+# sample alone describes no interval.
 observations_after_last_dose <- function(observations, doses, tau) {
-  dose_time <- doses$TIME[match(observations$ID, doses$ID)]
-  after <- observations[observations$TIME >= dose_time, ]
-  within <- after[after$TIME - dose_time[observations$TIME >= dose_time] <= tau, ]
-  empty <- setdiff(unique(observations$ID), within$ID)
+  since_dose <- observations$TIME - doses$TIME[match(observations$ID, doses$ID)]
+  after <- observations[since_dose >= 0, ]
+  in_interval <- observations$ID[since_dose > 0 & within_tau(since_dose, tau)]
+  empty <- setdiff(unique(observations$ID), in_interval)
   if (length(empty) > 0L) {
     stop(sprintf(
       "Subject %s has no concentrations within tau after its last dose.",
