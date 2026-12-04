@@ -60,6 +60,16 @@ export type {
   ToolRunner,
   ToolRunnerOptions,
 } from "./tool/index.ts";
+export { applyFix, checkSetup, RequirementsError } from "./doctor/index.ts";
+export type {
+  CheckStatus,
+  DoctorOptions,
+  OperatingSystem,
+  SetupAdvice,
+  SetupCheck,
+  SetupFix,
+  SetupReport,
+} from "./doctor/index.ts";
 export { DATASET_ORIGINS, STANDARD_COLUMNS } from "./dataset/index.ts";
 export type { DatasetOrigin, StandardColumn } from "./dataset/index.ts";
 export type { ImportDatasetOutput, NcaOutput } from "./tools/index.ts";

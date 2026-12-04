@@ -7,18 +7,14 @@ import {
   pkhVersion,
   ProjectError,
   RBridgeError,
+  RequirementsError,
   ToolInputError,
   type RunRecord,
 } from "@pkh/core";
+import { doctor } from "./doctor.ts";
+import type { CliIo } from "./io.ts";
 import { formatRun } from "./format.ts";
 import { parseImportOptions, UsageError } from "./import-options.ts";
-
-/** Where the CLI reads and writes; the real process in main.ts, a fake in tests. */
-export interface CliIo {
-  readonly cwd: string;
-  stdout(text: string): void;
-  stderr(text: string): void;
-}
 
 const USAGE = `Usage: pkh <command> [options]
 
@@ -31,6 +27,8 @@ Commands:
       --map <STD=column>   Take standard column STD (ID, TIME, DV, AMT, EVID, MDV, CMT)
                            from the file's column; repeat as needed.
   nca                    Cmax, Tmax and AUClast per subject (PKNCA, linear trapezoidal).
+  doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
+      -y, --yes            Apply the offered fixes without asking.
 
 Options:
   -h, --help             Show this help.
@@ -56,6 +54,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await init(rest, io);
       case "import":
         return await runTool("import-dataset", parseImportOptions(rest, io.cwd), io);
+      case "doctor":
+        return await doctor(rest, io);
       case "nca":
         parseArgs({ args: [...rest], options: {}, strict: true });
         return await runTool("nca", {}, io);
@@ -69,6 +69,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       error instanceof ToolInputError ||
       error instanceof ProjectError ||
       error instanceof RBridgeError ||
+      error instanceof RequirementsError ||
       (error instanceof TypeError &&
         "code" in error &&
         String(error.code).startsWith("ERR_PARSE_ARGS"))
