@@ -74,7 +74,7 @@ describe("consistency checks", () => {
       "Column DV (file column Conc): rows 2, 6 are not numbers.",
       "Column ID (file column Subject): row 4 is empty; every record needs a subject.",
       "Column TIME (file column Time): row 3 is earlier than row 2 of the same subject; times must not decrease within a subject.",
-      "The subject first seen at row 5 has no dose record.",
+      "Column AMT (file column Dose): the subject first seen at row 5 has no dose record (no row with an amount above 0).",
     ]);
     expect(problems.join("\n")).not.toMatch(/high|n\/a/);
   });
@@ -116,13 +116,14 @@ describe("a single-dose time–concentration table", () => {
     expect(summarizeDataset(dataset)).toEqual({ subjects: 1, doses: 1, observations: 3, blq: 0 });
   });
 
-  test("places each subject's dose at the dose time, after any pre-dose samples, copying covariates", () => {
+  test("places each subject's dose after any pre-dose samples, copying covariates but not CMT", () => {
     const table: Table = {
-      columns: ["ID", "TIME", "DV", "WT"],
+      columns: ["ID", "TIME", "DV", "CMT", "WT"],
       rows: [
-        ["1", "-0.5", "0", "70"],
-        ["1", "2", "5", "70"],
-        ["2", "1", "7", "60"],
+        ["1", "-0.5", "0", "2", "70"],
+        ["1", "2", "5", "2", "70"],
+        ["2", "0", "0", "2", "60"],
+        ["2", "1", "7", "2", "60"],
       ],
     };
     const dataset = buildDataset(table, {
@@ -130,10 +131,11 @@ describe("a single-dose time–concentration table", () => {
       units: { ...base.units, WT: "kg" },
       dose: { amount: 50, time: 0 },
     });
-    expect(dataset.values.ID).toEqual([1, 1, 1, 2, 2]);
-    expect(dataset.values.TIME).toEqual([-0.5, 0, 2, 0, 1]);
-    expect(dataset.values.AMT).toEqual([0, 50, 0, 50, 0]);
-    expect(dataset.values.WT).toEqual([70, 70, 70, 60, 60]);
+    expect(dataset.values.ID).toEqual([1, 1, 1, 2, 2, 2]);
+    expect(dataset.values.TIME).toEqual([-0.5, 0, 2, 0, 0, 1]);
+    expect(dataset.values.AMT).toEqual([0, 50, 0, 0, 50, 0]);
+    expect(dataset.values.CMT).toEqual([2, null, 2, 2, null, 2]);
+    expect(dataset.values.WT).toEqual([70, 70, 70, 60, 60, 60]);
     expect(dataset.route).toBeNull();
   });
 
@@ -188,7 +190,7 @@ describe("values below the limit of quantification", () => {
     expect(summarizeDataset(dataset)).toEqual({ subjects: 1, doses: 1, observations: 4, blq: 3 });
   });
 
-  test("are recognised from a BLQ flag column, whose DV is taken as the LLOQ", () => {
+  test("are recognised from a BLQ flag column, whose DV is never taken as the LLOQ", () => {
     const table: Table = {
       columns: ["ID", "TIME", "DV", "AMT", "BQLFLAG"],
       rows: [
@@ -201,7 +203,7 @@ describe("values below the limit of quantification", () => {
     const dataset = buildDataset(table, { ...base, mapping: { BLQ: "BQLFLAG" } });
     expect(dataset.values.BLQ).toEqual([0, 0, 1, 1]);
     expect(dataset.values.DV).toEqual([null, 5.5, 0, 0]);
-    expect(dataset.values.LLOQ).toEqual([null, null, 0.1, null]);
+    expect(dataset.values.LLOQ).toEqual([null, null, null, null]);
     expect(dataset.values.MDV).toEqual([1, 0, 0, 0]);
   });
 

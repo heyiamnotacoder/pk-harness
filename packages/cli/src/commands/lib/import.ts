@@ -17,7 +17,7 @@ import { report, withRunner } from "./run.ts";
 import { UsageError } from "./usage.ts";
 
 /** The settings of the mapping file under the command line's, if a mapping file was given. */
-async function settings({ input, mappingFile }: ImportOptions): Promise<ImportInput> {
+async function inputWithMappingFile({ input, mappingFile }: ImportOptions): Promise<ImportInput> {
   if (mappingFile === undefined) return input;
   let text: string;
   try {
@@ -29,7 +29,7 @@ async function settings({ input, mappingFile }: ImportOptions): Promise<ImportIn
   return withMappingFile(input, parseImportMapping(text));
 }
 
-function record(value: unknown): Readonly<Record<string, unknown>> {
+function asRecord(value: unknown): Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
 
@@ -43,8 +43,8 @@ async function confirmSuggestions(
   preview: ImportDatasetPreview,
   ask: (question: string) => Promise<string>,
 ): Promise<ImportInput> {
-  const mapping = { ...record(input.mapping) };
-  const units = { ...record(input.units) };
+  const mapping = { ...asRecord(input.mapping) };
+  const units = { ...asRecord(input.units) };
   for (const { standard, column, unit } of preview.suggestions) {
     const inUnit = unit !== null && units[standard] === undefined ? `, in ${unit}` : "";
     const question = `${standard} is column ${column}${inUnit}? [Y/n or another column] `;
@@ -78,7 +78,7 @@ async function previewImport(
  * the user confirms (D35, D36).
  */
 export async function importDataset(options: ImportOptions, io: CliIo): Promise<number> {
-  let input = await settings(options);
+  let input = await inputWithMappingFile(options);
   return withRunner(io, async (project, runner) => {
     let preview = await previewImport(project, runner, input);
     if (preview.suggestions.length > 0) {
@@ -88,7 +88,7 @@ export async function importDataset(options: ImportOptions, io: CliIo): Promise<
         preview = await previewImport(project, runner, input);
       } else {
         io.stdout(
-          `Suggested mapping, not applied: ${suggestionOptions(preview.suggestions, record(input.units))}\n\n`,
+          `Suggested mapping, not applied: ${suggestionOptions(preview.suggestions, asRecord(input.units))}\n\n`,
         );
       }
     }
@@ -116,9 +116,11 @@ export async function importDataset(options: ImportOptions, io: CliIo): Promise<
     io.stdout("\n");
     // The Run refuses the file if it changed after the user saw this preview.
     const confirmedInput = { ...input, previewedFingerprint: preview.sourceFingerprint };
-    const code = report(await runner.run(project, "import-dataset", confirmedInput), io);
-    if (code === 0) {
-      io.stdout("Mapping saved in dataset/mapping.json; repeat this import with --mapping-file.\n");
+    const run = await runner.run(project, "import-dataset", confirmedInput);
+    const code = report(run, io);
+    const saved = run.files.find((path) => path.endsWith("mapping.json"));
+    if (code === 0 && saved !== undefined) {
+      io.stdout(`Mapping saved in ${saved}; repeat this import with --mapping-file.\n`);
     }
     return code;
   });

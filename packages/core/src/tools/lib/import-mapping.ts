@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import {
+  BLQ_MARKERS,
   DATE_ORDERS,
   DOSE_ROUTES,
   IDENTIFIER_DECISIONS,
@@ -59,7 +60,7 @@ export const importSettings = {
         .array(z.string().trim().min(1))
         .optional()
         .describe(
-          "Markers meaning below the limit of quantification in the concentration column, beyond the ones recognised by default (BLQ, BLOQ, BQL, BLLOQ, LLOQ, <LLOQ, LOQ, <LOQ, NQ and <number).",
+          `Markers meaning below the limit of quantification in the concentration column, beyond the ones recognised by default (${BLQ_MARKERS.join(", ")}, and "<" with the limit, such as <0.5).`,
         ),
       lloq: z
         .number()
@@ -75,6 +76,16 @@ export const importSettings = {
       "How values below the limit of quantification are written. A BLQ flag column is mapped like any standard column, with BLQ=<column>.",
     ),
 };
+
+/** The import settings, as import-dataset receives them. */
+export type ImportSettings = z.output<ReturnType<typeof z.object<typeof importSettings>>>;
+
+const SETTING_NAMES = Object.keys(importSettings) as (keyof ImportSettings)[];
+
+/** The import settings in an input that also holds other fields, such as the file and Origin. */
+export function settingsOf(input: ImportSettings): ImportSettings {
+  return Object.fromEntries(SETTING_NAMES.map((name) => [name, input[name]])) as ImportSettings;
+}
 
 /** A mapping file may leave the units to the command line. */
 const mappingFile = z
@@ -104,9 +115,7 @@ export function parseImportMapping(text: string): ImportMapping {
 }
 
 /** Write the settings an import used as a mapping file. Unset settings are left out. */
-export function encodeImportMapping(
-  settings: Omit<ImportMapping, "format" | "units"> & { readonly units: ImportMapping["units"] },
-): string {
+export function encodeImportMapping(settings: ImportSettings): string {
   const mapping: ImportMapping = { format: 1, ...settings };
   return `${JSON.stringify(mapping, null, 2)}\n`;
 }

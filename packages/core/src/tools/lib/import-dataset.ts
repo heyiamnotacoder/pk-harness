@@ -18,7 +18,7 @@ import {
   type Table,
 } from "../../dataset/index.ts";
 import { defineTool } from "../../tool/index.ts";
-import { encodeImportMapping, importSettings } from "./import-mapping.ts";
+import { encodeImportMapping, importSettings, settingsOf } from "./import-mapping.ts";
 import { DATASET_FILES } from "./project-dataset.ts";
 
 const input = z
@@ -137,19 +137,6 @@ function prepareImport(
   return { status: "ready", changes: deidentified.changes, dataset };
 }
 
-/** The import settings in an input, as the mapping file holds them: everything but the file and Origin. */
-function settingsOf({
-  mapping,
-  units,
-  identifiers,
-  dateOrder,
-  route,
-  dose,
-  blq,
-}: Omit<Input, "file" | "origin" | "previewedFingerprint">) {
-  return { mapping, units, identifiers, dateOrder, route, dose, blq };
-}
-
 /** Counts and columns of a Dataset, as the output and the preview show them. */
 function describe(dataset: Dataset): z.output<typeof counts> {
   return {
@@ -249,10 +236,10 @@ export const importDataset = defineTool<Input, ImportDatasetOutput, ImportDatase
   // The original file's path may hold an Identifier, so the Run records only its
   // fingerprint (D22, in the output and datasetFingerprint), never the path.
   // The decisions on suspected Identifiers are recorded with the rest (D36).
-  recordedInput: ({ origin, previewedFingerprint, ...input }) => ({
-    origin,
+  recordedInput: (input) => ({
+    origin: input.origin,
     ...settingsOf(input),
-    previewedFingerprint,
+    previewedFingerprint: input.previewedFingerprint,
   }),
   // Counts, column names, units and de-identification actions only: no row-level values.
   agentView: (result) => result,

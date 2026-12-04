@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { DOSE_ROUTES, type DoseRoute } from "../../dataset/index.ts";
+import {
+  DOSE_ROUTES,
+  summarizeDataset,
+  type Dataset,
+  type DoseRoute,
+} from "../../dataset/index.ts";
 import { pkParameterUnits } from "../../units/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { readProjectDataset } from "./project-dataset.ts";
@@ -7,7 +12,6 @@ import { readProjectDataset } from "./project-dataset.ts";
 /** The Dataset columns NCA sends to R. */
 const NCA_COLUMNS = ["ID", "TIME", "DV", "AMT", "EVID", "MDV"] as const;
 
-const ROUTES = DOSE_ROUTES;
 const AUC_METHODS = ["linear", "linear-up-log-down"] as const;
 const FLAGS = [
   "lambda-z-not-estimated",
@@ -19,7 +23,7 @@ const FLAGS = [
 const input = z
   .object({
     route: z
-      .enum(ROUTES)
+      .enum(DOSE_ROUTES)
       .optional()
       .describe(
         "How the dose was given. iv-bolus back-extrapolates C0 and reports CL and Vz; extravascular (oral and other absorption routes) assumes no drug at the dose time and reports CL/F and Vz/F. Default: the route recorded with the Dataset at import, else extravascular. Must match the recorded route, if there is one.",
@@ -114,7 +118,7 @@ const engineResult = z.object({
 });
 
 const output = z.object({
-  route: z.enum(ROUTES),
+  route: z.enum(DOSE_ROUTES),
   aucMethod: z.enum(AUC_METHODS),
   /** How clearance and volume are named for the route: CL and Vz, or CL/F and Vz/F. */
   labels: z.object({ cl: z.enum(["CL", "CL/F"]), vz: z.enum(["Vz", "Vz/F"]) }),
@@ -139,16 +143,32 @@ function routeFor(asked: DoseRoute | undefined, recorded: DoseRoute | null): Dos
   return asked ?? recorded ?? "extravascular";
 }
 
+/**
+ * Records below the limit of quantification are stored as concentration 0,
+ * which PKNCA would handle by its own default. Until NCA lets the user choose
+ * a named BLQ rule and records it in the Run (issue #6), it refuses them
+ * rather than apply a rule nobody chose.
+ */
+function refuseBlq(dataset: Dataset): void {
+  const { blq } = summarizeDataset(dataset);
+  if (blq > 0) {
+    throw new Error(
+      `The Dataset has ${String(blq)} ${blq === 1 ? "record" : "records"} below the limit of quantification, and NCA cannot yet handle them by a named BLQ rule. Import the Dataset without them to run NCA now.`,
+    );
+  }
+}
+
 export const nca = defineTool({
   name: "nca",
   description:
     "Single-dose non-compartmental analysis of the Project's Dataset with PKNCA. Per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses), with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects.",
-  version: "0.2.1",
+  version: "0.3.0",
   input,
   output,
   async execute(input, { project, r, signal }) {
     const { dataset, fingerprint } = await readProjectDataset(project);
     const route = routeFor(input.route, dataset.route);
+    refuseBlq(dataset);
     const unitOf = (name: string) => {
       const unit = dataset.columns.find((column) => column.name === name)?.unit;
       if (unit === undefined || unit === null)

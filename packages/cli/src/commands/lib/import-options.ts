@@ -79,11 +79,6 @@ export function parseImportOptions(args: readonly string[], cwd: string): Import
   if (values.origin === undefined) {
     throw new UsageError("pkh import needs --origin: patient-derived, public or simulated.");
   }
-  const amount = number(values.dose, "dose");
-  const doseTime = number(values["dose-time"], "dose-time");
-  if (doseTime !== undefined && amount === undefined) {
-    throw new UsageError("--dose-time goes with --dose, the amount given at that time.");
-  }
   const mappingFile = values["mapping-file"];
   return {
     input: {
@@ -95,7 +90,11 @@ export function parseImportOptions(args: readonly string[], cwd: string): Import
         identifiers: decisions(values.drop, values.keep),
         dateOrder: values["date-order"],
         route: values.route,
-        dose: amount === undefined ? undefined : defined({ amount, time: doseTime }),
+        // --dose-time alone may complete a dose whose amount is in the mapping file.
+        dose: defined({
+          amount: number(values.dose, "dose"),
+          time: number(values["dose-time"], "dose-time"),
+        }),
         blq: defined({
           markers: values["blq-marker"].length > 0 ? values["blq-marker"] : undefined,
           lloq: number(values.lloq, "lloq"),
@@ -113,19 +112,19 @@ export function parseImportOptions(args: readonly string[], cwd: string): Import
  * from the command line when given there.
  */
 export function withMappingFile(input: ImportInput, file: ImportMapping): ImportInput {
-  const settings: Omit<ImportMapping, "format"> & Partial<Pick<ImportMapping, "format">> = {
-    ...file,
-  };
-  delete settings.format;
-  const merged: Record<string, unknown> = { ...defined(settings), ...input };
-  for (const key of ["mapping", "units", "identifiers", "blq", "dose"] as const) {
-    const fromFile = settings[key];
-    const given = input[key];
-    if (fromFile !== undefined && typeof given === "object" && given !== null) {
-      merged[key] = { ...fromFile, ...given };
-    }
+  const merged: Record<string, unknown> = {};
+  for (const [key, fromFile] of Object.entries(file)) {
+    if (key !== "format" && fromFile !== undefined) merged[key] = fromFile;
+  }
+  for (const [key, given] of Object.entries(input)) {
+    const fromFile = merged[key];
+    merged[key] = isRecord(fromFile) && isRecord(given) ? { ...fromFile, ...given } : given;
   }
   return merged;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Unconfirmed mapping suggestions, as the options that would apply them. */

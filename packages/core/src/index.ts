@@ -72,7 +72,7 @@ export type {
   SetupFix,
   SetupReport,
 } from "./doctor/index.ts";
-export { DATASET_ORIGINS, DOSE_ROUTES, STANDARD_COLUMNS } from "./dataset/index.ts";
+export { BLQ_MARKERS, DATASET_ORIGINS, DOSE_ROUTES, STANDARD_COLUMNS } from "./dataset/index.ts";
 export type { DatasetOrigin, DoseRoute, StandardColumn } from "./dataset/index.ts";
 export { parseImportMapping } from "./tools/index.ts";
 export type {

@@ -159,7 +159,8 @@ describe("values below the limit of quantification", () => {
       "blq.csv",
       "ID,TIME,DV,AMT\n1,0,.,100\n1,1,5.2,0\n1,12,<0.1,0\n1,24,BLQ,0\n",
     );
-    const run = await runner.run(await newProject(), "import-dataset", {
+    const project = await newProject();
+    const run = await runner.run(project, "import-dataset", {
       file,
       origin: "simulated",
       units: { TIME: "h", DV: "mg/L", AMT: "mg" },
@@ -178,5 +179,10 @@ describe("values below the limit of quantification", () => {
     expect(run.summary).toBe(
       "Imported 1 subjects, 1 doses and 3 observations, 2 below the LLOQ (simulated)",
     );
+
+    // NCA refuses them until the user can choose a named BLQ rule (issue #6).
+    const nca = await runner.run(project, "nca", {});
+    expect(nca.status).toBe("failed");
+    expect(nca.summary).toMatch(/^The Dataset has 2 records below the limit of quantification/);
   });
 });

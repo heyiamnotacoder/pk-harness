@@ -122,7 +122,7 @@ describe("buildDataset", () => {
     expect(problemsOf(table, { ...options, units: { TIME: "h", DV: "mg/L", AMT: "mg" } })).toEqual([
       "Column DV: row 2 is not a number.",
       "Column TIME: row 3 is earlier than row 2 of the same subject; times must not decrease within a subject.",
-      "The subject first seen at row 4 has no dose record.",
+      "Column AMT: the subject first seen at row 4 has no dose record (no row with an amount above 0).",
     ]);
   });
 });

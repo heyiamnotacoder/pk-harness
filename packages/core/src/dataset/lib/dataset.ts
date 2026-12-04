@@ -242,10 +242,10 @@ function readValues(
 
 /**
  * Turn BLQ markers and flags into the stored convention: DV 0, BLQ 1, and
- * LLOQ the limit where it is known (stated in a marker such as "<0.5", given
- * in an LLOQ column, written as DV on a flagged record, or given as an
- * option). PKNCA treats a concentration of 0 as BLQ, so NCA handles these
- * records by its BLQ rule.
+ * LLOQ the limit where it is known (given in an LLOQ column, stated in a
+ * marker such as "<0.5", or given as an option). What a flagged record's DV
+ * holds varies between files (the limit, half of it, or the raw reading), so
+ * it is never taken as the limit.
  */
 function applyBlq(
   values: Values,
@@ -259,12 +259,7 @@ function applyBlq(
   values.BLQ = Array.from({ length: rowCount }, (_, row) => {
     const below = markerLloq.has(row) || flags?.[row] === 1;
     if (!below) return 0;
-    const flaggedDv = markerLloq.has(row) ? null : (dv[row] ?? null);
-    lloq[row] =
-      lloq[row] ??
-      markerLloq.get(row) ??
-      (flaggedDv !== null && flaggedDv > 0 ? flaggedDv : null) ??
-      optionLloq;
+    lloq[row] = lloq[row] ?? markerLloq.get(row) ?? optionLloq;
     dv[row] = 0;
     return 1;
   });
@@ -341,15 +336,18 @@ function checkConsistency(
   if (dosedByOption) return;
   for (const [id, row] of firstRow) {
     if (!dosed.has(id)) {
-      problems.push(`The subject first seen at row ${String(row + 1)} has no dose record.`);
+      problems.push(
+        `Column ${label("AMT")}: the subject first seen at row ${String(row + 1)} has no dose record (no row with an amount above 0).`,
+      );
     }
   }
 }
 
 /**
  * Add one dose record per subject at the dose time: before the subject's
- * first record at or after it, so pre-dose samples stay first. Covariates are
- * copied from the subject's first record.
+ * first record after it, so pre-dose samples, including one taken at the dose
+ * time, stay first. Covariates are copied from the subject's first record;
+ * CMT is left missing, since the dosing compartment is not known.
  */
 function addDoses(values: Values, rowCount: number, dose: SingleDose): Values {
   const ids = values.ID ?? [];
@@ -375,6 +373,7 @@ function addDoses(values: Values, rowCount: number, dose: SingleDose): Values {
         AMT: dose.amount,
         EVID: 1,
         MDV: 1,
+        CMT: null,
         BLQ: 0,
         LLOQ: null,
       };
@@ -384,7 +383,7 @@ function addDoses(values: Values, rowCount: number, dose: SingleDose): Values {
   };
   for (let row = 0; row < rowCount; row++) {
     const id = ids[row] ?? null;
-    if (!placed.has(id) && (times[row] ?? -Infinity) >= dose.time) pushDose(id);
+    if (!placed.has(id) && (times[row] ?? -Infinity) > dose.time) pushDose(id);
     for (const name of names) result[name]?.push(values[name]?.[row] ?? null);
     if (!placed.has(id) && lastRow.get(id) === row) pushDose(id);
   }
@@ -471,6 +470,6 @@ export function summarizeDataset(dataset: Dataset): DatasetSummary {
     subjects: new Set(ids).size,
     doses: evids.filter((evid) => evid === 1).length,
     observations: evids.filter((evid, row) => evid === 0 && mdvs[row] === 0).length,
-    blq: blqs.filter((blq, row) => blq === 1 && evids[row] === 0).length,
+    blq: blqs.filter((blq, row) => blq === 1 && evids[row] === 0 && mdvs[row] === 0).length,
   };
 }

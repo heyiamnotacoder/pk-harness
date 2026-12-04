@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  BLQ_MARKERS,
   initProject,
   pkhVersion,
   ProjectError,
@@ -38,8 +39,9 @@ Commands:
       --dose-time <t>      When that dose was given, in TIME's unit (default 0).
       --route <route>      How the doses were given: extravascular or iv-bolus. NCA uses it.
       --blq-marker <text>  Text that means below the limit of quantification in the DV
-                           column, besides BLQ, BLOQ, BQL, LLOQ, NQ and "<0.5"-style values;
-                           repeat as needed. Map a BLQ flag column with --map BLQ=column.
+                           column, besides ${BLQ_MARKERS.join(", ")}
+                           and "<" with the limit, such as <0.5; repeat as needed. Map a BLQ
+                           flag column with --map BLQ=column.
       --lloq <value>       The lower limit of quantification, in DV's unit, for BLQ records
                            that do not state it.
       --drop <column>      Drop a column, such as one flagged as a suspected Identifier.
