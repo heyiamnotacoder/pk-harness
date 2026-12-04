@@ -7,9 +7,9 @@
 #                  rows with EVID 1. Each subject has exactly one dose.
 #   route          "extravascular" or "iv-bolus".
 #   aucMethod      "linear" (linear trapezoidal) or "linear-up-log-down".
-#   lambdaZPoints  optional list of {id, times}: the observation times (Dataset
-#                  TIME) to fit λz on for that subject. Other subjects use
-#                  PKNCA's automatic rule.
+#   lambdaZPoints  optional list of {id, times}: the times after the dose of the
+#                  observations to fit λz on for that subject. Other subjects
+#                  use PKNCA's automatic rule.
 #   units          {dose, doseBasis}: the dose unit and the concentration's mass
 #                  or amount unit. Doses are converted to doseBasis, so CL and Vz
 #                  come out in the concentration's volume unit.
@@ -28,7 +28,7 @@ nca <- function(params) {
 
   iv_bolus <- identical(params$route, "iv-bolus")
   user_points <- params$lambdaZPoints %||% list()
-  observations$LAMBDA_Z <- lambda_z_points(observations, user_points)
+  observations$LAMBDA_Z <- lambda_z_points(observations, doses, user_points)
   # Without a concentration at the dose time, the curve starts from zero there.
   # After an IV bolus, PKNCA's IV AUCs then replace that first segment with one
   # from the back-extrapolated C0. The zero is added here rather than through
@@ -141,7 +141,7 @@ subject_result <- function(id, value, auc, dose, user_selected, criteria) {
   )
 }
 
-# n, mean, SD, geometric mean, CV% (arithmetic), median and range of each
+# n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range of each
 # parameter across the subjects that have a value. Every subject with a value
 # counts, flagged or not; the flags are reported per subject.
 summarise_parameters <- function(subjects) {
@@ -156,16 +156,19 @@ summarise_values <- function(x) {
   n <- length(x)
   if (n == 0L) {
     return(list(n = 0L, mean = NA_real_, sd = NA_real_, geometricMean = NA_real_, cv = NA_real_,
-                median = NA_real_, min = NA_real_, max = NA_real_))
+                geometricCv = NA_real_, median = NA_real_, min = NA_real_, max = NA_real_))
   }
   m <- mean(x)
   s <- if (n >= 2L) stats::sd(x) else NA_real_
+  positive <- all(x > 0)
+  sd_log <- if (positive && n >= 2L) stats::sd(log(x)) else NA_real_
   list(
     n = n,
     mean = m,
     sd = s,
-    geometricMean = if (all(x > 0)) exp(mean(log(x))) else NA_real_,
+    geometricMean = if (positive) exp(mean(log(x))) else NA_real_,
     cv = if (!is.na(s) && m != 0) 100 * s / m else NA_real_,
+    geometricCv = if (!is.na(sd_log)) 100 * sqrt(exp(sd_log^2) - 1) else NA_real_,
     median = stats::median(x),
     min = min(x),
     max = max(x)
@@ -215,20 +218,30 @@ with_zero_at_dose <- function(observations, doses) {
 
 # The LAMBDA_Z column PKNCA reads as include_half.life: TRUE for the points a
 # user chose, FALSE for that subject's other points, NA for subjects left to the
-# automatic rule.
-lambda_z_points <- function(observations, user_points) {
+# automatic rule. Users give times after the dose, as results report them.
+lambda_z_points <- function(observations, doses, user_points) {
   include <- rep(NA, nrow(observations))
   for (point in user_points) {
     id <- as.numeric(point$id)
     times <- as.numeric(point$times)
     mine <- observations$ID == id
     if (!any(mine)) stop(sprintf("There is no subject %s with concentrations in the Dataset.", format(id)))
-    measured <- observations$TIME[mine & !is.na(observations$DV)]
-    absent <- times[!times %in% measured]
+    after_dose <- observations$TIME[mine] - doses$TIME[doses$ID == id]
+    measurable <- !is.na(observations$DV[mine]) & observations$DV[mine] > 0
+    absent <- times[!matches_any(times, after_dose[measurable])]
     if (length(absent) > 0L) {
-      stop(sprintf("Subject %s has no measurable concentration at time %s.", format(id), format(absent[1L])))
+      stop(sprintf(
+        "Subject %s has no measurable concentration at time %s after the dose.",
+        format(id), format(absent[1L])
+      ))
     }
-    include[mine] <- observations$TIME[mine] %in% times
+    include[mine] <- measurable & matches_any(after_dose, times)
   }
   include
+}
+
+# Which of x equal one of targets, allowing for the rounding in TIME minus the
+# dose time.
+matches_any <- function(x, targets) {
+  vapply(x, function(value) any(abs(targets - value) <= 1e-9 * max(1, abs(value))), logical(1))
 }

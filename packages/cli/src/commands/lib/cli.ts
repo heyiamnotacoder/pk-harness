@@ -36,7 +36,8 @@ Commands:
                          AUC%extrapolated, half-life, λz, CL and Vz, then summary statistics.
       --route <route>      extravascular (default; CL/F and Vz/F) or iv-bolus.
       --auc-method <m>     linear-up-log-down (default) or linear.
-      --lambda-z <ID=t,..> Fit λz for subject ID on these observation times (at least 3);
+      --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
+                           the dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.
 
 Options:

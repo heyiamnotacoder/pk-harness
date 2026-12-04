@@ -135,7 +135,10 @@ function lookupBase(text: string): Unit | undefined {
   return undefined;
 }
 
-function lookupRatio(text: string): Unit | undefined {
+/** The two base units of a ratio such as "ng/mL", or undefined if text is not one. */
+function ratioParts(
+  text: string,
+): { readonly numerator: Unit; readonly denominator: Unit } | undefined {
   const parts = text.split("/");
   if (parts.length !== 2) return undefined;
   const [top, bottom] = parts.map((part) => part.trim());
@@ -143,6 +146,13 @@ function lookupRatio(text: string): Unit | undefined {
   const numerator = lookupBase(top);
   const denominator = lookupBase(bottom);
   if (numerator === undefined || denominator === undefined) return undefined;
+  return { numerator, denominator };
+}
+
+function lookupRatio(text: string): Unit | undefined {
+  const parts = ratioParts(text);
+  if (parts === undefined) return undefined;
+  const { numerator, denominator } = parts;
   const symbol = `${numerator.symbol}/${denominator.symbol}`;
   if (
     (numerator.dimension === "mass" || numerator.dimension === "amount") &&
@@ -199,6 +209,8 @@ export interface PkParameterUnits {
   readonly time: Unit;
   /** Areas under the curve: time × concentration. */
   readonly auc: Unit;
+  /** Percentages such as AUC%extrapolated. */
+  readonly percent: Unit;
   /** Rate constants such as λz: 1/time. */
   readonly rateConstant: Unit;
   /** Clearance: the concentration's volume unit per time unit. */
@@ -218,19 +230,13 @@ function splitConcentration(concentration: Unit): {
   readonly quantity: Unit;
   readonly volume: Unit;
 } {
-  const [top, bottom] = concentration.symbol.split("/");
-  const quantity = top === undefined ? undefined : lookupBase(top);
-  const volume = bottom === undefined ? undefined : lookupBase(bottom);
-  if (
-    concentration.dimension !== "concentration" ||
-    quantity === undefined ||
-    volume === undefined
-  ) {
+  const parts = ratioParts(concentration.symbol);
+  if (concentration.dimension !== "concentration" || parts === undefined) {
     throw new UnitError(
       `"${concentration.symbol}" is not a concentration unit; expected ${describeUnits(["concentration"])}.`,
     );
   }
-  return { quantity, volume };
+  return { quantity: parts.numerator, volume: parts.denominator };
 }
 
 /**
@@ -261,6 +267,7 @@ export function pkParameterUnits(units: {
     concentration,
     time,
     auc: multiplyUnits(time, concentration),
+    percent: { symbol: "%", dimension: "dimensionless" },
     rateConstant: { symbol: `1/${time.symbol}`, dimension: "1/time" },
     clearance: { symbol: `${volume.symbol}/${time.symbol}`, dimension: "flow" },
     volume,

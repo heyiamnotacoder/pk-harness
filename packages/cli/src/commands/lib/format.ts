@@ -73,7 +73,7 @@ function formatNca(output: NcaOutput): string {
     }),
   );
   const summary = table(
-    ["Parameter", "n", "Mean", "SD", "Geo. mean", "CV%", "Median", "Min", "Max"],
+    ["Parameter", "n", "Mean", "SD", "Geo. mean", "CV%", "Geo. CV%", "Median", "Min", "Max"],
     parameters.map(([parameter, name]) => {
       const stats = output.summary[parameter];
       return [
@@ -84,6 +84,7 @@ function formatNca(output: NcaOutput): string {
           stats.sd,
           stats.geometricMean,
           stats.cv,
+          stats.geometricCv,
           stats.median,
           stats.min,
           stats.max,

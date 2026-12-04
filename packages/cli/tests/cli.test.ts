@@ -43,6 +43,15 @@ test("a Tool run outside a Project fails with a clear message", async () => {
   expect(result.stderr).toMatch(/is not inside a pk-harness Project. Run `pkh init`/);
 });
 
+test("pkh nca rejects malformed or repeated --lambda-z before running anything", async () => {
+  const dir = tmpdir();
+  const empty = await pkh(dir, "nca", "--lambda-z", "1=8,,24");
+  expect(empty).toMatchObject({ code: 1 });
+  expect(empty.stderr).toMatch(/--lambda-z takes a subject ID and times after its dose/);
+  const twice = await pkh(dir, "nca", "--lambda-z", "1=8,12,24", "--lambda-z", "1=12,16,24");
+  expect(twice.stderr).toMatch(/given twice for subject 1/);
+});
+
 describe.runIf(inject("rAvailable"))("init, import and nca", () => {
   test("go from a public CSV to NCA results", async () => {
     const dir = await mkdtemp(join(tmpdir(), "pkh-cli-"));

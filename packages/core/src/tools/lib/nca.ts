@@ -37,7 +37,12 @@ const input = z
             times: z
               .array(z.number())
               .min(3)
-              .describe("Observation times (Dataset TIME) to fit λz on; at least 3."),
+              .refine((times) => new Set(times).size === times.length, {
+                error: "Give each λz time once.",
+              })
+              .describe(
+                "Times after the dose of the observations to fit λz on, as Tmax is reported; at least 3, each with a concentration above zero.",
+              ),
           })
           .strict(),
       )
@@ -46,41 +51,22 @@ const input = z
         error: "Give λz points at most once per subject.",
       })
       .describe(
-        "Subjects whose terminal phase the user chose by hand. Every other subject uses PKNCA's automatic rule: the fit with the best adjusted R² (within 1e-4, preferring more points) on at least 3 points after Cmax.",
+        "Subjects whose terminal phase the user chose by hand. Every other subject uses PKNCA's automatic rule: the fit with the best adjusted R² (within 1e-4, preferring more points) on at least 3 points after Cmax (from Cmax on, after an IV bolus, as in Phoenix WinNonlin).",
       ),
   })
   .strict();
 
 const value = z.number().nullable();
 
-const subject = z.object({
-  id: z.number(),
-  cmax: value,
-  tmax: value,
-  auclast: value,
-  aucinf: value,
-  aucPctExtrap: value,
-  halfLife: value,
-  lambdaZ: value,
-  cl: value,
-  vz: value,
-  lambdaZFit: z.object({
-    selection: z.enum(["automatic", "user"]),
-    points: z.number().int().nullable(),
-    firstTime: value,
-    lastTime: value,
-    adjRSquared: value,
-    spanRatio: value,
-  }),
-  flags: z.array(z.enum(FLAGS)),
-});
-
 const statistics = z.object({
   n: z.number().int(),
   mean: value,
   sd: value,
   geometricMean: value,
+  /** Arithmetic CV%: 100 · SD / mean. */
   cv: value,
+  /** Geometric CV%: 100 · √(e^(SD of ln values)² − 1). */
+  geometricCv: value,
   median: value,
   min: value,
   max: value,
@@ -103,6 +89,20 @@ const fitCriteria = z.object({
   minAdjRSquared: z.number(),
   minSpanRatio: z.number(),
   maxAucPctExtrap: z.number(),
+});
+
+const subject = parameterRecord(value).extend({
+  id: z.number(),
+  lambdaZFit: z.object({
+    selection: z.enum(["automatic", "user"]),
+    points: z.number().int().nullable(),
+    /** Times after the dose. */
+    firstTime: value,
+    lastTime: value,
+    adjRSquared: value,
+    spanRatio: value,
+  }),
+  flags: z.array(z.enum(FLAGS)),
 });
 
 /** What the pkharness R engine's `nca` method returns. */
@@ -131,7 +131,7 @@ export type NcaOutput = z.output<typeof output>;
 export const nca = defineTool({
   name: "nca",
   description:
-    "Single-dose non-compartmental analysis of the Project's Dataset with PKNCA. Per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses), with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, CV%, median and range across subjects.",
+    "Single-dose non-compartmental analysis of the Project's Dataset with PKNCA. Per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses), with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects.",
   version: "0.2.0",
   input,
   output,
@@ -171,7 +171,7 @@ export const nca = defineTool({
           tmax: units.time.symbol,
           auclast: units.auc.symbol,
           aucinf: units.auc.symbol,
-          aucPctExtrap: "%",
+          aucPctExtrap: units.percent.symbol,
           halfLife: units.time.symbol,
           lambdaZ: units.rateConstant.symbol,
           cl: units.clearance.symbol,

@@ -1,17 +1,37 @@
 import { parseArgs } from "node:util";
-import { pairs, UsageError } from "./usage.ts";
+import { UsageError } from "./usage.ts";
 
-/** Read `--lambda-z ID=t1,t2,t3` values into the nca Tool's lambdaZPoints. */
+const LAMBDA_Z_EXAMPLE = "--lambda-z 3=8,12,24";
+
+/** Read one `--lambda-z ID=t1,t2,t3` value: a subject ID and times after its dose. */
+function lambdaZPoint(value: string): { id: number; times: number[] } {
+  const [id, times, ...rest] = value.split("=").map((part) => part.trim());
+  const numbers = (text: string) =>
+    text.split(",").map((item) => (item.trim() === "" ? Number.NaN : Number(item)));
+  const parsed = { id: Number(id), times: numbers(times ?? "") };
+  if (
+    id === "" ||
+    rest.length > 0 ||
+    !Number.isFinite(parsed.id) ||
+    !parsed.times.every(Number.isFinite)
+  ) {
+    throw new UsageError(
+      `--lambda-z takes a subject ID and times after its dose, such as ${LAMBDA_Z_EXAMPLE}; got "${value}".`,
+    );
+  }
+  return parsed;
+}
+
 function lambdaZPoints(values: readonly string[]): { id: number; times: number[] }[] {
-  return Object.entries(pairs(values, "lambda-z", "3=8,12,24")).map(([id, times]) => {
-    const parsed = { id: Number(id), times: times.split(",").map((t) => Number(t.trim())) };
-    if (!Number.isFinite(parsed.id) || parsed.times.some((t) => !Number.isFinite(t))) {
-      throw new UsageError(
-        `--lambda-z takes a subject ID and its observation times, such as --lambda-z 3=8,12,24; got "${id}=${times}".`,
-      );
-    }
-    return parsed;
-  });
+  const points = values.map(lambdaZPoint);
+  const ids = points.map((point) => point.id);
+  const repeated = ids.find((id, index) => ids.indexOf(id) !== index);
+  if (repeated !== undefined) {
+    throw new UsageError(
+      `--lambda-z is given twice for subject ${String(repeated)}; give it once.`,
+    );
+  }
+  return points;
 }
 
 /** Turn `pkh nca` arguments into the nca Tool's input. The Tool validates it. */

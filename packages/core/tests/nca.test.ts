@@ -151,6 +151,10 @@ describe.runIf(inject("rAvailable"))("one-compartment IV bolus, analytical", () 
     expect(relative(cl.sd, Math.sqrt(7 / 3))).toBeLessThan(EXACT);
     expect(relative(cl.geometricMean, 2)).toBeLessThan(EXACT);
     expect(relative(cl.cv, (100 * Math.sqrt(7 / 3)) / (7 / 3))).toBeLessThan(EXACT);
+    // ln CL is 0, ln2 and 2·ln2, whose SD is ln2.
+    expect(relative(cl.geometricCv, 100 * Math.sqrt(Math.exp(Math.LN2 ** 2) - 1))).toBeLessThan(
+      EXACT,
+    );
     expect(relative(cl.median, 2)).toBeLessThan(EXACT);
     expect(relative(cl.min, 1)).toBeLessThan(EXACT);
     expect(relative(cl.max, 4)).toBeLessThan(EXACT);
@@ -239,6 +243,10 @@ describe.runIf(inject("rAvailable"))("one-compartment oral absorption, analytica
     expect(output.aucMethod).toBe("linear-up-log-down");
     const s = subjectOf(output, 1);
     expect(relative(s.lambdaZ, k)).toBeLessThan(APPROXIMATE);
+    expect(relative(s.halfLife, Math.LN2 / k)).toBeLessThan(APPROXIMATE);
+    // AUC from 0 to 48 h: 100 · (1 − (ka·e^(−k·48) − k·e^(−ka·48)) / (ka − k)).
+    const auclast = 100 * (1 - (ka * Math.exp(-k * 48) - k * Math.exp(-ka * 48)) / (ka - k));
+    expect(relative(s.auclast, auclast)).toBeLessThan(APPROXIMATE);
     expect(relative(s.aucinf, 100)).toBeLessThan(APPROXIMATE);
     expect(relative(s.cl, 1)).toBeLessThan(APPROXIMATE);
     expect(relative(s.vz, 10)).toBeLessThan(APPROXIMATE);
@@ -262,6 +270,24 @@ describe.runIf(inject("rAvailable"))("one-compartment oral absorption, analytica
     expect(subjectOf(output, 2).lambdaZFit.selection).toBe("automatic");
   });
 
+  test("λz points are times after the dose, as results report them", async () => {
+    // The same profile with the dose at TIME 2 h.
+    const shifted = await writeDataset([
+      { id: 1, dose: 100, samples: times.map((t) => [t + 2, concentration(t)]) },
+    ]);
+    await writeFile(
+      shifted,
+      (await readFile(shifted, "utf8")).replace("\n1,0,.,100", "\n1,2,.,100"),
+    );
+    const output = await nca(await projectWith(shifted), {
+      lambdaZPoints: [{ id: 1, times: [24, 36, 48] }],
+    });
+    const s = subjectOf(output, 1);
+    expect(relative(s.lambdaZ, k)).toBeLessThan(EXACT);
+    expect(s.lambdaZFit).toMatchObject({ firstTime: 24, lastTime: 48 });
+    expect(s.tmax).toBe(1);
+  });
+
   test("a subject without enough terminal points is flagged and has no λz-based parameters", async () => {
     const s = subjectOf(await nca(project, {}), 2);
     expect(s.flags).toEqual(["lambda-z-not-estimated"]);
@@ -274,7 +300,9 @@ describe.runIf(inject("rAvailable"))("one-compartment oral absorption, analytica
       lambdaZPoints: [{ id: 1, times: [24, 30, 48] }],
     });
     expect(run.status).toBe("failed");
-    expect(run.error?.message).toMatch(/Subject 1 has no measurable concentration at time 30/);
+    expect(run.error?.message).toMatch(
+      /Subject 1 has no measurable concentration at time 30 after the dose/,
+    );
     const unknown = await runner.run(project, "nca", {
       lambdaZPoints: [{ id: 7, times: [24, 36, 48] }],
     });
@@ -327,9 +355,10 @@ async function dosesOf(dataset: string): Promise<Map<number, number>> {
  * Phoenix WinNonlin 6.4 results published with NonCompart (Kim et al., Transl
  * Clin Pharmacol 26(1):10–15, 2018, doi:10.12793/tcp.2018.26.1.10); provenance
  * in benchmarks/reference/README.md. WinNonlin prints about ten significant
- * digits, so values agree to 1e-6 relative. CL and Vz are compared as
- * dose ÷ AUCINF_obs and dose ÷ (λz · AUCINF_obs) with each subject's dose from
- * the dataset, because WinNonlin used 320 mg for every theophylline subject.
+ * digits, so values agree to 1e-6 relative. CL and Vz are proportional to the
+ * dose: WinNonlin used 320 mg for every theophylline subject, while the dataset
+ * gives each subject's own dose, so ours are rescaled to WinNonlin's dose
+ * before comparing with its Cl_F_obs and Vz_F_obs.
  * Flags follow from WinNonlin's values and PKNCA's fit criteria.
  */
 describe.runIf(inject("rAvailable"))("published results: Phoenix WinNonlin", () => {
@@ -340,12 +369,14 @@ describe.runIf(inject("rAvailable"))("published results: Phoenix WinNonlin", () 
       units: { TIME: "h", DV: "mg/L", AMT: "mg", WT: "kg" },
       route: "extravascular",
       reference: "theophylline",
+      referenceDose: 320,
     },
     {
       dataset: "indomethacin.csv",
       units: { TIME: "h", DV: "mg/L", AMT: "mg" },
       route: "iv-bolus",
       reference: "indomethacin",
+      referenceDose: 25,
     },
   ] as const;
   const methods = [
@@ -353,7 +384,7 @@ describe.runIf(inject("rAvailable"))("published results: Phoenix WinNonlin", () 
     ["linear-up-log-down", "log"],
   ] as const;
 
-  for (const { dataset, units, route, reference } of cases) {
+  for (const { dataset, units, route, reference, referenceDose } of cases) {
     for (const [aucMethod, suffix] of methods) {
       test(`${reference}, ${route}, ${aucMethod}`, async () => {
         const project = await projectWith(benchmarks(`datasets/${dataset}`), {
@@ -366,9 +397,9 @@ describe.runIf(inject("rAvailable"))("published results: Phoenix WinNonlin", () 
         expect(output.subjects.map((s) => s.id)).toEqual(expected.map((row) => row.Subject));
         for (const row of expected) {
           const s = subjectOf(output, row.Subject ?? Number.NaN);
+          // CL and Vz scale with the dose: rescale ours to the dose WinNonlin used.
+          const fraction = route === "extravascular" ? "_F" : "";
           const dose = doses.get(s.id) ?? Number.NaN;
-          const aucinf = row.AUCINF_obs ?? Number.NaN;
-          const lambdaZ = row.Lambda_z ?? Number.NaN;
           expect(s.cmax).toBe(row.Cmax);
           expect(s.tmax).toBe(row.Tmax);
           expect(s.lambdaZFit.points).toBe(row.No_points_lambda_z);
@@ -376,13 +407,13 @@ describe.runIf(inject("rAvailable"))("published results: Phoenix WinNonlin", () 
           expect(s.lambdaZFit.lastTime).toBe(row.Lambda_z_upper);
           const compare: [number | null, number | undefined][] = [
             [s.lambdaZFit.adjRSquared, row.Rsq_adjusted],
-            [s.lambdaZ, lambdaZ],
+            [s.lambdaZ, row.Lambda_z],
             [s.halfLife, row.HL_Lambda_z],
             [s.auclast, row.AUClast],
-            [s.aucinf, aucinf],
+            [s.aucinf, row.AUCINF_obs],
             [s.aucPctExtrap, row["AUC_%Extrap_obs"]],
-            [s.cl, dose / aucinf],
-            [s.vz, dose / (lambdaZ * aucinf)],
+            [((s.cl ?? Number.NaN) * referenceDose) / dose, row[`Cl${fraction}_obs`]],
+            [((s.vz ?? Number.NaN) * referenceDose) / dose, row[`Vz${fraction}_obs`]],
           ];
           compare.forEach(([actual, published], index) => {
             expect(
