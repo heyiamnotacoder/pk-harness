@@ -59,10 +59,7 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
         }
       } catch (error) {
         if (mounted.current) {
-          dispatch({
-            type: "failed",
-            message: error instanceof Error ? error.message : String(error),
-          });
+          dispatch({ type: "failed", message: messageOf(error) });
         }
       }
     },
@@ -95,8 +92,10 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
         },
         (error: unknown) => {
           if (mounted.current) {
-            const message = error instanceof Error ? error.message : String(error);
-            dispatch({ type: "event", event: { type: "error", message, retryable: false } });
+            dispatch({
+              type: "event",
+              event: { type: "error", message: messageOf(error), retryable: false },
+            });
           }
         },
       )
@@ -143,7 +142,8 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
       return;
     }
     if (key.tab) {
-      switchMode();
+      // Between turns, so a change never lands in the middle of an answer or an approval.
+      if (turn.current === undefined) switchMode();
       return;
     }
     if (key.return) {
@@ -213,4 +213,8 @@ function edit(text: string, input: string, key: Key, disallowed: RegExp = /\p{Cc
   }
   // Pasted text arrives in one piece.
   return text + input.replace(disallowed, "");
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

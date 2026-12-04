@@ -17,8 +17,8 @@ import {
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
 import type { ToolResultsMessage, TurnRequest } from "../../providers/index.ts";
-import { openSession, type Session, type SessionEvent } from "../index.ts";
-import { drain, scriptedConnection, type ScriptedTurn } from "./scripted.ts";
+import { openSession, type SessionEvent } from "../index.ts";
+import { answering, drain, scriptedConnection, type ScriptedTurn } from "./scripted.ts";
 
 /** Removes earlier work, so the user must confirm it. */
 const forget = defineTool({
@@ -90,13 +90,6 @@ function outcome(events: readonly SessionEvent[]) {
   return finished[0]?.outcome;
 }
 
-/** Answers every approval request with `answer`. */
-const answering =
-  (session: Session, answer: "allow" | "deny") =>
-  (event: SessionEvent): void => {
-    if (event.type === "approval_requested") session.answer(event.id, { type: answer });
-  };
-
 const exists = (path: string) =>
   access(join(project.root, path)).then(
     () => true,
@@ -119,6 +112,17 @@ describe("Strict mode", () => {
     expect(outcome(events)).toMatchObject({ kind: "not_run", reason: "denied" });
     expect(toolResults(connection.requests[1]).results[0]?.content).toMatch(/Open mode/);
     expect(await exists("ran.txt")).toBe(false);
+  });
+
+  test("denies a shell call even when its arguments are malformed", async () => {
+    const { session } = open([
+      { toolCalls: [{ name: "run_shell", input: { cmd: "ls" } }] },
+      { text: "I cannot." },
+    ]);
+
+    const events = await drain(session, "List the files.");
+
+    expect(outcome(events)).toMatchObject({ kind: "not_run", reason: "denied" });
   });
 });
 
@@ -187,6 +191,48 @@ describe("Open mode", () => {
     const [result] = toolResults(connection.requests[1]).results;
     expect(result?.content.length).toBeLessThan(30_000);
     expect(result?.content).toMatch(/characters cut/);
+  });
+
+  test("a command that leaves a process behind finishes, and the process is stopped", async () => {
+    const { session, connection } = open([shell("sleep 30 & echo started"), { text: "Done." }]);
+    await session.setMode("open");
+    const started = Date.now();
+
+    await drain(session, "Start it.", answering(session, "allow"));
+
+    expect(Date.now() - started).toBeLessThan(10_000);
+    const [result] = toolResults(connection.requests[1]).results;
+    expect(JSON.parse(result?.content ?? "")).toMatchObject({ exitCode: 0, stdout: "started\n" });
+  });
+
+  test("commands do not see API keys from the environment", async () => {
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test-not-a-key";
+    try {
+      const { session, connection } = open([shell("env"), { text: "Done." }]);
+      await session.setMode("open");
+
+      await drain(session, "Show the environment.", answering(session, "allow"));
+
+      expect(JSON.stringify(connection.requests)).not.toContain("sk-ant-test-not-a-key");
+    } finally {
+      delete process.env.ANTHROPIC_API_KEY;
+    }
+  });
+
+  test("a command approved after the session switched to Strict does not run", async () => {
+    const { session } = open([shell("touch ran.txt"), { text: "Fine." }]);
+    await session.setMode("open");
+
+    const events = await drain(session, "Make a file.", (event) => {
+      if (event.type === "approval_requested") {
+        void session.setMode("strict").then(() => {
+          session.answer(event.id, { type: "allow" });
+        });
+      }
+    });
+
+    expect(outcome(events)).toMatchObject({ kind: "not_run", reason: "denied" });
+    expect(await exists("ran.txt")).toBe(false);
   });
 
   test("cancelling the turn stops a running command", async () => {
@@ -258,8 +304,24 @@ describe("a patient-derived Dataset", () => {
     expect(session.mode).toBe("strict");
     expect(toolNames(connection.requests[0])).toContain("run_shell");
     expect(toolNames(connection.requests[1])).not.toContain("run_shell");
-    expect(events.some((event) => event.type === "approval_requested")).toBe(false);
+    // Only the import asked: the shell command after it was denied outright.
+    const asked = events.flatMap((event) => (event.type === "approval_requested" ? [event] : []));
+    expect(
+      asked.map((event) => event.request.kind === "action" && event.request.action.kind),
+    ).toEqual(["tool"]);
+    const finished = events.filter((event) => event.type === "tool_call_finished");
+    expect(finished.at(-1)?.outcome).toMatchObject({ kind: "not_run", reason: "denied" });
     expect(JSON.stringify(connection.requests)).not.toContain("5.2");
+  });
+
+  test("cannot be replaced by the Agent without the user's confirmation", async () => {
+    await runner.run(project, "import-dataset", importCall("patient-derived").input);
+    const { session } = open([{ toolCalls: [importCall("public")] }, { text: "Done." }]);
+
+    const events = await drain(session, "Import it again.", answering(session, "deny"));
+
+    expect(outcome(events)).toMatchObject({ kind: "not_run", reason: "declined" });
+    expect((await session.setMode("open")).type).toBe("mode_refused");
   });
 
   test("of another Origin leaves Open mode open", async () => {

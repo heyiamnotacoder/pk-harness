@@ -41,7 +41,7 @@ export function decide(action: RequestedAction, context: PolicyContext): Decisio
       return action.destructive
         ? {
             outcome: "ask",
-            reason: `The Tool "${action.name}" changes or removes earlier work, so it runs only if you confirm.`,
+            reason: `The Tool "${action.name}" can change or remove earlier work, so it runs only if you confirm.`,
           }
         : ALLOW;
     case "harness_action":

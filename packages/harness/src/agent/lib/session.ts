@@ -150,9 +150,13 @@ class AgentSession implements Session {
   }
 
   async setMode(mode: PermissionMode): Promise<ModeEvent> {
-    const permitted = permittedMode(mode, await readDatasetOrigin(this.#options.project));
-    if (permitted.locked)
-      return { type: "mode_refused", requested: mode, reason: permitted.reason };
+    // Going to Strict needs no Origin, so it works even if the Dataset cannot be read.
+    if (mode === "open") {
+      const permitted = permittedMode(mode, await readDatasetOrigin(this.#options.project));
+      if (permitted.locked) {
+        return { type: "mode_refused", requested: mode, reason: permitted.reason };
+      }
+    }
     this.#mode = mode;
     return { type: "mode_changed", mode, cause: "user" };
   }
@@ -322,18 +326,21 @@ class AgentSession implements Session {
     }
 
     const action = this.#requestedAction(call);
-    if (action === undefined) {
+    const decision = decide(action, yield* this.#policyContext());
+    if (decision.outcome === "deny") return notRun("denied", decision.reason);
+    if (action.kind === "harness_action" && action.name === RUN_SHELL && action.command === "") {
       return notRun(
         "invalid",
         `Call ${RUN_SHELL} with a JSON object holding one non-empty string, "command".`,
       );
     }
-    const decision = decide(action, yield* this.#policyContext());
-    if (decision.outcome === "deny") return notRun("denied", decision.reason);
     if (decision.outcome === "ask") {
       const answer = yield* this.#ask({ kind: "action", action, reason: decision.reason }, signal);
       if (answer === undefined) return notRun("cancelled", CANCELLED_BEFORE_RUN);
       if (answer.type !== "allow") return notRun("declined", "The user declined this call.");
+      // The mode or the Dataset may have changed while the user decided.
+      const now = decide(action, yield* this.#policyContext());
+      if (now.outcome === "deny") return notRun("denied", now.reason);
     }
     if (action.kind === "harness_action" && action.name === "run_shell") {
       return this.#runShell(call, action.command, signal);
@@ -360,13 +367,13 @@ class AgentSession implements Session {
     };
   }
 
-  /** What a call asks to do, for policy; `undefined` for a run_shell call without a command. */
-  #requestedAction(call: ToolCall): RequestedAction | undefined {
+  /**
+   * What a call asks to do, for policy. A run_shell call without a valid
+   * command has the command "", so policy can still deny it in Strict mode.
+   */
+  #requestedAction(call: ToolCall): RequestedAction {
     if (call.name === RUN_SHELL) {
-      const command = shellCommand(call.input);
-      return command === undefined
-        ? undefined
-        : { kind: "harness_action", name: RUN_SHELL, command };
+      return { kind: "harness_action", name: RUN_SHELL, command: shellCommand(call.input) ?? "" };
     }
     // An unknown name is left to the runner, which names the Tools it knows.
     const destructive = this.#options.tools.get(call.name)?.destructive ?? false;

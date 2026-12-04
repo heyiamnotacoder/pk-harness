@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createToolRunner, initProject, tools, type Project, type ToolRunner } from "@pkh/core";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { openSession } from "../index.ts";
-import { drain, scriptedConnection } from "./scripted.ts";
+import { answering, drain, scriptedConnection } from "./scripted.ts";
 
 /** Invented; it must never reach the provider. */
 const IDENTIFIER = "MRN 4815162342";
@@ -65,7 +65,8 @@ test.each(Object.entries(files))(
     ]);
     const session = openSession({ project, connection, runner, tools, system: "Use the Tools." });
 
-    const events = await drain(session, "Import my file.");
+    // Importing replaces the Project's Dataset, so the user confirms it.
+    const events = await drain(session, "Import my file.", answering(session, "allow"));
 
     const finished = events.find((event) => event.type === "tool_call_finished");
     expect(finished?.outcome).toMatchObject({ kind: "run", status: "failed" });

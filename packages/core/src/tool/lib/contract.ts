@@ -42,9 +42,10 @@ export interface ToolDefinition<Input, Output, Preview = never> {
   readonly input: z.ZodType<Input>;
   readonly output: z.ZodType<Output>;
   /**
-   * True for a Tool that changes or removes earlier work, such as rolling back
-   * Model History or deleting a Run. The harness then asks the user before the
-   * Agent may run it, in every Permission Mode (D32). Default: false.
+   * True for a Tool that can change or remove earlier work, such as replacing
+   * the Project's Dataset, rolling back Model History or deleting a Run. The
+   * harness then asks the user before the Agent may run it, in every
+   * Permission Mode (D32). Default: false.
    */
   readonly destructive?: boolean;
   execute(input: Input, context: ToolContext): Promise<ToolResult<Output>>;

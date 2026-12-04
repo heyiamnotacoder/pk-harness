@@ -39,8 +39,10 @@ export interface ShellResult {
 const OUTPUT_LIMIT = 10_000;
 
 /**
- * Run `command` in a shell in `cwd`, with no input. Cancelling `signal` kills
- * the command and everything it started, and resolves with what it wrote.
+ * Run `command` in a shell in `cwd`, with no input and without the API keys
+ * and tokens in the environment. When the shell exits, or `signal` cancels it,
+ * whatever it started in the background is killed too, so nothing an approved
+ * command started outlives it. Resolves with what it wrote.
  */
 export function runShellCommand(
   command: string,
@@ -50,7 +52,13 @@ export function runShellCommand(
   const posix = process.platform !== "win32";
   return new Promise((resolve, reject) => {
     // Its own process group on POSIX, so cancelling reaches the commands it starts.
-    const child = spawn(command, { cwd, shell: true, detached: posix, stdio: "pipe" });
+    const child = spawn(command, {
+      cwd,
+      shell: true,
+      detached: posix,
+      stdio: "pipe",
+      env: withoutSecrets(process.env),
+    });
     child.stdin.end();
     const stdout = new OutputTail();
     const stderr = new OutputTail();
@@ -61,38 +69,54 @@ export function runShellCommand(
       stderr.add(chunk);
     });
 
-    const kill = () => {
-      if (posix && child.pid !== undefined) {
-        try {
-          process.kill(-child.pid, "SIGKILL");
-        } catch {
-          // Already gone.
-        }
-      } else {
-        child.kill("SIGKILL");
-      }
-      // A process that left the group may hold the pipes open: stop reading them.
+    /** Stop reading: a process that left the group may hold the pipes open. */
+    const stopReading = () => {
       child.stdout.destroy();
       child.stderr.destroy();
     };
-    const finish = (exitCode: number | null) => {
-      signal.removeEventListener("abort", kill);
-      resolve({ exitCode, stdout: stdout.text(), stderr: stderr.text() });
+    const onAbort = () => {
+      killTree(child.pid, posix);
+      stopReading();
     };
+    let grace: NodeJS.Timeout | undefined;
     child.on("error", (error) => {
-      signal.removeEventListener("abort", kill);
+      signal.removeEventListener("abort", onAbort);
       reject(error);
     });
-    if (signal.aborted) kill();
-    else signal.addEventListener("abort", kill, { once: true });
-    // "close" waits for the output; after a kill, "exit" is enough.
-    child.on("close", (code) => {
-      finish(code);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+    child.on("exit", () => {
+      // Stop what the command left running; their output already written is still read.
+      killTree(child.pid, posix);
+      grace = setTimeout(stopReading, EXIT_GRACE_MS);
     });
-    child.on("exit", (code) => {
-      if (signal.aborted) finish(code);
+    child.on("close", (exitCode) => {
+      signal.removeEventListener("abort", onAbort);
+      clearTimeout(grace);
+      resolve({ exitCode, stdout: stdout.text(), stderr: stderr.text() });
     });
   });
+}
+
+/** How long after the shell exits its output may still arrive. */
+const EXIT_GRACE_MS = 2000;
+
+/** Kill a shell and everything it started: its process group on POSIX, its process tree on Windows. */
+function killTree(pid: number | undefined, posix: boolean): void {
+  if (pid === undefined) return;
+  try {
+    if (posix) process.kill(-pid, "SIGKILL");
+    else spawn("taskkill", ["/pid", String(pid), "/t", "/f"], { stdio: "ignore" });
+  } catch {
+    // Already gone.
+  }
+}
+
+/** Names of environment variables that hold credentials, which a command's output could send to the provider. */
+const SECRET_NAME = /KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i;
+
+function withoutSecrets(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !SECRET_NAME.test(name)));
 }
 
 /** Keeps the last OUTPUT_LIMIT characters of a stream, and counts what it cut. */
