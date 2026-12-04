@@ -103,6 +103,10 @@ Confirmed in the milestone 2 spec (issue #18). The "May depend on" column is enf
 
 `providers` is built (M2-1, issue #14). Its entry points are `index.ts` (the provider-neutral contract and `connect`) and `credentials.ts` (the API-key store in the user's configuration directory). Anthropic connects over the Messages API, OpenAI over the Responses API (which Sign in with ChatGPT also speaks), and OpenAI-compatible services over Chat Completions. Its tests replay HTTP exchanges through the kits' `fetch` option and check the request sent as well as the response parsed. The first exchanges were written by hand from each vendor's documented wire format (each fixture's `source` says which); running the tests with `PKH_RECORD=1` and real API keys replaces them with live recordings.
 
+`providers` also holds what each language model charges (M2-3): built-in published prices in US dollars per million tokens, overridden by the user's settings file (`settings.ts`, `settings.json` next to the credentials), resolved at `connect` into `ConnectionInfo.price` next to tool-use strength; `null` when unknown, and then only tokens are counted.
+
+`policy` and `agent` are built (M2-3, issue #20). `policy`'s entry point gives `runForAgent`, the one function that turns a Run into what the Agent sees, and `decide`, which for now allows every Tool and denies everything else; M2-4 adds Permission Modes to it. `agent`'s entry points are `index.ts` (`openSession`) and `events.ts` (the event types). A session holds the conversation in memory; transcripts (M2-8) persist it. The spending limit is checked before each request against the cost so far plus the last request's cost, as an estimate of the next one (the conversation only grows).
+
 ### The Agent's tool list
 
 - **Tools** come from core's registry, each sent as a provider tool definition built from its name, description and input JSON Schema (D19). Core's runner validates every call's input with the Tool's own schema, so the loop does not validate again: it returns invalid JSON, unknown names and `ToolInputError` to the language model as error results.
