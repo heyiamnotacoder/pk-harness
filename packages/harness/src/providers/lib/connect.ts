@@ -1,44 +1,17 @@
-import type {
-  ConnectionInfo,
-  CredentialKind,
-  ProviderConnection,
-  ToolUseStrength,
-} from "../contract.ts";
+import type { ConnectionInfo, CredentialKind, ProviderConnection } from "../contract.ts";
 import { ProviderError } from "../contract.ts";
 import { fileCredentialStore, type CredentialStore } from "../credentials.ts";
 import { anthropicConnection } from "./anthropic.ts";
 import { asChatGPT, CHATGPT_SERVICE, chatGPTAccessTokens } from "./chatgpt/access-token.ts";
 import { authServer } from "./chatgpt/auth-server.ts";
 import { defaultPlanLanguageModel } from "./chatgpt/catalog.ts";
+import type { ConnectionConfig } from "./config.ts";
 import { openAIChatConnection } from "./openai-chat.ts";
 import { openAIResponsesConnection, type ResponsesAuth } from "./openai-responses.ts";
-import {
-  ANTHROPIC,
-  COMPATIBLE_SERVICES,
-  OPENAI,
-  type CompatibleServiceId,
-  type Service,
-} from "./services.ts";
+import { ANTHROPIC, COMPATIBLE_SERVICES, OPENAI, type Service } from "./services.ts";
 import type { Settings } from "../settings.ts";
 import { languageModelPrice, type PriceTable } from "./prices.ts";
 import type { Transport } from "./transport.ts";
-
-/**
- * Which provider and language model to connect to. API keys are deliberately
- * not part of it: configuration may live in a Project, keys never do.
- */
-export type ConnectionConfig =
-  | { readonly provider: "anthropic"; readonly languageModel?: string }
-  | { readonly provider: "openai"; readonly languageModel?: string }
-  | {
-      readonly provider: "openai-compatible";
-      readonly service: CompatibleServiceId;
-      readonly languageModel: string;
-      /** Overrides the service's base URL; required for `custom`. */
-      readonly baseURL?: string;
-      /** Overrides the service's tool-use strength, for example for a strong language model behind `custom`. */
-      readonly toolUse?: ToolUseStrength;
-    };
 
 export interface ConnectOptions {
   /** Where saved API keys and the ChatGPT sign-in are read; the user's credentials file by default. */

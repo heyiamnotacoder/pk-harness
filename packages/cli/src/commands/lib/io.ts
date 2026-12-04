@@ -1,3 +1,5 @@
+import type { ChatTerminal } from "../../chat/index.ts";
+
 /** Where the CLI reads and writes; the real process in main.ts, a fake in tests. */
 export interface CliIo {
   readonly cwd: string;
@@ -9,4 +11,6 @@ export interface CliIo {
   readSecret?(question: string): Promise<string>;
   /** Open a web page in the user's browser, if there is one. Best effort: the URL is also printed. */
   openBrowser?(url: string): void;
+  /** The interactive terminal for the chat. Absent when stdin or stdout is not a terminal. */
+  readonly terminal?: ChatTerminal;
 }
