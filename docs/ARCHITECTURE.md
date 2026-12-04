@@ -48,7 +48,7 @@ Five rules, all errors in `pnpm lint:boundaries`:
 1. **Packages by name, through their entry points.** Another package is imported as `@pkh/<pkg>`, which resolves to the files directly in its `src/`. Never a relative path into another package, never one of its modules.
 2. **Modules through their entry points.** Inside a package, a module is reached only through the files directly in its folder. Anything in its subfolders is private. A module's own files import each other freely.
 3. **Tests through entry points.** Tests exercise a module or package the way callers do. A module's `tests/` may import its own fixtures and any module's entry points, never internals; a package's `tests/` may import only the package's public entry points.
-4. **Module layering.** Each module may depend only on the modules its package's table below allows (`MODULE_LAYERS` in the config). Add a module there in the change that creates it.
+4. **Module layering.** Each module may depend only on the modules its package's table below allows (`MODULE_LAYERS` in the config). Add a module there in the change that creates it, or earlier in the milestone spec that plans it, so its boundaries hold from its first file.
 5. **No cycles.**
 
 Prefer several small entry points (`index.ts`, `contract.ts`) to one barrel file that re-exports a whole subtree.
@@ -74,7 +74,7 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May dep
 ### Two contracts that matter beyond milestone 1
 
 - **The Tool contract is shared by every way in.** `pkh <tool>`, the Agent's tool calls (D19) and the MCP adapter all run Tools through the same runner, so every path produces the same Runs.
-- **`agentView` is where ADR-0002 is enforced.** Each Tool declares what of its output the Agent may see, given the Dataset Origin: aggregates, per-subject results under pseudonymous IDs, Diagnostic Summaries instead of plot images for patient-derived Datasets (D34). The harness sends the Agent only `agentView(output)`, never the raw output. Keeping this in the Tool definition, next to the output schema, means a new Tool cannot ship without deciding it.
+- **`agentView` is where ADR-0002 is enforced.** Each Tool declares what of its output the Agent may see: aggregates, per-subject results under pseudonymous IDs, and, from milestone 3, Diagnostic Summaries instead of plot images for patient-derived Datasets (D34). `agentView(output)` takes the output alone until then; the Model fitting Tools extend it to receive the Dataset Origin, since they are the first whose view depends on it. The harness sends the Agent only `agentView(output)`, never the raw output. Keeping this in the Tool definition, next to the output schema, means a new Tool cannot ship without deciding it.
 
 ### Where numbers come from
 
@@ -88,19 +88,34 @@ Every pharmacometric number is computed in R (ADR-0001, ADR-0004, D25), includin
 
 ## Modules of `@pkh/harness` (milestone 2)
 
-To be confirmed in the milestone 2 spec.
+Confirmed in the milestone 2 spec (issue #18). The "May depend on" column is enforced through `MODULE_LAYERS`, which the spec filled in before most of these modules exist.
 
-| Module | Owns |
-|---|---|
-| `providers` | One provider interface (streamed turns, tool calls, usage), with Anthropic, OpenAI and OpenAI-compatible connections over the vendors' own kits (D28, D29, ADR-0005). Credentials and Sign in with ChatGPT. |
-| `agent` | The agent loop (D32): turns, one Tool call at a time through core's runner, validation of calls against Tool schemas, cancellation, token and cost counting with a spending limit. |
-| `policy` | Permission Modes (D15, D30), the data boundary (only `agentView` output reaches the Agent), approvals for shell commands and destructive actions, and the provenance check (D20). |
-| `playbooks` | Loading Playbooks: names and descriptions into the system prompt, full text on demand (D24). |
-| `conversation` | System prompt and its version, transcripts saved to the Project (D33), and compaction from Project records (D31). |
+| Module | Owns | May depend on |
+|---|---|---|
+| `providers` | One provider interface (streamed turns, tool calls, usage), with Anthropic, OpenAI and OpenAI-compatible connections over the vendors' own kits (D28, D29, ADR-0005). Facts about each language model (tool-use strength, prices, context window). Credentials, Sign in with ChatGPT, and the user's pk-harness settings file (last provider and language model, price overrides), all outside Projects. | none |
+| `playbooks` | Reading Playbooks from a folder: the catalogue (name, one-line description, version) and full text on demand (D24). | none |
+| `policy` | The data boundary, turning a Run into what the Agent may see (ADR-0002), and Permission Modes (D15, D30, D32): given the mode, the Project's Dataset Origin and a requested action, decide allow, ask or deny; lock patient-derived Projects to Strict. | none |
+| `provenance` | The provenance check (D20): which numbers in an Agent answer trace to what the Agent was shown, and the one shape of misbehaviour events (untraced numbers, shell commands, reads of the Dataset file). | none |
+| `conversation` | The versioned system prompt with the Playbook catalogue, transcripts saved to the Project (D33), and compaction from Project records (D31). | `providers`, `playbooks`, `policy`, `provenance` |
+| `agent` | Sessions and the agent loop (D19, D32): turns, one Tool call at a time through core's runner, cancellation, token and cost counting with a spending limit, the harness actions, and the event stream the UI consumes. | `providers`, `playbooks`, `policy`, `provenance`, `conversation` |
 
-`providers` is built (M2-1, issue #14) and depends on no other module. Its entry points are `index.ts` (the provider-neutral contract and `connect`) and `credentials.ts` (the API-key store in the user's configuration directory). Anthropic connects over the Messages API, OpenAI over the Responses API (which Sign in with ChatGPT also speaks), and OpenAI-compatible services over Chat Completions. Its tests replay HTTP exchanges through the kits' `fetch` option and check the request sent as well as the response parsed. The first exchanges were written by hand from each vendor's documented wire format (each fixture's `source` says which); running the tests with `PKH_RECORD=1` and real API keys replaces them with live recordings.
+`provenance` is split out of `policy`, where the first plan put it: matching numbers against Run outputs knows nothing of modes or approvals, and inside `policy` it would make one module two unrelated things.
 
-The terminal UI lives in `@pkh/cli` and talks to `harness` through an event stream, so a GUI can later replace it without touching the loop.
+`providers` is built (M2-1, issue #14). Its entry points are `index.ts` (the provider-neutral contract and `connect`) and `credentials.ts` (the API-key store in the user's configuration directory). Anthropic connects over the Messages API, OpenAI over the Responses API (which Sign in with ChatGPT also speaks), and OpenAI-compatible services over Chat Completions. Its tests replay HTTP exchanges through the kits' `fetch` option and check the request sent as well as the response parsed. The first exchanges were written by hand from each vendor's documented wire format (each fixture's `source` says which); running the tests with `PKH_RECORD=1` and real API keys replaces them with live recordings.
+
+### The Agent's tool list
+
+- **Tools** come from core's registry, each sent as a provider tool definition built from its name, description and input JSON Schema (D19). Core's runner validates every call's input with the Tool's own schema, so the loop does not validate again: it returns invalid JSON, unknown names and `ToolInputError` to the language model as error results.
+- **Harness actions** are the loop's own entries, which produce no numbers and are not Tools: `read_playbook`, and `run_shell` in Open mode only. Their names use underscores so they never collide with kebab-case Tool names.
+- For each Tool call the Agent receives the Run id, status, summary and `agentView(output)`, or a failed Run's error message; never the raw output.
+
+### The session event stream
+
+`@pkh/cli` (and later the GUI) opens a session through `harness`'s entry point and reads an async stream of events: text deltas, Tool calls started and finished with their Run ids, approval requests the UI answers, usage and cost, misbehaviour, compaction, turn end and errors. The loop never prints and never imports Ink (D26), so a GUI can replace the terminal UI without touching the loop, and the reliability benchmark drives the same stream headless.
+
+### What milestone 2 adds to `@pkh/core`
+
+Each change is owned by one unit, named in its PLAN.md row: the Project's Dataset Origin and a `destructive` flag on the Tool contract (M2-4), committing non-Run files such as transcripts (M2-8), the warm per-Project R process (M2-9), and a pre-import Profile of the original file (M2-11).
 
 ## The R package
 

@@ -27,7 +27,8 @@ const LAYERS = {
 /**
  * Module layering inside a package: each module may depend only on the modules
  * listed. Modules not listed are unconstrained until added here; add each one
- * when you create it (docs/ARCHITECTURE.md lists the plan).
+ * when you create it, or in the milestone spec that plans it (docs/ARCHITECTURE.md
+ * lists the plan).
  */
 const MODULE_LAYERS = {
   core: {
@@ -41,6 +42,11 @@ const MODULE_LAYERS = {
   },
   harness: {
     providers: [],
+    playbooks: [],
+    policy: [],
+    provenance: [],
+    conversation: ["providers", "playbooks", "policy", "provenance"],
+    agent: ["providers", "playbooks", "policy", "provenance", "conversation"],
   },
   cli: {
     commands: [],
