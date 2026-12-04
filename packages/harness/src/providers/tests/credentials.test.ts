@@ -113,6 +113,7 @@ describe("credentials", () => {
       service: "openai",
       languageModel: "gpt-6.2-astra",
       toolUse: "strong",
+      price: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
     });
   });
 });
