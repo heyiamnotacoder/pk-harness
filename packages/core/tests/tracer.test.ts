@@ -90,13 +90,13 @@ describe.runIf(inject("rAvailable"))("from a public CSV to a committed NCA Run",
   });
 
   test("nca computes Cmax, Tmax and AUClast per subject in R, with units", async () => {
-    const run = await runner.run(project, "nca", {});
+    const run = await runner.run(project, "nca", { aucMethod: "linear" });
     expect(run.status, run.error?.message).toBe("succeeded");
     const output = run.output as {
       units: Record<string, string>;
       subjects: { id: number; cmax: number; tmax: number; auclast: number }[];
     };
-    expect(output.units).toEqual({ cmax: "mg/L", tmax: "h", auclast: "h*mg/L" });
+    expect(output.units).toMatchObject({ cmax: "mg/L", tmax: "h", auclast: "h*mg/L" });
     expect(output.subjects.map((s) => s.id)).toEqual(reference.map((s) => s.id));
     output.subjects.forEach((subject, index) => {
       const expected = reference[index];
@@ -119,7 +119,7 @@ describe.runIf(inject("rAvailable"))("from a public CSV to a committed NCA Run",
 
   test("each Run is one readable commit holding its record", async () => {
     expect((await git(project.root, "log", "--format=%s")).split("\n")).toEqual([
-      "Run 0002 nca: Cmax, Tmax and AUClast for 12 subjects",
+      "Run 0002 nca: Single-dose NCA (extravascular, linear) for 12 subjects, 3 flagged",
       "Run 0001 import-dataset: Imported 12 subjects, 12 doses and 132 observations (public)",
       "Create pk-harness Project",
     ]);

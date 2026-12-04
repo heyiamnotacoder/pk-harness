@@ -47,6 +47,15 @@ test("a Tool run outside a Project fails with a clear message", async () => {
   expect(result.stderr).toMatch(/is not inside a pk-harness Project. Run `pkh init`/);
 });
 
+test("pkh nca rejects malformed or repeated --lambda-z before running anything", async () => {
+  const dir = tmpdir();
+  const empty = await pkh(dir, "nca", "--lambda-z", "1=8,,24");
+  expect(empty).toMatchObject({ code: 1 });
+  expect(empty.stderr).toMatch(/--lambda-z takes a subject ID and times after its dose/);
+  const twice = await pkh(dir, "nca", "--lambda-z", "1=8,12,24", "--lambda-z", "1=12,16,24");
+  expect(twice.stderr).toMatch(/given twice for subject 1/);
+});
+
 test("pkh doctor reports the setup and changes nothing without confirmation", async () => {
   const library = join(await mkdtemp(join(tmpdir(), "pkh-cli-doctor-")), "R");
   const { code, stdout } = await pkhWith({ PKH_R_LIBRARY: library }, tmpdir(), "doctor");
@@ -89,11 +98,17 @@ describe.runIf(inject("rAvailable"))("init, import and nca", () => {
     expect(imported.stderr).toBe("");
     expect(imported.stdout).toMatch(/\nRun 0001 import-dataset: Imported 12 subjects/);
 
-    const nca = await pkh(dir, "nca");
+    const nca = await pkh(dir, "nca", "--auc-method", "linear", "--lambda-z", "1=9.05,12.12,24.37");
     expect(nca.stderr).toBe("");
-    expect(nca.stdout).toMatch(/^Run 0002 nca: Cmax, Tmax and AUClast for 12 subjects/);
-    expect(nca.stdout).toMatch(/ID\s+Cmax \(mg\/L\)\s+Tmax \(h\)\s+AUClast \(h\*mg\/L\)/);
-    expect(nca.stdout).toMatch(/\n1\s+10\.5\s+1\.12\s+148\.92\n/);
+    expect(nca.stdout).toMatch(
+      /^Run 0002 nca: Single-dose NCA \(extravascular, linear\) for 12 subjects/,
+    );
+    expect(nca.stdout).toMatch(
+      /ID\s+Cmax \(mg\/L\)\s+Tmax \(h\)\s+AUClast \(h\*mg\/L\).*CL\/F \(L\/h\)/,
+    );
+    expect(nca.stdout).toMatch(/\n1\s+10\.5\s+1\.12\s+148\.92\s/);
+    expect(nca.stdout).toMatch(/\n1\s+3 \(user\)\s+9\.05–24\.37/);
+    expect(nca.stdout).toMatch(/\nCL\/F \(L\/h\)\s+12\s/);
   });
 });
 

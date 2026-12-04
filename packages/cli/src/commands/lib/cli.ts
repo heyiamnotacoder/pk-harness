@@ -17,8 +17,10 @@ import {
 } from "@pkh/core";
 import { doctor } from "./doctor.ts";
 import { formatImportPreview, formatRun } from "./format.ts";
-import { parseImportOptions, UsageError, type ImportOptions } from "./import-options.ts";
+import { parseImportOptions, type ImportOptions } from "./import-options.ts";
 import type { CliIo } from "./io.ts";
+import { parseNcaOptions } from "./nca-options.ts";
+import { UsageError } from "./usage.ts";
 
 const USAGE = `Usage: pkh <command> [options]
 
@@ -34,7 +36,13 @@ Commands:
       --keep <column>      Keep a column flagged as a suspected Identifier.
       --date-order <dmy|mdy>  Day or month first, for dates like 02/03/2024.
       -y, --yes            Import without asking once nothing is left to decide.
-  nca                    Cmax, Tmax and AUClast per subject (PKNCA, linear trapezoidal).
+  nca                    Single-dose NCA per subject with PKNCA: Cmax, Tmax, AUClast, AUCinf,
+                         AUC%extrapolated, half-life, λz, CL and Vz, then summary statistics.
+      --route <route>      extravascular (default; CL/F and Vz/F) or iv-bolus.
+      --auc-method <m>     linear-up-log-down (default) or linear.
+      --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
+                           the dose (at least 3);
+                           repeat per subject. Other subjects use PKNCA's automatic rule.
   doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
       -y, --yes            Apply the offered fixes without asking.
 
@@ -65,8 +73,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       case "doctor":
         return await doctor(rest, io);
       case "nca":
-        parseArgs({ args: [...rest], options: {}, strict: true });
-        return await runTool("nca", {}, io);
+        return await runTool("nca", parseNcaOptions(rest), io);
       default:
         io.stderr(`Unknown command "${command}".\n\n${USAGE}`);
         return 1;
