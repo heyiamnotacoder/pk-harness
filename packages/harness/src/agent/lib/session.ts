@@ -51,13 +51,16 @@ export interface SessionOptions {
 export interface Session {
   /**
    * Send a user message and read the turn's events as they happen; the last
-   * is always `turn_end`. One turn at a time: a second `send` while a turn is
-   * running fails. Stopping the iteration early cancels the turn.
+   * is always `turn_end`. The turn starts when its events are first read. One
+   * turn at a time: reading a second `send` while a turn runs fails. Stopping
+   * the iteration early cancels the turn. A turn that ends without an answer
+   * leaves its user message in the conversation; providers take consecutive
+   * user messages as one.
    */
   send(text: string): AsyncIterable<SessionEvent>;
   /** Answer the turn's open approval request. */
   answer(requestId: string, answer: ApprovalAnswer): void;
-  /** Cancel the running turn: its streamed response, a running Tool and any open approval. */
+  /** Cancel the running turn: its streamed response, a running Tool and any open approval. Does nothing between turns. */
   cancel(): void;
   /** Tokens and cost so far. */
   readonly usage: SessionUsage;
@@ -71,7 +74,7 @@ export function openSession(options: SessionOptions): Session {
 /** A language model weak at tool use may make this many invalid calls in a row before the turn ends. */
 const INVALID_CALLS_IN_A_ROW = 3;
 
-const CANCELLED_BEFORE_RUN = "The user cancelled before this call ran.";
+const CANCELLED_BEFORE_RUN = "The user cancelled the turn before this call finished.";
 
 interface OpenApproval {
   readonly id: string;
@@ -85,6 +88,8 @@ interface OpenCalls {
   readonly results: ToolResult[];
 }
 
+type NotRunReason = Extract<ToolCallOutcome, { kind: "not_run" }>["reason"];
+
 interface CallResult {
   readonly result: ToolResult;
   readonly outcome: ToolCallOutcome;
@@ -96,7 +101,8 @@ class AgentSession implements Session {
   readonly #usage: UsageCounter;
   readonly #messages: Message[] = [];
   #spendingLimit: number | undefined;
-  #turn: AbortController | undefined;
+  /** Aborts the running turn; set while a turn runs. */
+  #turnAbort: AbortController | undefined;
   #openCalls: OpenCalls | undefined;
   #approval: OpenApproval | undefined;
   #approvalCount = 0;
@@ -122,7 +128,7 @@ class AgentSession implements Session {
   }
 
   cancel(): void {
-    this.#turn?.abort();
+    this.#turnAbort?.abort();
   }
 
   answer(requestId: string, answer: ApprovalAnswer): void {
@@ -144,11 +150,11 @@ class AgentSession implements Session {
   }
 
   async *#turnEvents(text: string): AsyncGenerator<SessionEvent> {
-    if (this.#turn !== undefined) {
+    if (this.#turnAbort !== undefined) {
       throw new Error("A turn is already running: read it to its turn_end, or cancel it.");
     }
     const controller = new AbortController();
-    this.#turn = controller;
+    this.#turnAbort = controller;
     try {
       if (this.#spendingLimit !== undefined && !this.#usage.priced && !this.#warnedUnenforceable) {
         this.#warnedUnenforceable = true;
@@ -183,7 +189,7 @@ class AgentSession implements Session {
       // Also reached when the reader stops early: stop whatever is still running.
       controller.abort();
       this.#closeOpenCalls("Not run: the turn ended first.");
-      this.#turn = undefined;
+      this.#turnAbort = undefined;
     }
   }
 
@@ -207,14 +213,16 @@ class AgentSession implements Session {
       }
       if (turn === undefined) throw new Error("The provider ended the turn without finishing it.");
 
+      // From here every tool call of the turn needs a result before the next message.
       this.#messages.push(assistantMessage(turn));
+      if (turn.toolCalls.length > 0) this.#openCalls = { calls: turn.toolCalls, results: [] };
       if (turn.usage !== null) {
         this.#usage.add(turn.usage);
         yield { type: "usage", request: turn.usage, total: this.#usage.total };
       }
       if (isCancelled(signal)) return "cancelled";
-      if (turn.toolCalls.length === 0) return endReason(turn);
-      this.#openCalls = { calls: turn.toolCalls, results: [] };
+      const open = this.#openCalls;
+      if (open === undefined) return endReason(turn);
       if (turn.stopReason === "max_tokens") {
         this.#closeOpenCalls(
           "Not run: your answer reached the output limit before this call was complete.",
@@ -227,7 +235,7 @@ class AgentSession implements Session {
         if (isCancelled(signal)) return "cancelled";
         yield { type: "tool_call_started", callId: call.id, name: call.name, input: call.input };
         const { result, outcome } = yield* this.#runCall(call, signal);
-        this.#openCalls.results.push(result);
+        open.results.push(result);
         yield { type: "tool_call_finished", callId: call.id, name: call.name, outcome };
 
         if (outcome.kind === "not_run" && outcome.reason === "invalid") {
@@ -238,15 +246,13 @@ class AgentSession implements Session {
               code: "invalid_tool_call",
               message: `${connection.info.languageModel} is weak at tool use and made an invalid call (${String(invalidInARow)} in a row; the turn ends at ${String(INVALID_CALLS_IN_A_ROW)}).`,
             };
+            if (invalidInARow >= INVALID_CALLS_IN_A_ROW) return "invalid_tool_calls";
           }
         } else if (outcome.kind === "run") {
           invalidInARow = 0;
         }
       }
       this.#closeOpenCalls("Not run.");
-      if (connection.info.toolUse === "weak" && invalidInARow >= INVALID_CALLS_IN_A_ROW) {
-        return "invalid_tool_calls";
-      }
     }
   }
 
@@ -268,10 +274,7 @@ class AgentSession implements Session {
   }
 
   async *#runCall(call: ToolCall, signal: AbortSignal): AsyncGenerator<SessionEvent, CallResult> {
-    const notRun = (
-      reason: "invalid" | "denied" | "declined" | "cancelled",
-      message: string,
-    ): CallResult => ({
+    const notRun = (reason: NotRunReason, message: string): CallResult => ({
       result: { callId: call.id, content: message, isError: true },
       outcome: { kind: "not_run", reason, message },
     });
@@ -320,21 +323,21 @@ class AgentSession implements Session {
   ): AsyncGenerator<SessionEvent, ApprovalAnswer | undefined> {
     this.#approvalCount += 1;
     const id = `approval-${String(this.#approvalCount)}`;
+    let resolveAnswer: (answer: ApprovalAnswer | undefined) => void = () => undefined;
     const answered = new Promise<ApprovalAnswer | undefined>((resolve) => {
-      this.#approval = { id, request, resolve };
-      if (isCancelled(signal)) resolve(undefined);
-      signal.addEventListener(
-        "abort",
-        () => {
-          resolve(undefined);
-        },
-        { once: true },
-      );
+      resolveAnswer = resolve;
     });
+    const onAbort = () => {
+      resolveAnswer(undefined);
+    };
+    this.#approval = { id, request, resolve: resolveAnswer };
+    if (isCancelled(signal)) onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
     try {
       yield { type: "approval_requested", id, request };
       return await answered;
     } finally {
+      signal.removeEventListener("abort", onAbort);
       this.#approval = undefined;
     }
   }

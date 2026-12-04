@@ -242,6 +242,30 @@ describe("cancelling", () => {
     expect(events.at(-1)).toEqual({ type: "turn_end", reason: "cancelled" });
   });
 
+  test("answers every tool call it did not run, so the conversation stays valid", async () => {
+    const { session, connection } = open([
+      { toolCalls: [{ name: "lookup", input: { group: "A" } }] },
+      { text: "Hello again." },
+    ]);
+
+    // Cancel as soon as the turn with the call has arrived, before the call starts.
+    const cancelled = await drain(session, "Look up group A.", (event) => {
+      if (event.type === "usage") session.cancel();
+    });
+    expect(cancelled.at(-1)).toEqual({ type: "turn_end", reason: "cancelled" });
+    expect(await recordedRuns()).toEqual([]);
+
+    await drain(session, "Never mind.");
+    const messages = connection.requests[1]?.messages ?? [];
+    expect(messages.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "tool_results",
+      "user",
+    ]);
+    expect(messages[2]).toMatchObject({ results: [{ callId: "call_1", isError: true }] });
+  });
+
   test("stops a streaming response, and the session carries on", async () => {
     const { session, connection } = open([{ hang: true }, { text: "Hello again." }]);
 

@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { configDirectory, readJsonFile, writePrivateJsonFile } from "./lib/config-files.ts";
+import type { Price } from "./contract.ts";
 import type { PriceTable } from "./lib/prices.ts";
 
 const price = z
@@ -13,7 +14,7 @@ const price = z
     cacheRead: z.number().nonnegative(),
     cacheWrite: z.number().nonnegative(),
   })
-  .strict();
+  .strict() satisfies z.ZodType<Price>;
 
 const settingsFile = z.object({
   version: z.literal(1),

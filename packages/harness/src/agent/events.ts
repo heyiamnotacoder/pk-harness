@@ -21,7 +21,8 @@ export type ToolCallOutcome =
   /**
    * The call did not run and nothing was recorded: its arguments were not valid
    * JSON, it named no Tool or failed the Tool's input schema (`invalid`), policy
-   * refused it (`denied`), or the user declined it (`declined`).
+   * refused it (`denied`), the user declined it (`declined`), or the user
+   * cancelled the turn first (`cancelled`).
    */
   | {
       readonly kind: "not_run";
