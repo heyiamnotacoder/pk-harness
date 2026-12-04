@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DOSE_ROUTES, type DoseRoute } from "../../dataset/index.ts";
 import { pkParameterUnits } from "../../units/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { readProjectDataset } from "./project-dataset.ts";
@@ -6,7 +7,7 @@ import { readProjectDataset } from "./project-dataset.ts";
 /** The Dataset columns NCA sends to R. */
 const NCA_COLUMNS = ["ID", "TIME", "DV", "AMT", "EVID", "MDV"] as const;
 
-const ROUTES = ["extravascular", "iv-bolus"] as const;
+const ROUTES = DOSE_ROUTES;
 const AUC_METHODS = ["linear", "linear-up-log-down"] as const;
 const FLAGS = [
   "lambda-z-not-estimated",
@@ -19,9 +20,9 @@ const input = z
   .object({
     route: z
       .enum(ROUTES)
-      .default("extravascular")
+      .optional()
       .describe(
-        "How the dose was given. iv-bolus back-extrapolates C0 and reports CL and Vz; extravascular (oral and other absorption routes) assumes no drug at the dose time and reports CL/F and Vz/F.",
+        "How the dose was given. iv-bolus back-extrapolates C0 and reports CL and Vz; extravascular (oral and other absorption routes) assumes no drug at the dose time and reports CL/F and Vz/F. Default: the route recorded with the Dataset at import, else extravascular. Must match the recorded route, if there is one.",
       ),
     aucMethod: z
       .enum(AUC_METHODS)
@@ -128,15 +129,26 @@ const output = z.object({
 /** The output of the nca Tool. */
 export type NcaOutput = z.output<typeof output>;
 
+/** The route to analyse with: the one asked for, which must agree with the one recorded at import. */
+function routeFor(asked: DoseRoute | undefined, recorded: DoseRoute | null): DoseRoute {
+  if (asked !== undefined && recorded !== null && asked !== recorded) {
+    throw new Error(
+      `The Dataset records the route ${recorded}; run NCA without a route, or re-import the Dataset with the route ${asked}.`,
+    );
+  }
+  return asked ?? recorded ?? "extravascular";
+}
+
 export const nca = defineTool({
   name: "nca",
   description:
     "Single-dose non-compartmental analysis of the Project's Dataset with PKNCA. Per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses), with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects.",
-  version: "0.2.0",
+  version: "0.2.1",
   input,
   output,
   async execute(input, { project, r, signal }) {
     const { dataset, fingerprint } = await readProjectDataset(project);
+    const route = routeFor(input.route, dataset.route);
     const unitOf = (name: string) => {
       const unit = dataset.columns.find((column) => column.name === name)?.unit;
       if (unit === undefined || unit === null)
@@ -151,7 +163,7 @@ export const nca = defineTool({
         "nca",
         {
           data,
-          route: input.route,
+          route,
           aucMethod: input.aucMethod,
           lambdaZPoints: input.lambdaZPoints,
           units: { dose: dose.symbol, doseBasis: units.doseBasis.symbol },
@@ -159,11 +171,11 @@ export const nca = defineTool({
         signal === undefined ? {} : { signal },
       ),
     );
-    const extravascular = input.route === "extravascular";
+    const extravascular = route === "extravascular";
     const flagged = result.subjects.filter((s) => s.flags.length > 0).length;
     return {
       output: {
-        route: input.route,
+        route,
         aucMethod: input.aucMethod,
         labels: extravascular ? { cl: "CL/F", vz: "Vz/F" } : { cl: "CL", vz: "Vz" },
         units: {
@@ -181,7 +193,7 @@ export const nca = defineTool({
         subjects: result.subjects,
         summary: result.summary,
       },
-      summary: `Single-dose NCA (${input.route}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${String(flagged)} flagged`,
+      summary: `Single-dose NCA (${route}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${String(flagged)} flagged`,
       datasetFingerprint: fingerprint,
     };
   },

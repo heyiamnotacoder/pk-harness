@@ -61,10 +61,11 @@ export function formatImportPreview(preview: ImportDatasetPreview): string {
     parts.push("", "Problems to fix first:", ...preview.problems.map((p) => `  ${p}`));
   }
   if (preview.dataset !== null) {
-    const { subjects, doses, observations, columns } = preview.dataset;
+    const { subjects, doses, observations, blq, columns } = preview.dataset;
+    const belowLloq = blq > 0 ? ` (${String(blq)} below the LLOQ)` : "";
     parts.push(
       "",
-      `Dataset to write: ${String(subjects)} subjects, ${String(doses)} doses, ${String(observations)} observations.`,
+      `Dataset to write: ${String(subjects)} subjects, ${String(doses)} doses, ${String(observations)} observations${belowLloq}.`,
       `Columns: ${describeColumns(columns)}`,
     );
   }

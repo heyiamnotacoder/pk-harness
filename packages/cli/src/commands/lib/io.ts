@@ -5,4 +5,6 @@ export interface CliIo {
   stderr(text: string): void;
   /** Ask a yes/no question. Absent when nobody can answer, such as when stdin is not a terminal. */
   confirm?(question: string): Promise<boolean>;
+  /** Ask a question with a free answer. Absent when nobody can answer. */
+  ask?(question: string): Promise<string>;
 }

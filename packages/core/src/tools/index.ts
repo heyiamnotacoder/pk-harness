@@ -7,3 +7,5 @@ export const builtinTools: readonly Tool[] = [importDataset, nca];
 
 export type { ImportDatasetOutput, ImportDatasetPreview } from "./lib/import-dataset.ts";
 export type { NcaOutput } from "./lib/nca.ts";
+export { parseImportMapping } from "./lib/import-mapping.ts";
+export type { ImportMapping } from "./lib/import-mapping.ts";
