@@ -8,13 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
-import {
-  createRunner,
-  initProject,
-  ToolInputError,
-  type Project,
-  type ToolRunner,
-} from "@pkh/core";
+import { createRunner, initProject, type Project, type ToolRunner } from "@pkh/core";
 
 const git = async (cwd: string, ...args: string[]) =>
   (await promisify(execFile)("git", args, { cwd })).stdout.trim();
@@ -134,19 +128,7 @@ describe.runIf(inject("rAvailable"))("from a public CSV to a committed NCA Run",
   });
 });
 
-describe("import-dataset refuses what it cannot handle yet", () => {
-  test("patient-derived Datasets are refused before anything runs", async () => {
-    const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-refuse-")));
-    const runner = createRunner({ r: { command: "pkh-r-must-not-start" } });
-    await expect(
-      runner.run(project, "import-dataset", { ...theophyllineImport, origin: "patient-derived" }),
-    ).rejects.toThrow(ToolInputError);
-    await expect(
-      runner.run(project, "import-dataset", { ...theophyllineImport, origin: "patient-derived" }),
-    ).rejects.toThrow(/Patient-derived Datasets cannot be imported yet/);
-    expect(await git(project.root, "log", "--format=%s")).toBe("Create pk-harness Project");
-  });
-
+describe("import-dataset refuses a Dataset it cannot build", () => {
   test("a column without a unit fails the Run and leaves no Dataset", async () => {
     const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-units-")));
     const runner = createRunner();

@@ -1,4 +1,4 @@
-import type { ImportDatasetOutput, NcaOutput, RunRecord } from "@pkh/core";
+import type { ImportDatasetOutput, ImportDatasetPreview, NcaOutput, RunRecord } from "@pkh/core";
 
 const display = new Intl.NumberFormat("en", { maximumSignificantDigits: 5, useGrouping: false });
 
@@ -19,9 +19,60 @@ export function table(header: readonly string[], rows: readonly (readonly string
   return [line(header), ...rows.map(line)].join("\n");
 }
 
+function describeColumns(
+  columns: readonly { readonly name: string; readonly unit: string | null }[],
+): string {
+  return columns.map((c) => (c.unit === null ? c.name : `${c.name} (${c.unit})`)).join(", ");
+}
+
+function indent(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => `  ${line}`)
+    .join("\n");
+}
+
+/** The de-identification preview of `pkh import`, shown before anything is written. */
+export function formatImportPreview(preview: ImportDatasetPreview): string {
+  const parts = ["De-identification preview (nothing has been written yet):"];
+  if (preview.changes.length > 0) {
+    parts.push(
+      indent(
+        table(
+          ["Column", "Action", "Detail"],
+          preview.changes.map((c) => [c.column, c.action, c.detail]),
+        ),
+      ),
+    );
+  }
+  if (preview.suspected.length > 0) {
+    parts.push(
+      "",
+      "Columns that look like Identifiers (decide with --drop COLUMN or --keep COLUMN):",
+      indent(
+        table(
+          ["Column", "Why"],
+          preview.suspected.map((s) => [s.column, s.reason]),
+        ),
+      ),
+    );
+  }
+  if (preview.problems.length > 0) {
+    parts.push("", "Problems to fix first:", ...preview.problems.map((p) => `  ${p}`));
+  }
+  if (preview.dataset !== null) {
+    const { subjects, doses, observations, columns } = preview.dataset;
+    parts.push(
+      "",
+      `Dataset to write: ${String(subjects)} subjects, ${String(doses)} doses, ${String(observations)} observations.`,
+      `Columns: ${describeColumns(columns)}`,
+    );
+  }
+  return `${parts.join("\n")}\n`;
+}
+
 function formatImport(output: ImportDatasetOutput): string {
-  const columns = output.columns.map((c) => (c.unit === null ? c.name : `${c.name} (${c.unit})`));
-  return `Columns: ${columns.join(", ")}\nOriginal file fingerprint: ${output.sourceFingerprint}\n`;
+  return `Columns: ${describeColumns(output.columns)}\nOriginal file fingerprint: ${output.sourceFingerprint}\n`;
 }
 
 type NcaSubject = NcaOutput["subjects"][number];

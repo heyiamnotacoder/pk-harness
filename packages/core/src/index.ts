@@ -48,9 +48,11 @@ export {
   defineTool,
   ToolInputError,
   ToolOutputError,
+  ToolPreviewError,
   UnknownToolError,
 } from "./tool/index.ts";
 export type {
+  PreviewContext,
   RunOptions,
   Tool,
   ToolContext,
@@ -72,4 +74,4 @@ export type {
 } from "./doctor/index.ts";
 export { DATASET_ORIGINS, STANDARD_COLUMNS } from "./dataset/index.ts";
 export type { DatasetOrigin, StandardColumn } from "./dataset/index.ts";
-export type { ImportDatasetOutput, NcaOutput } from "./tools/index.ts";
+export type { ImportDatasetOutput, ImportDatasetPreview, NcaOutput } from "./tools/index.ts";

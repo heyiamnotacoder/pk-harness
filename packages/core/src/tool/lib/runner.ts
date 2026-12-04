@@ -1,6 +1,6 @@
 import type { Project, ProjectFile, RunDraft, RunRecord } from "../../project/index.ts";
 import type { RCallOptions, REngineVersions, RSession } from "../../rbridge/index.ts";
-import type { ToolContext } from "./contract.ts";
+import type { PreparedCall, Tool, ToolContext } from "./contract.ts";
 import type { ToolRegistry } from "./registry.ts";
 
 export interface ToolRunnerOptions {
@@ -27,12 +27,29 @@ export interface ToolRunner {
    * and nothing else in the Project changes.
    */
   run(project: Project, toolName: string, input: unknown, options?: RunOptions): Promise<RunRecord>;
+  /**
+   * Validate the input and show what the Tool would do, without running it:
+   * nothing is written, nothing recorded and R is not started. Throws
+   * ToolInputError for invalid input, and ToolPreviewError when the Tool has
+   * no preview or its preview fails.
+   */
+  preview(
+    project: Project,
+    toolName: string,
+    input: unknown,
+    options?: RunOptions,
+  ): Promise<unknown>;
   /** Stop the R session, if one was started. */
   close(): Promise<void>;
 }
 
 export class UnknownToolError extends Error {
   override readonly name = "UnknownToolError";
+}
+
+/** A Tool could not show a preview; the message says why. */
+export class ToolPreviewError extends Error {
+  override readonly name = "ToolPreviewError";
 }
 
 export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
@@ -45,17 +62,38 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
     return session.call(method, params, callOptions);
   }
 
+  function prepare(toolName: string, rawInput: unknown): { tool: Tool; call: PreparedCall } {
+    const tool = options.tools.get(toolName);
+    if (tool === undefined) {
+      const known = options.tools
+        .list()
+        .map((t) => t.name)
+        .join(", ");
+      throw new UnknownToolError(`There is no Tool named "${toolName}". Tools: ${known}.`);
+    }
+    return { tool, call: tool.prepare(rawInput) };
+  }
+
   return {
-    async run(project, toolName, rawInput, runOptions = {}) {
-      const tool = options.tools.get(toolName);
-      if (tool === undefined) {
-        const known = options.tools
-          .list()
-          .map((t) => t.name)
-          .join(", ");
-        throw new UnknownToolError(`There is no Tool named "${toolName}". Tools: ${known}.`);
+    async preview(project, toolName, rawInput, runOptions = {}) {
+      const { tool, call } = prepare(toolName, rawInput);
+      if (call.preview === undefined) {
+        throw new ToolPreviewError(`${tool.name} has no preview: run it directly.`);
       }
-      const call = tool.prepare(rawInput);
+      try {
+        return await call.preview({
+          project,
+          ...(runOptions.signal === undefined ? {} : { signal: runOptions.signal }),
+        });
+      } catch (error) {
+        throw new ToolPreviewError(error instanceof Error ? error.message : String(error), {
+          cause: error,
+        });
+      }
+    },
+
+    async run(project, toolName, rawInput, runOptions = {}) {
+      const { tool, call } = prepare(toolName, rawInput);
 
       let usedR = false;
       const context: ToolContext = {

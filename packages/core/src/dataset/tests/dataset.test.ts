@@ -109,7 +109,7 @@ describe("buildDataset", () => {
     ]);
   });
 
-  test("reports non-numeric values, subjects without a dose and times that go backwards", () => {
+  test("reports non-numeric values without quoting them, subjects without a dose and times that go backwards", () => {
     const table: Table = {
       columns: ["ID", "TIME", "DV", "AMT"],
       rows: [
@@ -120,7 +120,7 @@ describe("buildDataset", () => {
       ],
     };
     expect(problemsOf(table, { ...options, units: { TIME: "h", DV: "mg/L", AMT: "mg" } })).toEqual([
-      'Row 2, column DV: "high" is not a number.',
+      "Row 2, column DV is not a number.",
       "Subject 1: TIME goes backwards at row 3 (1 after 2).",
       "Subject 2 has no dose record.",
     ]);
@@ -153,6 +153,23 @@ describe("reading a source file", () => {
     expect(await readTable(tsv)).toEqual({ columns: ["ID", "TIME"], rows: [["1", "0"]] });
     expect(await fingerprintFile(tsv)).toBe(
       "sha256:54db9d878abd03dc07112c04c81c4ee239874ac6f350dd61de632dbedc218fcd",
+    );
+  });
+
+  test("explains an unreadable file without its path or its contents, which may hold Identifiers", async () => {
+    const dir = join(await mkdtemp(join(tmpdir(), "pkh-dataset-")), "Ravi Kumar");
+    const broken = join(`${dir}.csv`);
+    await writeFile(broken, 'ID,NAME\n1,Ravi "RK" Kumar\n');
+    await expect(readTable(broken)).rejects.toThrow(
+      new DatasetError([
+        "The file is not a valid CSV or TSV table (INVALID_OPENING_QUOTE, line 2).",
+      ]),
+    );
+    await expect(readTable(join(dir, "missing.csv"))).rejects.toThrow(
+      new DatasetError(["The file could not be read (ENOENT)."]),
+    );
+    await expect(fingerprintFile(join(dir, "missing.csv"))).rejects.toThrow(
+      new DatasetError(["The file could not be read (ENOENT)."]),
     );
   });
 });
