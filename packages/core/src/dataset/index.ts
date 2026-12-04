@@ -16,7 +16,12 @@ export type {
   SingleDose,
   StandardColumn,
 } from "./lib/dataset.ts";
-export { decodeDataset, encodeDataset, fingerprintDataset } from "./lib/storage.ts";
+export {
+  decodeDataset,
+  decodeDatasetOrigin,
+  encodeDataset,
+  fingerprintDataset,
+} from "./lib/storage.ts";
 export type { EncodedDataset } from "./lib/storage.ts";
 export { fingerprintFile, readTable } from "./lib/table.ts";
 export type { Table } from "./lib/table.ts";

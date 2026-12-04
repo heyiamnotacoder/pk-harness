@@ -4,6 +4,8 @@
 import type {
   ApprovalAnswer,
   ConnectionInfo,
+  ModeEvent,
+  PermissionMode,
   Session,
   SessionEvent,
   SessionUsage,
@@ -41,6 +43,9 @@ export class ScriptedSession implements Session {
   cancels = 0;
   usage: SessionUsage = NO_USAGE;
   spendingLimit: number | undefined;
+  mode: PermissionMode = "strict";
+  /** When set, the Project is locked to Strict mode for this reason. */
+  lockReason: string | undefined;
   readonly #turns: ScriptedTurn[];
   readonly #waiting = new Set<() => void>();
 
@@ -59,6 +64,14 @@ export class ScriptedSession implements Session {
   answer(id: string, answer: ApprovalAnswer): void {
     this.answers.push({ id, answer });
     this.#wake();
+  }
+
+  setMode(mode: PermissionMode): Promise<ModeEvent> {
+    if (mode === "open" && this.lockReason !== undefined) {
+      return Promise.resolve({ type: "mode_refused", requested: mode, reason: this.lockReason });
+    }
+    this.mode = mode;
+    return Promise.resolve({ type: "mode_changed", mode, cause: "user" });
   }
 
   cancel(): void {
