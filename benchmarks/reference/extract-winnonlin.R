@@ -16,7 +16,9 @@ cases <- list(
   list(from = "Theoph_Linear", to = "theophylline-linear", extra = c("Cl_F_obs", "Vz_F_obs")),
   list(from = "Theoph_Log", to = "theophylline-log", extra = c("Cl_F_obs", "Vz_F_obs")),
   list(from = "Indometh_Linear", to = "indomethacin-linear", extra = c("C0", "Cl_obs", "Vz_obs")),
-  list(from = "Indometh_Log", to = "indomethacin-log", extra = c("C0", "Cl_obs", "Vz_obs"))
+  list(from = "Indometh_Log", to = "indomethacin-log", extra = c("C0", "Cl_obs", "Vz_obs")),
+  list(from = "Indometh_Linear_Infusion", to = "indomethacin-infusion-linear", extra = c("Cl_obs", "Vz_obs")),
+  list(from = "Indometh_Log_Infusion", to = "indomethacin-infusion-log", extra = c("Cl_obs", "Vz_obs"))
 )
 for (case in cases) {
   table <- utils::read.csv(

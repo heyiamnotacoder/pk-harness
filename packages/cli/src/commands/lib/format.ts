@@ -77,7 +77,7 @@ function formatImport(output: ImportDatasetOutput): string {
 }
 
 type NcaSubject = NcaOutput["subjects"][number];
-type NcaParameter = keyof NcaOutput["units"];
+type Statistics = NcaOutput["summary"]["cmax"];
 
 function formatFlags(subject: NcaSubject, criteria: NcaOutput["fitCriteria"]): string {
   const text: Record<NcaSubject["flags"][number], string> = {
@@ -85,33 +85,87 @@ function formatFlags(subject: NcaSubject, criteria: NcaOutput["fitCriteria"]): s
     "adj-r-squared-low": `adj. R² < ${show(criteria.minAdjRSquared)}`,
     "span-ratio-short": `span ratio < ${show(criteria.minSpanRatio)}`,
     "auc-extrapolation-high": `AUC%extrap > ${show(criteria.maxAucPctExtrap)}%`,
+    "auctau-extrapolated": "AUCτ extrapolated past the last sample",
   };
   return subject.flags.map((flag) => text[flag]).join("; ");
 }
 
+/** One reported parameter: its heading, and its value per subject and across subjects. */
+interface NcaColumn {
+  readonly heading: string;
+  readonly values: readonly (number | null)[];
+  readonly statistics: Statistics;
+}
+
+/** The columns of either regimen's results, in the order given. */
+function columnsOf<K extends string>(
+  parameters: readonly (readonly [K, string])[],
+  output: {
+    readonly units: Readonly<Record<K, string>>;
+    readonly subjects: readonly Readonly<Record<K, number | null>>[];
+    readonly summary: Readonly<Record<K, Statistics>>;
+  },
+): NcaColumn[] {
+  return parameters.map(([parameter, name]) => {
+    const unit = output.units[parameter];
+    return {
+      // Dimensionless ratios ("1") are shown without a unit.
+      heading: unit === "1" ? name : `${name} (${unit})`,
+      values: output.subjects.map((s) => s[parameter]),
+      statistics: output.summary[parameter],
+    };
+  });
+}
+
+function ncaColumns(output: NcaOutput): NcaColumn[] {
+  const { labels } = output;
+  if (output.regimen === "single-dose") {
+    return columnsOf(
+      [
+        ["cmax", "Cmax"],
+        ["tmax", "Tmax"],
+        ["auclast", "AUClast"],
+        ["aucinf", "AUCinf"],
+        ["aucPctExtrap", "AUC%extrap"],
+        ["halfLife", "t½"],
+        ["lambdaZ", "λz"],
+        ["cl", labels.cl],
+        ["vz", labels.vz],
+      ],
+      output,
+    );
+  }
+  return columnsOf(
+    [
+      ["cmax", "Cmax"],
+      ["tmax", "Tmax"],
+      ["cmin", "Cmin"],
+      ["ctau", "Cτ"],
+      ["auctau", "AUCτ"],
+      ["cavg", "Cavg"],
+      ["fluctuation", "Fluctuation"],
+      ["swing", "Swing"],
+      ["halfLife", "t½"],
+      ["lambdaZ", "λz"],
+      ["accumulationIndex", "Accumulation index"],
+      ["cl", labels.cl],
+      ["vz", labels.vz],
+    ],
+    output,
+  );
+}
+
 function formatNca(output: NcaOutput): string {
-  const { units, labels } = output;
-  const parameters: readonly (readonly [NcaParameter, string])[] = [
-    ["cmax", "Cmax"],
-    ["tmax", "Tmax"],
-    ["auclast", "AUClast"],
-    ["aucinf", "AUCinf"],
-    ["aucPctExtrap", "AUC%extrap"],
-    ["halfLife", "t½"],
-    ["lambdaZ", "λz"],
-    ["cl", labels.cl],
-    ["vz", labels.vz],
-  ];
-  const named = (parameter: NcaParameter, name: string) => `${name} (${units[parameter]})`;
+  const columns = ncaColumns(output);
   const results = table(
-    ["ID", ...parameters.map(([parameter, name]) => named(parameter, name))],
-    output.subjects.map((s) => [
+    ["ID", ...columns.map((column) => column.heading)],
+    output.subjects.map((s, row) => [
       String(s.id),
-      ...parameters.map(([parameter]) => show(s[parameter])),
+      ...columns.map((column) => show(column.values[row] ?? null)),
     ]),
   );
   const fits = table(
-    ["ID", "λz points", `Fit from–to (${units.tmax})`, "Adj. R²", "Span ratio", "Flags"],
+    ["ID", "λz points", `Fit from–to (${output.units.tmax})`, "Adj. R²", "Span ratio", "Flags"],
     output.subjects.map((s) => {
       const fit = s.lambdaZFit;
       return [
@@ -126,28 +180,34 @@ function formatNca(output: NcaOutput): string {
   );
   const summary = table(
     ["Parameter", "n", "Mean", "SD", "Geo. mean", "CV%", "Geo. CV%", "Median", "Min", "Max"],
-    parameters.map(([parameter, name]) => {
-      const stats = output.summary[parameter];
-      return [
-        named(parameter, name),
-        String(stats.n),
-        ...[
-          stats.mean,
-          stats.sd,
-          stats.geometricMean,
-          stats.cv,
-          stats.geometricCv,
-          stats.median,
-          stats.min,
-          stats.max,
-        ].map(show),
-      ];
-    }),
+    columns.map(({ heading, statistics: stats }) => [
+      heading,
+      String(stats.n),
+      ...[
+        stats.mean,
+        stats.sd,
+        stats.geometricMean,
+        stats.cv,
+        stats.geometricCv,
+        stats.median,
+        stats.min,
+        stats.max,
+      ].map(show),
+    ]),
   );
   const method = output.aucMethod === "linear" ? "linear trapezoidal" : "linear-up/log-down";
+  const time = output.units.tmax;
+  const route =
+    output.infusionDuration === null
+      ? output.route
+      : `${output.route} over ${show(output.infusionDuration)} ${time}`;
+  const context =
+    output.regimen === "steady-state"
+      ? `Steady state over the last dose, tau ${show(output.tau)} ${time}. Route: ${route}. AUC method: ${method}. Times are after the last dose.`
+      : `Route: ${route}. AUC method: ${method}. Times are after the dose.`;
   return (
     [
-      `Route: ${output.route}. AUC method: ${method}. Times are after the dose.`,
+      context,
       results,
       `Terminal phase (λz) fits:\n${fits}`,
       `Summary across subjects:\n${summary}`,

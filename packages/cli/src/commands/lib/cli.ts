@@ -48,7 +48,8 @@ Commands:
                            this amount (in AMT's unit, given with --unit AMT=...) per subject.
                            Without an ID column the table is one subject.
       --dose-time <t>      When that dose was given, in TIME's unit (default 0).
-      --route <route>      How the doses were given: extravascular or iv-bolus. NCA uses it.
+      --route <route>      How the doses were given: extravascular, iv-bolus or iv-infusion.
+                           NCA uses it.
       --blq-marker <text>  Text that means below the limit of quantification in the DV
                            column, besides ${BLQ_MARKERS.join(", ")}
                            and "<" with the limit, such as <0.5; repeat as needed. Map a BLQ
@@ -59,13 +60,18 @@ Commands:
       --keep <column>      Keep a column flagged as a suspected Identifier.
       --date-order <dmy|mdy>  Day or month first, for dates like 02/03/2024.
       -y, --yes            Import without asking once nothing is left to decide.
-  nca                    Single-dose NCA per subject with PKNCA: Cmax, Tmax, AUClast, AUCinf,
-                         AUC%extrapolated, half-life, λz, CL and Vz, then summary statistics.
-      --route <route>      extravascular (CL/F and Vz/F) or iv-bolus. Default: the route
-                           recorded at import, else extravascular.
+  nca                    NCA per subject with PKNCA, then summary statistics. Single dose:
+                         Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, half-life, λz, CL, Vz.
+                         Steady state (--tau): Cmax, Tmax, Cmin, Cτ, AUCτ, Cavg, fluctuation,
+                         swing, half-life, λz, accumulation index, CLss, Vz.
+      --route <route>      extravascular (CL/F and Vz/F), iv-bolus or iv-infusion. Default:
+                           the route recorded at import, else extravascular.
+      --infusion-duration <t>  How long each infusion ran (TIME unit); needed for iv-infusion.
+      --tau <t>            Dosing interval (TIME unit): analyse each subject's last dose at
+                           steady state. Needed when subjects have more than one dose.
       --auc-method <m>     linear-up-log-down (default) or linear.
       --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
-                           the dose (at least 3);
+                           the (last) dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.
   doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
       -y, --yes            Apply the offered fixes without asking.

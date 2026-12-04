@@ -33,7 +33,7 @@ export const STANDARD_COLUMNS = [
 export type StandardColumn = (typeof STANDARD_COLUMNS)[number];
 
 /** How a Dataset's doses were given, when the user stated it at import. */
-export const DOSE_ROUTES = ["extravascular", "iv-bolus"] as const;
+export const DOSE_ROUTES = ["extravascular", "iv-bolus", "iv-infusion"] as const;
 export type DoseRoute = (typeof DOSE_ROUTES)[number];
 
 /** Units each standard value column accepts. LLOQ takes DV's unit; the others take no unit. */
