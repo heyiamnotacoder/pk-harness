@@ -125,6 +125,20 @@ describe("buildDataset", () => {
       "Subject 2 has no dose record.",
     ]);
   });
+
+  test("never quotes a value of a patient-derived Dataset, which may be an Identifier", () => {
+    const table: Table = {
+      columns: ["ID", "TIME", "DV", "AMT"],
+      rows: [["1", "0", "Ravi", "100"]],
+    };
+    expect(
+      problemsOf(table, {
+        ...options,
+        origin: "patient-derived",
+        units: { TIME: "h", DV: "mg/L", AMT: "mg" },
+      }),
+    ).toEqual(["Row 1, column DV is not a number."]);
+  });
 });
 
 describe("encodeDataset and decodeDataset", () => {

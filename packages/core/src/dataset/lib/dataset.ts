@@ -216,8 +216,11 @@ export function buildDataset(table: Table, options: BuildDatasetOptions): Datase
     values[name] = table.rows.map((row, rowIndex) => {
       const value = parseNumber(row[index]);
       if (value !== undefined) return value;
+      // A patient-derived value may be an Identifier: name the cell, never quote it.
       valueProblems.push(
-        `Row ${String(rowIndex + 1)}, column ${name}: "${String(row[index])}" is not a number.`,
+        options.origin === "patient-derived"
+          ? `Row ${String(rowIndex + 1)}, column ${name} is not a number.`
+          : `Row ${String(rowIndex + 1)}, column ${name}: "${String(row[index])}" is not a number.`,
       );
       return null;
     });

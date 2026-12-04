@@ -12,6 +12,7 @@ import {
   createToolRunner,
   defineTool,
   ToolInputError,
+  ToolPreviewError,
   UnknownToolError,
   type ToolRunner,
 } from "../index.ts";
@@ -35,6 +36,11 @@ const double = defineTool({
       files: [{ path: "results/doubled.txt", content: `${String(doubled)}\n` }],
     };
   },
+  // Says what it would do, without R, and fails when asked to.
+  preview: (input) =>
+    input.fail === true
+      ? Promise.reject(new Error("Cannot preview this"))
+      : Promise.resolve({ wouldDouble: input.x }),
   agentView: (output) => ({ doubled: output.doubled }),
 });
 
@@ -127,6 +133,29 @@ describe("the Tool runner", () => {
   test("names the Tools it knows when asked for one it does not", async () => {
     await expect(runner.run(project, "triple", {})).rejects.toThrow(UnknownToolError);
     await expect(runner.run(project, "triple", {})).rejects.toThrow(/Tools: double, broken/);
+  });
+});
+
+describe("previewing a Tool", () => {
+  test("shows what the Tool would do, without R and without recording anything", async () => {
+    expect(await runner.preview(project, "double", { x: 21 })).toEqual({ wouldDouble: 21 });
+    expect(sessionsStarted).toBe(0);
+    expect(await readdir(project.root)).not.toContain("runs");
+    expect(await git(project.root, "log", "--format=%s")).toBe("Create pk-harness Project");
+  });
+
+  test("validates input first, like a Run", async () => {
+    await expect(runner.preview(project, "double", { x: "21" })).rejects.toThrow(ToolInputError);
+  });
+
+  test("reports a preview that fails, or a Tool without one, as a ToolPreviewError", async () => {
+    await expect(runner.preview(project, "double", { x: 1, fail: true })).rejects.toThrow(
+      new ToolPreviewError("Cannot preview this"),
+    );
+    await expect(runner.preview(project, "broken", {})).rejects.toThrow(
+      new ToolPreviewError("broken has no preview: run it directly."),
+    );
+    expect(await readdir(project.root)).not.toContain("runs");
   });
 });
 
