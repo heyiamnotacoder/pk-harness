@@ -14,7 +14,7 @@ How version 1 gets built: the work units, what each one covers, and what it wait
 
 ## Tracking
 
-M1-0 is pull request #13. The other milestone 1 units are GitHub issues (#3–#12), and milestone 2's are #14 and #18–#28; a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). Each ticket's blockers are GitHub issue dependencies. A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
+M1-0 is pull request #13. The other milestone 1 units are GitHub issues (#3–#12, and #37 split from #6), and milestone 2's are #14 and #18–#28; a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). Each ticket's blockers are GitHub issue dependencies. A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
 
 ## Milestone 1: PK core from the command line
 
@@ -26,12 +26,13 @@ Spec: issue #2. Tickets already exist for every unit.
 | **M1-1** Tracer bullet | #3 | `core` modules `tool`, `project`, `rbridge`, `units`, `dataset`, `tools`; the Tool contract and runner; Projects as git repos, Runs as commits; the R bridge and the first `pkharness` R methods; `pkh init`, `import`, `nca` (Cmax, Tmax, AUClast) on theophylline; R and PKNCA in CI. | M1-0 |
 | **M1-2** `pkh doctor` | #4 | R, compiler and package checks, OS-specific guidance, fixes through `rig` and an `renv` lockfile, install on confirmation. | M1-1 |
 | **M1-3** Full single-dose NCA | #5 | All single-dose parameters, λz selection and fit quality, AUC methods, routes, summary statistics, analytical and theophylline reference tests (validation arm 1). | M1-1 |
-| **M1-4** Steady state, infusion, BLQ | #6 | Tau and AUCtau, IV infusion, named BLQ rules in NCA. BLQ recognition at import moves to M1-6, which owns the import pipeline. | M1-3, M1-6 |
+| **M1-4** Steady state, infusion | #6 | Tau and AUCtau with the related steady-state parameters, IV infusion. BLQ recognition at import moves to M1-6, which owns the import pipeline, and the BLQ rules in NCA to M1-4b, which needs it. | M1-3 |
+| **M1-4b** BLQ rules in NCA | #37 | Named BLQ rules in single-dose and steady-state NCA, recorded in each Run. | M1-4, M1-6 |
 | **M1-5** De-identification | #7 | Preview, the D36 rules, blocking suspected Identifiers, recorded decisions; patient-derived Datasets accepted. | M1-1 |
 | **M1-6** Friendly import | #8 | Mapping suggestions, mapping files, consistency checks, unit errors, simple time–concentration tables, and BLQ recognition at import (a marker value or a BLQ flag column, counted), taken from #6. | M1-5 (both change the import pipeline; sequenced to avoid conflicts) |
 | **M1-7** Dataset Profile | #9 | `pkh profile`, aggregate-only Profile computed in R, plots for the user. | M1-6 (BLQ counts) |
 | **M1-8** Run history and reproducibility | #10 | `pkh runs`, `show`, `rerun`; standalone R script per Run; failed Runs leave the Project unchanged. | M1-1 |
-| **M1-9** NCA report | #11 | Markdown and self-contained HTML reports, every number a reference to a Run output. | M1-4 (reports the BLQ rule and route) |
+| **M1-9** NCA report | #11 | Markdown and self-contained HTML reports, every number a reference to a Run output. | M1-4b (reports the BLQ rule and route) |
 | **M1-10** Response-time benchmark | #12 | Cold and warm NCA timings saved under `benchmarks/`; checks D25. | M1-3 |
 
 ## Milestone 2: the harness
@@ -107,6 +108,6 @@ The units with nothing left to wait for form the frontier. At the start:
 
 1. **Now:** M1-1 (tracer bullet) and M2-1 (provider connections). They touch different packages.
 2. **After M1-1:** M1-2, M1-3, M1-5, M1-8 and M2-0.
-3. **Then:** follow the "Waits for" column. Units in the same lane are sequenced because they change the same Tool: NCA is M1-3 → M1-4 → M1-9, import is M1-5 → M1-6, and M1-4 and M1-7 need the BLQ flag that M1-6 adds at import.
+3. **Then:** follow the "Waits for" column. Units in the same lane are sequenced because they change the same Tool: NCA is M1-3 → M1-4 → M1-4b → M1-9, import is M1-5 → M1-6, and M1-4b and M1-7 need the BLQ flag that M1-6 adds at import.
 
 Keep about four units in flight at a time: more raises merge conflicts in shared files such as the Tool registry faster than it saves time.

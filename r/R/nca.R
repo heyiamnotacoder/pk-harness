@@ -1,48 +1,87 @@
-# Single-dose non-compartmental analysis with PKNCA.
+# Non-compartmental analysis with PKNCA, after a single dose or at steady state.
 #
 # params:
-#   data           the Dataset's columns in the standard NONMEM-style layout
-#                  (ID, TIME, DV, AMT, EVID, MDV), one JSON array per column.
-#                  Observations are the rows with EVID 0 and MDV 0; doses are the
-#                  rows with EVID 1. Each subject has exactly one dose.
-#   route          "extravascular" or "iv-bolus".
-#   aucMethod      "linear" (linear trapezoidal) or "linear-up-log-down".
-#   lambdaZPoints  optional list of {id, times}: the times after the dose of the
-#                  observations to fit λz on for that subject. Other subjects
-#                  use PKNCA's automatic rule.
-#   units          {dose, doseBasis}: the dose unit and the concentration's mass
-#                  or amount unit. Doses are converted to doseBasis, so CL and Vz
-#                  come out in the concentration's volume unit.
+#   data              the Dataset's columns in the standard NONMEM-style layout
+#                     (ID, TIME, DV, AMT, EVID, MDV), one JSON array per column.
+#                     Observations are the rows with EVID 0 and MDV 0; doses are
+#                     the rows with EVID 1.
+#   route             "extravascular", "iv-bolus" or "iv-infusion".
+#   infusionDuration  for "iv-infusion", the infusion's duration in TIME units;
+#                     null otherwise.
+#   tau               null for single-dose NCA, where each subject has exactly one
+#                     dose. Otherwise the dosing interval in TIME units: each
+#                     subject's last dose is analysed at steady state over
+#                     [dose, dose + tau] (nca-steady-state.R).
+#   aucMethod         "linear" (linear trapezoidal) or "linear-up-log-down".
+#   lambdaZPoints     optional list of {id, times}: the times after the (last)
+#                     dose of the observations to fit λz on for that subject.
+#                     Other subjects use PKNCA's automatic rule.
+#   units             {dose, doseBasis}: the dose unit and the concentration's
+#                     mass or amount unit. Doses are converted to doseBasis, so
+#                     CL and Vz come out in the concentration's volume unit.
 #
-# Returns, per subject, Cmax, Tmax, AUClast, AUCinf (observed), AUC%extrapolated,
-# terminal half-life, λz, CL (CL/F) and Vz (Vz/F), the λz fit and its quality
-# flags; PKNCA's fit criteria; and summary statistics across subjects. Times in
-# the results (Tmax, the λz fit's first and last time) are times after the dose.
-# Values that cannot be computed are null.
+# After a single dose, returns per subject Cmax, Tmax, AUClast, AUCinf
+# (observed), AUC%extrapolated, terminal half-life, λz, CL (CL/F) and Vz (Vz/F);
+# at steady state, the parameters in nca-steady-state.R. Both also return the
+# λz fit and its quality flags per subject, PKNCA's fit criteria, and summary
+# statistics across subjects. Times in the results (Tmax, the λz fit's first
+# and last time) are times after the dose. Values that cannot be computed are
+# null.
 nca <- function(params) {
   rows <- nca_rows(params$data)
   observations <- rows[rows$EVID == 0 & rows$MDV == 0, c("ID", "TIME", "DV")]
   doses <- rows[rows$EVID == 1, c("ID", "TIME", "AMT")]
-  check_single_doses(observations, doses)
+  check_dosed(observations, doses)
+  steady_state <- !is.null(params$tau)
+  if (steady_state) {
+    doses <- last_doses(doses)
+    observations <- observations_after_last_dose(observations, doses, params$tau)
+  } else {
+    check_single_doses(doses)
+  }
   doses$AMT <- convert_quantity(doses$AMT, params$units$dose, params$units$doseBasis)
 
-  iv_bolus <- identical(params$route, "iv-bolus")
+  route <- params$route
   user_points <- params$lambdaZPoints %||% list()
   observations$LAMBDA_Z <- lambda_z_points(observations, doses, user_points)
+  analysis <- list(
+    route = route,
+    infusion_duration = params$infusionDuration,
+    options = list(
+      auc.method = if (identical(params$aucMethod, "linear")) "linear" else "lin up/log down",
+      # After an IV bolus the first sample is already on the decline, so it may
+      # belong to the terminal phase (as in Phoenix WinNonlin); after
+      # extravascular doses and infusions PKNCA's default excludes Cmax from the fit.
+      allow.tmax.in.half.life = identical(route, "iv-bolus")
+    ),
+    criteria = list(
+      minAdjRSquared = PKNCA::PKNCA.options("min.hl.r.squared"),
+      minSpanRatio = PKNCA::PKNCA.options("min.span.ratio"),
+      maxAucPctExtrap = PKNCA::PKNCA.options("max.aucinf.pext")
+    ),
+    user_ids = vapply(user_points, function(p) as.numeric(p$id), numeric(1))
+  )
+
+  subjects <- if (steady_state) {
+    steady_state_nca(observations, doses, params$tau, analysis)
+  } else {
+    single_dose_nca(observations, doses, analysis)
+  }
+  parameters <- if (steady_state) steady_state_parameters else single_dose_parameters
+  list(
+    fitCriteria = analysis$criteria,
+    subjects = subjects,
+    summary = summarise_parameters(subjects, parameters)
+  )
+}
+
+single_dose_nca <- function(observations, doses, analysis) {
+  iv_bolus <- identical(analysis$route, "iv-bolus")
   # Without a concentration at the dose time, the curve starts from zero there.
   # After an IV bolus, PKNCA's IV AUCs then replace that first segment with one
   # from the back-extrapolated C0. The zero is added here rather than through
   # PKNCA's start_conc0 imputation, which misaligns include_half.life points.
   observations <- with_zero_at_dose(observations, doses)
-  conc <- if (any(!is.na(observations$LAMBDA_Z))) {
-    PKNCA::PKNCAconc(observations, DV ~ TIME | ID, include_half.life = "LAMBDA_Z")
-  } else {
-    PKNCA::PKNCAconc(observations, DV ~ TIME | ID)
-  }
-  dose <- PKNCA::PKNCAdose(
-    doses, AMT ~ TIME | ID,
-    route = if (iv_bolus) "intravascular" else "extravascular"
-  )
 
   # One interval per subject, from its dose onwards.
   auc <- if (iv_bolus) c(last = "aucivlast", inf = "aucivinf.obs") else c(last = "auclast", inf = "aucinf.obs")
@@ -52,39 +91,39 @@ nca <- function(params) {
   )
   intervals[[auc[["last"]]]] <- TRUE
   intervals[[auc[["inf"]]]] <- TRUE
+  results <- run_pknca(observations, doses, intervals, analysis)
 
-  options <- list(
-    auc.method = if (identical(params$aucMethod, "linear")) "linear" else "lin up/log down",
-    # After an IV bolus the first sample is already on the decline, so it may
-    # belong to the terminal phase (as in Phoenix WinNonlin); after
-    # extravascular doses PKNCA's default excludes Cmax from the fit.
-    allow.tmax.in.half.life = iv_bolus
-  )
-  nca_data <- PKNCA::PKNCAdata(conc, dose, intervals = intervals, options = options)
+  lapply(sort(unique(observations$ID)), function(id) {
+    single_dose_result(id, result_values(results, id), auc, sum(doses$AMT[doses$ID == id]), analysis)
+  })
+}
+
+# PKNCA's results for the intervals, with the analysis's options.
+run_pknca <- function(observations, doses, intervals, analysis) {
+  conc <- if (any(!is.na(observations$LAMBDA_Z))) {
+    PKNCA::PKNCAconc(observations, DV ~ TIME | ID, include_half.life = "LAMBDA_Z")
+  } else {
+    PKNCA::PKNCAconc(observations, DV ~ TIME | ID)
+  }
+  dose <- if (identical(analysis$route, "extravascular")) {
+    PKNCA::PKNCAdose(doses, AMT ~ TIME | ID, route = "extravascular")
+  } else {
+    doses$DURATION <- if (identical(analysis$route, "iv-infusion")) analysis$infusion_duration else 0
+    PKNCA::PKNCAdose(doses, AMT ~ TIME | ID, route = "intravascular", duration = "DURATION")
+  }
+  nca_data <- PKNCA::PKNCAdata(conc, dose, intervals = intervals, options = analysis$options)
   # PKNCA 0.12 computes the back-extrapolated segment of its IV AUCs with the
   # global auc.method rather than the one given to PKNCAdata, so set it globally
   # too while this analysis runs.
-  results <- with_pknca_options(options, as.data.frame(PKNCA::pk.nca(nca_data)))
+  with_pknca_options(analysis$options, as.data.frame(PKNCA::pk.nca(nca_data)))
+}
 
-  criteria <- list(
-    minAdjRSquared = PKNCA::PKNCA.options("min.hl.r.squared"),
-    minSpanRatio = PKNCA::PKNCA.options("min.span.ratio"),
-    maxAucPctExtrap = PKNCA::PKNCA.options("max.aucinf.pext")
-  )
-  user_ids <- vapply(user_points, function(p) as.numeric(p$id), numeric(1))
-  subjects <- lapply(sort(unique(observations$ID)), function(id) {
-    value <- function(parameter) {
-      found <- results$PPORRES[results$ID == id & results$PPTESTCD == parameter]
-      if (length(found) == 0L || is.na(found[1L])) NA_real_ else found[1L]
-    }
-    subject_result(id, value, auc, sum(doses$AMT[doses$ID == id]), id %in% user_ids, criteria)
-  })
-
-  list(
-    fitCriteria = criteria,
-    subjects = subjects,
-    summary = summarise_parameters(subjects)
-  )
+# A function giving one subject's value of a PKNCA parameter, NA when absent.
+result_values <- function(results, id) {
+  function(parameter) {
+    found <- results$PPORRES[results$ID == id & results$PPTESTCD == parameter]
+    if (length(found) == 0L || is.na(found[1L])) NA_real_ else found[1L]
+  }
 }
 
 # Evaluate expr with PKNCA's global options set, then restore them: the R
@@ -97,9 +136,9 @@ with_pknca_options <- function(options, expr) {
 }
 
 # The parameters reported per subject and summarised across subjects.
-nca_parameters <- c("cmax", "tmax", "auclast", "aucinf", "aucPctExtrap", "halfLife", "lambdaZ", "cl", "vz")
+single_dose_parameters <- c("cmax", "tmax", "auclast", "aucinf", "aucPctExtrap", "halfLife", "lambdaZ", "cl", "vz")
 
-subject_result <- function(id, value, auc, dose, user_selected, criteria) {
+single_dose_result <- function(id, value, auc, dose, analysis) {
   lambda_z <- value("lambda.z")
   auclast <- value(auc[["last"]])
   aucinf <- if (is.na(lambda_z)) NA_real_ else value(auc[["inf"]])
@@ -107,23 +146,11 @@ subject_result <- function(id, value, auc, dose, user_selected, criteria) {
   pct_extrap <- if (estimated) PKNCA::pk.calc.aucpext(auclast, aucinf) else NA_real_
   cl <- if (estimated) PKNCA::pk.calc.cl(dose, aucinf) else NA_real_
   vz <- if (estimated) PKNCA::pk.calc.vz(cl, lambda_z) else NA_real_
-  fit <- list(
-    selection = if (user_selected) "user" else "automatic",
-    points = if (is.na(value("lambda.z.n.points"))) NA_integer_ else as.integer(value("lambda.z.n.points")),
-    firstTime = value("lambda.z.time.first"),
-    lastTime = value("lambda.z.time.last"),
-    adjRSquared = value("adj.r.squared"),
-    spanRatio = value("span.ratio")
+  fit <- lambda_z_fit(value, id %in% analysis$user_ids)
+  flags <- c(
+    fit_flags(estimated, fit, analysis$criteria),
+    if (estimated && isTRUE(pct_extrap > analysis$criteria$maxAucPctExtrap)) "auc-extrapolation-high"
   )
-  flags <- if (!estimated) {
-    "lambda-z-not-estimated"
-  } else {
-    c(
-      if (isTRUE(fit$adjRSquared < criteria$minAdjRSquared)) "adj-r-squared-low",
-      if (isTRUE(fit$spanRatio < criteria$minSpanRatio)) "span-ratio-short",
-      if (isTRUE(pct_extrap > criteria$maxAucPctExtrap)) "auc-extrapolation-high"
-    )
-  }
   list(
     id = id,
     cmax = value("cmax"),
@@ -141,15 +168,36 @@ subject_result <- function(id, value, auc, dose, user_selected, criteria) {
   )
 }
 
+# The λz fit as PKNCA reports it.
+lambda_z_fit <- function(value, user_selected) {
+  list(
+    selection = if (user_selected) "user" else "automatic",
+    points = if (is.na(value("lambda.z.n.points"))) NA_integer_ else as.integer(value("lambda.z.n.points")),
+    firstTime = value("lambda.z.time.first"),
+    lastTime = value("lambda.z.time.last"),
+    adjRSquared = value("adj.r.squared"),
+    spanRatio = value("span.ratio")
+  )
+}
+
+# Flags for a λz fit that is missing or falls short of PKNCA's criteria.
+fit_flags <- function(estimated, fit, criteria) {
+  if (!estimated) return("lambda-z-not-estimated")
+  c(
+    if (isTRUE(fit$adjRSquared < criteria$minAdjRSquared)) "adj-r-squared-low",
+    if (isTRUE(fit$spanRatio < criteria$minSpanRatio)) "span-ratio-short"
+  )
+}
+
 # n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range of each
 # parameter across the subjects that have a value. Every subject with a value
 # counts, flagged or not; the flags are reported per subject.
-summarise_parameters <- function(subjects) {
-  stats <- lapply(nca_parameters, function(parameter) {
+summarise_parameters <- function(subjects, parameters) {
+  stats <- lapply(parameters, function(parameter) {
     values <- vapply(subjects, function(s) s[[parameter]], numeric(1))
     summarise_values(values[!is.na(values)])
   })
-  stats::setNames(stats, nca_parameters)
+  stats::setNames(stats, parameters)
 }
 
 summarise_values <- function(x) {
@@ -184,18 +232,21 @@ nca_rows <- function(data) {
   as.data.frame(lapply(stats::setNames(required, required), function(column) as.numeric(data[[column]])))
 }
 
-check_single_doses <- function(observations, doses) {
+check_dosed <- function(observations, doses) {
+  undosed <- setdiff(unique(observations$ID), doses$ID)
+  if (length(undosed) > 0L) {
+    stop(sprintf("Subject %s has concentrations but no dose record.", paste(undosed, collapse = ", ")))
+  }
+}
+
+check_single_doses <- function(doses) {
   counts <- table(doses$ID)
   repeated <- names(counts)[counts > 1L]
   if (length(repeated) > 0L) {
     stop(sprintf(
-      "Subject %s has %d doses. This NCA covers single doses; multiple-dose and steady-state NCA come later.",
+      "Subject %s has %d doses. Give the dosing interval (tau) to analyse the last dose at steady state; without it, NCA covers a single dose.",
       repeated[1L], counts[[repeated[1L]]]
     ))
-  }
-  undosed <- setdiff(unique(observations$ID), doses$ID)
-  if (length(undosed) > 0L) {
-    stop(sprintf("Subject %s has concentrations but no dose record.", paste(undosed, collapse = ", ")))
   }
 }
 

@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { parseUnit } from "../../units/index.ts";
-import { DATASET_ORIGINS, type Dataset, type DatasetOrigin } from "./dataset.ts";
+import { DATASET_ORIGINS, DOSE_ROUTES, type Dataset, type DatasetOrigin } from "./dataset.ts";
 
 const MISSING = ".";
 
 const metadataSchema = z.object({
   format: z.literal(1),
   origin: z.enum(DATASET_ORIGINS),
+  /** Absent in Datasets imported before routes were recorded. */
+  route: z.enum(DOSE_ROUTES).nullable().default(null),
   sourceFingerprint: z.string(),
   columns: z.array(z.object({ name: z.string(), unit: z.string().nullable() })),
 });
@@ -36,6 +38,7 @@ export function encodeDataset(dataset: Dataset): EncodedDataset {
   const metadata: z.input<typeof metadataSchema> = {
     format: 1,
     origin: dataset.origin,
+    route: dataset.route,
     sourceFingerprint: dataset.sourceFingerprint,
     columns: dataset.columns.map((column) => ({
       name: column.name,
@@ -79,6 +82,7 @@ export function decodeDataset(csv: string, metadata: string): Dataset {
       ]),
     ),
     origin: meta.origin,
+    route: meta.route,
     sourceFingerprint: meta.sourceFingerprint,
   };
 }
