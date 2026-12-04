@@ -47,12 +47,17 @@ Commands:
       --keep <column>      Keep a column flagged as a suspected Identifier.
       --date-order <dmy|mdy>  Day or month first, for dates like 02/03/2024.
       -y, --yes            Import without asking once nothing is left to decide.
-  nca                    Single-dose NCA per subject with PKNCA: Cmax, Tmax, AUClast, AUCinf,
-                         AUC%extrapolated, half-life, λz, CL and Vz, then summary statistics.
-      --route <route>      extravascular (default; CL/F and Vz/F) or iv-bolus.
+  nca                    NCA per subject with PKNCA, then summary statistics. Single dose:
+                         Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, half-life, λz, CL, Vz.
+                         Steady state (--tau): Cmax, Tmax, Cmin, Cτ, AUCτ, Cavg, fluctuation,
+                         swing, half-life, λz, accumulation index, CLss, Vz.
+      --route <route>      extravascular (default; CL/F and Vz/F), iv-bolus or iv-infusion.
+      --infusion-duration <t>  How long each infusion ran (TIME unit); needed for iv-infusion.
+      --tau <t>            Dosing interval (TIME unit): analyse each subject's last dose at
+                           steady state. Needed when subjects have more than one dose.
       --auc-method <m>     linear-up-log-down (default) or linear.
       --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
-                           the dose (at least 3);
+                           the (last) dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.
   doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
       -y, --yes            Apply the offered fixes without asking.
