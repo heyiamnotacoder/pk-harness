@@ -1,6 +1,8 @@
 // The OpenAI connection, over the Responses API of `openai` (D28). Responses
 // rather than Chat Completions because it carries reasoning across turns and
-// because Sign in with ChatGPT (M2-2) speaks it too.
+// because Sign in with ChatGPT speaks it too: with a ChatGPT sign-in the same
+// requests go to the same API with the sign-in's access token, shaped to the
+// plan route's preview limits (tools in a namespace, no output-token limit).
 import OpenAI from "openai";
 import type {
   AssistantTurn,
@@ -14,7 +16,8 @@ import type {
 } from "../contract.ts";
 import { ProviderError } from "../contract.ts";
 import { parseArguments } from "./arguments.ts";
-import { kindForCode, toProviderError } from "./errors.ts";
+import { withAccessToken, type AccessTokens } from "./chatgpt/access-token.ts";
+import { kindForCode, toProviderError, type KitFailure } from "./errors.ts";
 import {
   classifyOpenAIError,
   openAIClient,
@@ -24,23 +27,45 @@ import {
 import type { Transport } from "./transport.ts";
 
 type InputItem = OpenAI.Responses.ResponseInputItem;
+type Stream = AsyncIterable<OpenAI.Responses.ResponseStreamEvent>;
+
+/** How requests are paid for: the user's API key, or their ChatGPT plan. */
+export type ResponsesAuth =
+  | { readonly kind: "api_key"; readonly apiKey: string }
+  | { readonly kind: "chatgpt"; readonly tokens: AccessTokens };
+
+/** The namespace the plan route needs function tools grouped in. */
+const PLAN_TOOL_NAMESPACE = "pkh";
 
 export function openAIResponsesConnection(
   info: ConnectionInfo,
-  apiKey: string,
+  auth: ResponsesAuth,
   transport: Transport,
 ): ProviderConnection {
-  const client = openAIClient(apiKey, undefined, transport);
+  async function open(
+    params: OpenAI.Responses.ResponseCreateParamsStreaming,
+    signal: AbortSignal | undefined,
+  ): Promise<Stream> {
+    const send = async (client: OpenAI): Promise<Stream> => {
+      try {
+        return await client.responses.create(params, signal === undefined ? {} : { signal });
+      } catch (error) {
+        throw toProviderError("OpenAI", withPlanAdvice(classifyOpenAIError(error)));
+      }
+    };
+    if (auth.kind === "api_key") return send(openAIClient(auth.apiKey, undefined, transport));
+    return withAccessToken(auth.tokens, (token) =>
+      send(openAIClient(token, undefined, transport)),
+    );
+  }
 
   return {
     info,
     async *streamTurn(request, options = {}): AsyncGenerator<TurnEvent> {
+      const params = requestParams(info.languageModel, request, auth.kind === "chatgpt");
+      const stream = await open(params, options.signal);
       let final: OpenAI.Responses.Response | undefined;
       try {
-        const stream = await client.responses.create(
-          requestParams(info.languageModel, request),
-          options.signal === undefined ? {} : { signal: options.signal },
-        );
         for await (const event of stream) {
           switch (event.type) {
             case "response.output_text.delta":
@@ -54,11 +79,14 @@ export function openAIResponsesConnection(
               const { error } = event.response;
               throw new ProviderError(
                 kindForCode(error?.code),
-                `OpenAI: ${error?.message ?? "the response failed"}`,
+                `OpenAI: ${error?.message ?? "the response failed"}${planAdvice(error?.code)}`,
               );
             }
             case "error":
-              throw new ProviderError(kindForCode(event.code), `OpenAI: ${event.message}`);
+              throw new ProviderError(
+                kindForCode(event.code),
+                `OpenAI: ${event.message}${planAdvice(event.code)}`,
+              );
             default:
               break;
           }
@@ -75,10 +103,33 @@ export function openAIResponsesConnection(
   };
 }
 
+/**
+ * The request for one turn. On the ChatGPT plan route function tools must sit
+ * in a namespace and `max_output_tokens` is not accepted, so `maxOutputTokens`
+ * is dropped there.
+ */
 function requestParams(
   model: string,
   request: TurnRequest,
+  planRoute: boolean,
 ): OpenAI.Responses.ResponseCreateParamsStreaming {
+  const functions = request.tools.map((tool) => ({
+    type: "function" as const,
+    name: tool.name,
+    description: tool.description,
+    parameters: { ...tool.inputSchema },
+    strict: false,
+  }));
+  const tools: OpenAI.Responses.Tool[] = planRoute
+    ? [
+        {
+          type: "namespace",
+          name: PLAN_TOOL_NAMESPACE,
+          description: "pk-harness Tools and actions.",
+          tools: functions,
+        },
+      ]
+    : functions;
   return {
     model,
     stream: true,
@@ -86,26 +137,16 @@ function requestParams(
     store: false,
     include: ["reasoning.encrypted_content"],
     ...(request.system === "" ? {} : { instructions: request.system }),
-    input: request.messages.flatMap(toInputItems),
-    ...(request.tools.length === 0
-      ? {}
-      : {
-          tools: request.tools.map((tool) => ({
-            type: "function" as const,
-            name: tool.name,
-            description: tool.description,
-            parameters: { ...tool.inputSchema },
-            strict: false,
-          })),
-        }),
-    ...(request.maxOutputTokens === undefined
+    input: request.messages.flatMap((message) => toInputItems(message, planRoute)),
+    ...(functions.length === 0 ? {} : { tools }),
+    ...(request.maxOutputTokens === undefined || planRoute
       ? {}
       : { max_output_tokens: request.maxOutputTokens }),
     ...(request.effort === undefined ? {} : { reasoning: { effort: request.effort } }),
   };
 }
 
-function toInputItems(message: Message): InputItem[] {
+function toInputItems(message: Message, planRoute: boolean): InputItem[] {
   switch (message.role) {
     case "user":
       return [{ role: "user", content: message.text }];
@@ -126,6 +167,7 @@ function toInputItems(message: Message): InputItem[] {
           type: "function_call" as const,
           call_id: call.id,
           name: call.name,
+          ...(planRoute ? { namespace: PLAN_TOOL_NAMESPACE } : {}),
           arguments: call.arguments,
         })),
       ];
@@ -188,4 +230,17 @@ function stopReason(
   if (status !== "completed") return "other";
   if (refused) return "refusal";
   return hasToolCalls ? "tool_calls" : "end";
+}
+
+/** What a ChatGPT plan's usage limit asks of the user, per the guide's error table. */
+function planAdvice(code: string | null | undefined): string {
+  return code === "subscription_sharing_usage_limit_exceeded"
+    ? " Check your ChatGPT plan's usage at https://chatgpt.com/settings/usage."
+    : "";
+}
+
+function withPlanAdvice(failure: KitFailure): KitFailure {
+  return failure.kind === "api"
+    ? { ...failure, message: `${failure.message}${planAdvice(failure.code)}` }
+    : failure;
 }

@@ -126,6 +126,12 @@ export type ToolUseStrength = "strong" | "weak";
 
 export type ProviderKind = "anthropic" | "openai" | "openai-compatible";
 
+/**
+ * What pays for the connection's requests: an API key, the user's ChatGPT
+ * plan (Sign in with ChatGPT), or nothing (a local service such as Ollama).
+ */
+export type CredentialKind = "api_key" | "chatgpt" | "none";
+
 export interface ConnectionInfo {
   readonly provider: ProviderKind;
   /** The service behind the connection: `anthropic`, `openai`, or an OpenAI-compatible service such as `ollama`. */
@@ -133,6 +139,7 @@ export interface ConnectionInfo {
   /** The language model's id at the provider, such as `claude-opus-5-5`. */
   readonly languageModel: string;
   readonly toolUse: ToolUseStrength;
+  readonly credential: CredentialKind;
 }
 
 /** A connection to one language model at one provider. */
