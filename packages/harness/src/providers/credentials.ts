@@ -1,9 +1,15 @@
 // Where API keys and ChatGPT sign-ins live: in the user's own configuration
 // directory, never in a Project, so they are never committed with a Project's
 // history.
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import {
+  configDirectory,
+  makePrivateDirectory,
+  readJsonFile,
+  writePrivateJsonFile,
+} from "./lib/config-files.ts";
 import { withFileLock } from "./lib/file-lock.ts";
 
 export interface ApiKeyCredential {
@@ -78,11 +84,7 @@ export function defaultCredentialsFile(
   platform: NodeJS.Platform = process.platform,
   home: string = homedir(),
 ): string {
-  const configDir =
-    platform === "win32"
-      ? (env["APPDATA"] ?? join(home, "AppData", "Roaming"))
-      : (env["XDG_CONFIG_HOME"] ?? join(home, ".config"));
-  return join(configDir, "pk-harness", "credentials.json");
+  return join(configDirectory(env, platform, home), "credentials.json");
 }
 
 /**
@@ -94,14 +96,8 @@ export function defaultCredentialsFile(
  */
 export function fileCredentialStore(file: string = defaultCredentialsFile()): CredentialStore {
   async function load(): Promise<CredentialsFile> {
-    let text: string;
-    try {
-      text = await readFile(file, "utf8");
-    } catch (error) {
-      if (isMissingFile(error)) return { version: 1, credentials: {} };
-      throw error;
-    }
-    const parsed: unknown = JSON.parse(text);
+    const parsed = await readJsonFile(file);
+    if (parsed === undefined) return { version: 1, credentials: {} };
     if (!isCredentialsFile(parsed)) {
       throw new Error(`${file} is not a pk-harness credentials file.`);
     }
@@ -113,10 +109,7 @@ export function fileCredentialStore(file: string = defaultCredentialsFile()): Cr
       await rm(file, { force: true });
       return;
     }
-    const temporary = `${file}.${String(process.pid)}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(contents, null, 2)}\n`, { mode: 0o600 });
-    await chmod(temporary, 0o600);
-    await rename(temporary, file);
+    await writePrivateJsonFile(file, contents);
   }
 
   function find(contents: CredentialsFile, service: string): Credential | undefined {
@@ -127,9 +120,8 @@ export function fileCredentialStore(file: string = defaultCredentialsFile()): Cr
     service: string,
     change: (current: Credential | undefined) => Promise<Credential | undefined>,
   ): Promise<Credential | undefined> {
-    // `mode` applies only to what is created here, so tighten existing ones too.
-    await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-    await chmod(dirname(file), 0o700);
+    // The lock file lives next to the credentials, in a folder only the user can read.
+    await makePrivateDirectory(dirname(file));
     return withFileLock(`${file}.lock`, async () => {
       const contents = await load();
       const current = find(contents, service);
@@ -156,10 +148,6 @@ export function fileCredentialStore(file: string = defaultCredentialsFile()): Cr
     },
     update,
   };
-}
-
-function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
 function isCredentialsFile(value: unknown): value is CredentialsFile {

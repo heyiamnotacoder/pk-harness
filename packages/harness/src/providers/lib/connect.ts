@@ -19,6 +19,8 @@ import {
   type CompatibleServiceId,
   type Service,
 } from "./services.ts";
+import type { Settings } from "../settings.ts";
+import { languageModelPrice, type PriceTable } from "./prices.ts";
 import type { Transport } from "./transport.ts";
 
 /**
@@ -44,6 +46,8 @@ export interface ConnectOptions {
   /** Environment variables, checked for API keys before the credentials file. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly transport?: Transport;
+  /** The user's settings, for their price overrides; none by default. */
+  readonly settings?: Settings;
 }
 
 /**
@@ -59,6 +63,7 @@ export async function connect(
   options: ConnectOptions = {},
 ): Promise<ProviderConnection> {
   const transport = options.transport ?? {};
+  const prices = options.settings?.prices ?? {};
   const keys: KeySources = {
     credentials: options.credentials ?? fileCredentialStore(),
     env: options.env ?? process.env,
@@ -67,7 +72,7 @@ export async function connect(
   switch (config.provider) {
     case "anthropic": {
       const apiKey = await requireApiKey(ANTHROPIC, keys);
-      const info = connectionInfo(ANTHROPIC, config.languageModel, "api_key");
+      const info = connectionInfo(ANTHROPIC, config.languageModel, "api_key", prices);
       return anthropicConnection(info, apiKey, transport);
     }
     case "openai": {
@@ -77,7 +82,7 @@ export async function connect(
         (auth.kind === "chatgpt"
           ? await defaultPlanLanguageModel(auth.tokens, transport)
           : undefined);
-      const info = connectionInfo(OPENAI, languageModel, auth.kind);
+      const info = connectionInfo(OPENAI, languageModel, auth.kind, prices);
       return openAIResponsesConnection(info, auth, transport);
     }
     case "openai-compatible": {
@@ -92,6 +97,7 @@ export async function connect(
         service,
         config.languageModel,
         apiKey === undefined ? "none" : "api_key",
+        prices,
       );
       return openAIChatConnection(
         { ...info, toolUse: config.toolUse ?? service.toolUse },
@@ -107,6 +113,7 @@ function connectionInfo(
   service: Service,
   languageModel: string | undefined,
   credential: CredentialKind,
+  prices: PriceTable,
 ): ConnectionInfo {
   const resolved = languageModel ?? service.defaultLanguageModel;
   if (resolved === undefined) {
@@ -118,6 +125,8 @@ function connectionInfo(
     languageModel: resolved,
     toolUse: service.toolUse,
     credential,
+    // Requests paid for by the user's ChatGPT plan cost them no money.
+    price: credential === "chatgpt" ? null : languageModelPrice(service.id, resolved, prices),
   };
 }
 

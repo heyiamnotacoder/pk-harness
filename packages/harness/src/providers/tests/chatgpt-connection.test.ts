@@ -61,6 +61,8 @@ describe("OpenAI through a ChatGPT plan", () => {
       languageModel: "gpt-6.2-sol",
       toolUse: "strong",
       credential: "chatgpt",
+      // The plan pays, so no money is counted.
+      price: null,
     });
     // Tools grouped in a namespace and no output limit, as the plan route requires.
     expect(tape.sent()).toEqual(tape.recorded());

@@ -9,26 +9,42 @@ import {
   RBridgeError,
   RequirementsError,
   ToolInputError,
+  ToolPreviewError,
+  type ImportDatasetPreview,
+  type Project,
   type RunRecord,
+  type ToolRunner,
 } from "@pkh/core";
 import { ProviderError } from "@pkh/harness";
 import { doctor } from "./doctor.ts";
+import { formatImportPreview, formatRun } from "./format.ts";
+import { parseImportOptions, type ImportOptions } from "./import-options.ts";
 import type { CliIo } from "./io.ts";
-import { formatRun } from "./format.ts";
-import { parseImportOptions, UsageError } from "./import-options.ts";
 import { login, logout } from "./login.ts";
+import { parseNcaOptions } from "./nca-options.ts";
+import { UsageError } from "./usage.ts";
 
 const USAGE = `Usage: pkh <command> [options]
 
 Commands:
   init [folder]          Create a Project (a git repository) in folder, or here.
-  import <file>          Import a NONMEM-style CSV or TSV file as the Project's Dataset.
-      --origin <origin>    Where the records came from: public or simulated.
-                           (patient-derived is refused until de-identification lands.)
+  import <file>          Import a CSV or TSV file as the Project's Dataset. Shows what
+                         de-identification will change, then asks before writing.
+      --origin <origin>    Where the records came from: patient-derived, public or simulated.
       --unit <COL=unit>    Unit of a value column; repeat for TIME, DV, AMT and every covariate.
       --map <STD=column>   Take standard column STD (ID, TIME, DV, AMT, EVID, MDV, CMT)
                            from the file's column; repeat as needed.
-  nca                    Cmax, Tmax and AUClast per subject (PKNCA, linear trapezoidal).
+      --drop <column>      Drop a column, such as one flagged as a suspected Identifier.
+      --keep <column>      Keep a column flagged as a suspected Identifier.
+      --date-order <dmy|mdy>  Day or month first, for dates like 02/03/2024.
+      -y, --yes            Import without asking once nothing is left to decide.
+  nca                    Single-dose NCA per subject with PKNCA: Cmax, Tmax, AUClast, AUCinf,
+                         AUC%extrapolated, half-life, λz, CL and Vz, then summary statistics.
+      --route <route>      extravascular (default; CL/F and Vz/F) or iv-bolus.
+      --auc-method <m>     linear-up-log-down (default) or linear.
+      --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
+                           the dose (at least 3);
+                           repeat per subject. Other subjects use PKNCA's automatic rule.
   doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
       -y, --yes            Apply the offered fixes without asking.
   login <service>        Sign in to an AI provider, saved outside any Project:
@@ -60,7 +76,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       case "init":
         return await init(rest, io);
       case "import":
-        return await runTool("import-dataset", parseImportOptions(rest, io.cwd), io);
+        return await importDataset(parseImportOptions(rest, io.cwd), io);
       case "doctor":
         return await doctor(rest, io);
       case "login":
@@ -68,8 +84,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       case "logout":
         return await logout(rest, io);
       case "nca":
-        parseArgs({ args: [...rest], options: {}, strict: true });
-        return await runTool("nca", {}, io);
+        return await runTool("nca", parseNcaOptions(rest), io);
       default:
         io.stderr(`Unknown command "${command}".\n\n${USAGE}`);
         return 1;
@@ -78,6 +93,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     if (
       error instanceof UsageError ||
       error instanceof ToolInputError ||
+      error instanceof ToolPreviewError ||
       error instanceof ProjectError ||
       error instanceof RBridgeError ||
       error instanceof RequirementsError ||
@@ -101,19 +117,65 @@ async function init(args: readonly string[], io: CliIo): Promise<number> {
   return 0;
 }
 
-async function runTool(toolName: string, input: unknown, io: CliIo): Promise<number> {
+/** Run a Tool in the Project around the current folder, with a runner that is always closed. */
+async function withRunner<T>(io: CliIo, use: (project: Project, runner: ToolRunner) => Promise<T>) {
   const project = await openProject(io.cwd);
   const runner = createRunner();
-  let run: RunRecord;
   try {
-    run = await runner.run(project, toolName, input);
+    return await use(project, runner);
   } finally {
     await runner.close();
   }
+}
+
+function report(run: RunRecord, io: CliIo): number {
   if (run.status === "failed") {
     io.stderr(`Run ${run.id} ${run.tool.name} failed:\n${run.error?.message ?? "unknown error"}\n`);
     return 1;
   }
   io.stdout(formatRun(run));
   return 0;
+}
+
+async function runTool(toolName: string, input: unknown, io: CliIo): Promise<number> {
+  return report(
+    await withRunner(io, (project, runner) => runner.run(project, toolName, input)),
+    io,
+  );
+}
+
+/** Show the de-identification preview, then import only once nothing is undecided and the user confirms (D36). */
+async function importDataset({ input, confirmed }: ImportOptions, io: CliIo): Promise<number> {
+  return withRunner(io, async (project, runner) => {
+    const preview = (await runner.preview(
+      project,
+      "import-dataset",
+      input,
+    )) as ImportDatasetPreview;
+    io.stdout(formatImportPreview(preview));
+    if (preview.suspected.length > 0) {
+      io.stderr(
+        "\nNothing was written. Decide on each suspected Identifier with --drop COLUMN or --keep COLUMN.\n",
+      );
+      return 1;
+    }
+    if (!preview.ready) {
+      io.stderr("\nNothing was written. Fix the problems above and run pkh import again.\n");
+      return 1;
+    }
+    if (!confirmed) {
+      if (io.confirm === undefined) {
+        io.stderr("\nNothing was written. Re-run with --yes to import without being asked.\n");
+        return 1;
+      }
+      if (!(await io.confirm("\nWrite this de-identified Dataset to the Project? [y/N] "))) {
+        io.stdout("Nothing was written.\n");
+        return 1;
+      }
+    }
+    io.stdout("\n");
+    // The Run refuses the file if it changed after the user saw this preview.
+    const confirmedInput = { ...input, previewedFingerprint: preview.sourceFingerprint };
+    return report(await runner.run(project, "import-dataset", confirmedInput), io);
+  });
 }

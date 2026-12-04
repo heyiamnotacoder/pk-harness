@@ -14,6 +14,12 @@ export interface ToolContext {
   readonly signal?: AbortSignal;
 }
 
+/** What a Tool's preview may use: the Project, read only. Previews never start R. */
+export interface PreviewContext {
+  readonly project: Project;
+  readonly signal?: AbortSignal;
+}
+
 /** What a Tool returns. The runner writes `files` and the Run, then commits them together. */
 export interface ToolResult<Output> {
   readonly output: Output;
@@ -26,7 +32,7 @@ export interface ToolResult<Output> {
 }
 
 /** A Tool as its author writes it, with typed input and output. */
-export interface ToolDefinition<Input, Output> {
+export interface ToolDefinition<Input, Output, Preview = never> {
   /** Kebab-case, unique: the CLI command, the Agent's tool name and the MCP tool name derive from it. */
   readonly name: string;
   /** For people and for the Agent: what the Tool does and when to use it. */
@@ -36,6 +42,17 @@ export interface ToolDefinition<Input, Output> {
   readonly input: z.ZodType<Input>;
   readonly output: z.ZodType<Output>;
   execute(input: Input, context: ToolContext): Promise<ToolResult<Output>>;
+  /**
+   * What the Tool would do with this input, shown to the user before they
+   * confirm a Run (for example, the de-identification of a Dataset, D36).
+   * Writes nothing and records nothing. A preview may reach the Agent, so it
+   * must hold no more than the Tool's agentView would: never row-level values.
+   * Validated against its schema, like output.
+   */
+  readonly preview?: {
+    readonly output: z.ZodType<Preview>;
+    build(input: Input, context: PreviewContext): Promise<Preview>;
+  };
   /**
    * What of the input is written to the Run, when that must differ from the
    * input itself: for example, a path to the user's original file, which may
@@ -55,6 +72,8 @@ export interface PreparedCall {
   readonly recordedInput: unknown;
   /** Execute the Tool. Its output is validated against the output schema. */
   execute(context: ToolContext): Promise<ToolResult<unknown>>;
+  /** What executing would do, for Tools that have a preview. */
+  readonly preview?: (context: PreviewContext) => Promise<unknown>;
 }
 
 /** A Tool with its types erased, as the registry and runner hold it. */
@@ -81,16 +100,20 @@ export class ToolOutputError extends Error {
 }
 
 /** Define a Tool. The returned Tool validates input before execution and output after it. */
-export function defineTool<Input, Output>(definition: ToolDefinition<Input, Output>): Tool {
-  const parseOutput = (output: unknown): Output => {
-    const parsed = definition.output.safeParse(output);
+export function defineTool<Input, Output, Preview = never>(
+  definition: ToolDefinition<Input, Output, Preview>,
+): Tool {
+  const validate = <T>(schema: z.ZodType<T>, what: string, value: unknown): T => {
+    const parsed = schema.safeParse(value);
     if (!parsed.success) {
       throw new ToolOutputError(
-        `${definition.name} produced invalid output:\n${z.prettifyError(parsed.error)}`,
+        `${definition.name} produced ${what}:\n${z.prettifyError(parsed.error)}`,
       );
     }
     return parsed.data;
   };
+  const parseOutput = (output: unknown): Output =>
+    validate(definition.output, "invalid output", output);
   return {
     name: definition.name,
     description: definition.description,
@@ -107,12 +130,19 @@ export function defineTool<Input, Output>(definition: ToolDefinition<Input, Outp
         );
       }
       const input = parsed.data;
+      const { preview } = definition;
       return {
         recordedInput: definition.recordedInput?.(input) ?? input,
         async execute(context) {
           const result = await definition.execute(input, context);
           return { ...result, output: parseOutput(result.output) };
         },
+        ...(preview === undefined
+          ? {}
+          : {
+              preview: async (context: PreviewContext) =>
+                validate(preview.output, "an invalid preview", await preview.build(input, context)),
+            }),
       };
     },
     agentView(output) {

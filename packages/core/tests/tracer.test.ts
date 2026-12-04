@@ -8,13 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
-import {
-  createRunner,
-  initProject,
-  ToolInputError,
-  type Project,
-  type ToolRunner,
-} from "@pkh/core";
+import { createRunner, initProject, type Project, type ToolRunner } from "@pkh/core";
 
 const git = async (cwd: string, ...args: string[]) =>
   (await promisify(execFile)("git", args, { cwd })).stdout.trim();
@@ -96,13 +90,13 @@ describe.runIf(inject("rAvailable"))("from a public CSV to a committed NCA Run",
   });
 
   test("nca computes Cmax, Tmax and AUClast per subject in R, with units", async () => {
-    const run = await runner.run(project, "nca", {});
+    const run = await runner.run(project, "nca", { aucMethod: "linear" });
     expect(run.status, run.error?.message).toBe("succeeded");
     const output = run.output as {
       units: Record<string, string>;
       subjects: { id: number; cmax: number; tmax: number; auclast: number }[];
     };
-    expect(output.units).toEqual({ cmax: "mg/L", tmax: "h", auclast: "h*mg/L" });
+    expect(output.units).toMatchObject({ cmax: "mg/L", tmax: "h", auclast: "h*mg/L" });
     expect(output.subjects.map((s) => s.id)).toEqual(reference.map((s) => s.id));
     output.subjects.forEach((subject, index) => {
       const expected = reference[index];
@@ -125,7 +119,7 @@ describe.runIf(inject("rAvailable"))("from a public CSV to a committed NCA Run",
 
   test("each Run is one readable commit holding its record", async () => {
     expect((await git(project.root, "log", "--format=%s")).split("\n")).toEqual([
-      "Run 0002 nca: Cmax, Tmax and AUClast for 12 subjects",
+      "Run 0002 nca: Single-dose NCA (extravascular, linear) for 12 subjects, 3 flagged",
       "Run 0001 import-dataset: Imported 12 subjects, 12 doses and 132 observations (public)",
       "Create pk-harness Project",
     ]);
@@ -134,19 +128,7 @@ describe.runIf(inject("rAvailable"))("from a public CSV to a committed NCA Run",
   });
 });
 
-describe("import-dataset refuses what it cannot handle yet", () => {
-  test("patient-derived Datasets are refused before anything runs", async () => {
-    const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-refuse-")));
-    const runner = createRunner({ r: { command: "pkh-r-must-not-start" } });
-    await expect(
-      runner.run(project, "import-dataset", { ...theophyllineImport, origin: "patient-derived" }),
-    ).rejects.toThrow(ToolInputError);
-    await expect(
-      runner.run(project, "import-dataset", { ...theophyllineImport, origin: "patient-derived" }),
-    ).rejects.toThrow(/Patient-derived Datasets cannot be imported yet/);
-    expect(await git(project.root, "log", "--format=%s")).toBe("Create pk-harness Project");
-  });
-
+describe("import-dataset refuses a Dataset it cannot build", () => {
   test("a column without a unit fails the Run and leaves no Dataset", async () => {
     const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-units-")));
     const runner = createRunner();

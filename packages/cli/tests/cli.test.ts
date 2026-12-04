@@ -1,7 +1,7 @@
 // Smoke tests: the real `pkh` program, wired to @pkh/core. Keep these few;
 // behaviour is tested through core's Tool runner.
 import { execFile } from "node:child_process";
-import { access, mkdtemp, readFile } from "node:fs/promises";
+import { access, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,6 +81,15 @@ test("pkh login saves an API key outside any Project, and pkh logout forgets it"
   });
 });
 
+test("pkh nca rejects malformed or repeated --lambda-z before running anything", async () => {
+  const dir = tmpdir();
+  const empty = await pkh(dir, "nca", "--lambda-z", "1=8,,24");
+  expect(empty).toMatchObject({ code: 1 });
+  expect(empty.stderr).toMatch(/--lambda-z takes a subject ID and times after its dose/);
+  const twice = await pkh(dir, "nca", "--lambda-z", "1=8,12,24", "--lambda-z", "1=12,16,24");
+  expect(twice.stderr).toMatch(/given twice for subject 1/);
+});
+
 test("pkh doctor reports the setup and changes nothing without confirmation", async () => {
   const library = join(await mkdtemp(join(tmpdir(), "pkh-cli-doctor-")), "R");
   const { code, stdout } = await pkhWith({ PKH_R_LIBRARY: library }, tmpdir(), "doctor");
@@ -111,14 +120,73 @@ describe.runIf(inject("rAvailable"))("init, import and nca", () => {
     expect(await pkh(dir, "init")).toMatchObject({ code: 0 });
 
     const units = ["TIME=h", "DV=mg/L", "AMT=mg", "WT=kg"].flatMap((unit) => ["--unit", unit]);
-    const imported = await pkh(dir, "import", theophylline, "--origin", "public", ...units);
+    const imported = await pkh(
+      dir,
+      "import",
+      theophylline,
+      "--origin",
+      "public",
+      ...units,
+      "--yes",
+    );
     expect(imported.stderr).toBe("");
-    expect(imported.stdout).toMatch(/^Run 0001 import-dataset: Imported 12 subjects/);
+    expect(imported.stdout).toMatch(/\nRun 0001 import-dataset: Imported 12 subjects/);
 
-    const nca = await pkh(dir, "nca");
+    const nca = await pkh(dir, "nca", "--auc-method", "linear", "--lambda-z", "1=9.05,12.12,24.37");
     expect(nca.stderr).toBe("");
-    expect(nca.stdout).toMatch(/^Run 0002 nca: Cmax, Tmax and AUClast for 12 subjects/);
-    expect(nca.stdout).toMatch(/ID\s+Cmax \(mg\/L\)\s+Tmax \(h\)\s+AUClast \(h\*mg\/L\)/);
-    expect(nca.stdout).toMatch(/\n1\s+10\.5\s+1\.12\s+148\.92\n/);
+    expect(nca.stdout).toMatch(
+      /^Run 0002 nca: Single-dose NCA \(extravascular, linear\) for 12 subjects/,
+    );
+    expect(nca.stdout).toMatch(
+      /ID\s+Cmax \(mg\/L\)\s+Tmax \(h\)\s+AUClast \(h\*mg\/L\).*CL\/F \(L\/h\)/,
+    );
+    expect(nca.stdout).toMatch(/\n1\s+10\.5\s+1\.12\s+148\.92\s/);
+    expect(nca.stdout).toMatch(/\n1\s+3 \(user\)\s+9\.05–24\.37/);
+    expect(nca.stdout).toMatch(/\nCL\/F \(L\/h\)\s+12\s/);
   });
+});
+
+test("pkh import previews de-identification and writes nothing until every decision is made and confirmed", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pkh-cli-deid-"));
+  expect(await pkh(dir, "init")).toMatchObject({ code: 0 });
+  const file = join(dir, "..", `${dir.split("/").pop() ?? ""}-export.csv`);
+  await writeFile(
+    file,
+    "MRN,Name,Time,Conc,Dose,Phone\nH0012345,Ravi Kumar,2024-03-14 08:00,,100,+91 98765 43210\nH0012345,Ravi Kumar,2024-03-14 10:00,4.2,0,+91 98765 43210\n",
+  );
+  const args = [
+    "import",
+    file,
+    "--origin",
+    "patient-derived",
+    "--map",
+    "ID=MRN",
+    "--map",
+    "TIME=Time",
+  ];
+  const units = ["TIME=h", "DV=mg/L", "AMT=mg"].flatMap((unit) => ["--unit", unit]);
+  const maps = ["--map", "DV=Conc", "--map", "AMT=Dose"];
+
+  const undecided = await pkh(dir, ...args, ...maps, ...units, "--yes");
+  expect(undecided.code).toBe(1);
+  expect(undecided.stdout).toMatch(/Name\s+dropped\s+holds names/);
+  expect(undecided.stdout).toMatch(
+    /Phone\s+its name suggests an Identifier, and it holds phone numbers/,
+  );
+  expect(undecided.stderr).toMatch(
+    /Nothing was written. Decide on each suspected Identifier with --drop COLUMN or --keep COLUMN/,
+  );
+
+  const unconfirmed = await pkh(dir, ...args, ...maps, ...units, "--drop", "Phone");
+  expect(unconfirmed.code).toBe(1);
+  expect(unconfirmed.stdout).toMatch(/Phone\s+dropped\s+your decision/);
+  expect(unconfirmed.stderr).toMatch(/Nothing was written. Re-run with --yes/);
+  expect(await readdir(dir)).not.toContain("dataset");
+
+  const confirmed = await pkh(dir, ...args, ...maps, ...units, "--drop", "Phone", "--yes");
+  expect(confirmed.stderr).toBe("");
+  expect(confirmed.stdout).toMatch(
+    /\nRun 0001 import-dataset: Imported 1 subjects, 1 doses and 1 observations \(patient-derived\)/,
+  );
+  expect(confirmed.stdout).not.toMatch(/Ravi|H00|98765|2024/);
 });

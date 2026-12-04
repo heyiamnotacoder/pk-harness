@@ -1,0 +1,98 @@
+// The session's event stream: what the terminal chat, a GUI and the reliability
+// benchmark read. Plain data, so any interface can render or record it.
+import type { Usage } from "../providers/index.ts";
+import type { RequestedAction } from "../policy/index.ts";
+
+/** The session's tokens so far, and their cost in US dollars (`null` when the price is unknown). */
+export interface SessionUsage {
+  readonly tokens: Usage;
+  readonly cost: number | null;
+}
+
+/** What became of one tool call. */
+export type ToolCallOutcome =
+  /** The call ran through the Tool runner and was recorded as a Run. */
+  | {
+      readonly kind: "run";
+      readonly runId: string;
+      readonly status: "succeeded" | "failed";
+      readonly summary: string;
+    }
+  /**
+   * The call did not run and nothing was recorded: its arguments were not valid
+   * JSON, it named no Tool or failed the Tool's input schema (`invalid`), policy
+   * refused it (`denied`), the user declined it (`declined`), or the user
+   * cancelled the turn first (`cancelled`).
+   */
+  | {
+      readonly kind: "not_run";
+      readonly reason: "invalid" | "denied" | "declined" | "cancelled";
+      readonly message: string;
+    };
+
+/** Something the user must decide before the turn goes on. */
+export type ApprovalRequest =
+  /** Policy asks before this action runs. Answer `allow` or `deny`. */
+  | { readonly kind: "action"; readonly action: RequestedAction; readonly reason: string }
+  /**
+   * The next request would exceed the spending limit: `spent` so far plus an
+   * estimate of the next request (the cost of the last one, since the
+   * conversation only grows). Answer `raise_limit` or `end`.
+   */
+  | {
+      readonly kind: "spending_limit";
+      readonly spent: number;
+      readonly limit: number;
+      readonly nextRequestEstimate: number;
+    };
+
+export type ApprovalAnswer =
+  | { readonly type: "allow" }
+  | { readonly type: "deny" }
+  | { readonly type: "raise_limit"; readonly limit: number }
+  | { readonly type: "end" };
+
+/**
+ * Why a turn ended:
+ * - `end`: the Agent finished its answer.
+ * - `cancelled`: the user cancelled.
+ * - `spending_limit`: the user chose to stop at the spending limit.
+ * - `invalid_tool_calls`: a language model weak at tool use made three invalid calls in a row.
+ * - `max_tokens`, `refusal`, `other`: the provider's reason (see `StopReason`).
+ * - `error`: an `error` event says what went wrong.
+ */
+export type TurnEndReason =
+  | "end"
+  | "cancelled"
+  | "spending_limit"
+  | "invalid_tool_calls"
+  | "max_tokens"
+  | "refusal"
+  | "other"
+  | "error";
+
+export type WarningCode = "spending_limit_unenforceable" | "invalid_tool_call";
+
+/** The events of one turn, ending with exactly one `turn_end`. */
+export type SessionEvent =
+  | { readonly type: "warning"; readonly code: WarningCode; readonly message: string }
+  | { readonly type: "text"; readonly text: string }
+  | {
+      readonly type: "tool_call_started";
+      readonly callId: string;
+      readonly name: string;
+      /** The parsed arguments; `undefined` when they were not valid JSON. */
+      readonly input: unknown;
+    }
+  | {
+      readonly type: "tool_call_finished";
+      readonly callId: string;
+      readonly name: string;
+      readonly outcome: ToolCallOutcome;
+    }
+  /** Answer it with `Session.answer(id, ...)`; the turn waits until then. */
+  | { readonly type: "approval_requested"; readonly id: string; readonly request: ApprovalRequest }
+  /** After each request to the provider: its usage, and the session's total. */
+  | { readonly type: "usage"; readonly request: Usage; readonly total: SessionUsage }
+  | { readonly type: "error"; readonly message: string; readonly retryable: boolean }
+  | { readonly type: "turn_end"; readonly reason: TurnEndReason };

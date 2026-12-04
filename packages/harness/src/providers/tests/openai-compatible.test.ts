@@ -22,6 +22,7 @@ describe("OpenAI-compatible connection", () => {
       credential: "none",
       languageModel: "qwen3:8b",
       toolUse: "weak",
+      price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     });
   });
 

@@ -7,7 +7,7 @@ import {
   signOut,
   type LoginService,
 } from "@pkh/harness";
-import { UsageError } from "./import-options.ts";
+import { UsageError } from "./usage.ts";
 import type { CliIo } from "./io.ts";
 
 const USAGE_LINK = "https://chatgpt.com/settings/usage";
