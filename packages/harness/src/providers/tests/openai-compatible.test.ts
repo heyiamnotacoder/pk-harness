@@ -19,6 +19,7 @@ describe("OpenAI-compatible connection", () => {
     expect(connection.info).toEqual({
       provider: "openai-compatible",
       service: "ollama",
+      credential: "none",
       languageModel: "qwen3:8b",
       toolUse: "weak",
       price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

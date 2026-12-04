@@ -102,7 +102,9 @@ describe("credentials", () => {
       connect({ provider: "openai" }, { env: {}, credentials: store }),
     ).rejects.toMatchObject({
       kind: "auth",
-      message: 'No API key for OpenAI: set OPENAI_API_KEY or save an API key for "openai".',
+      message:
+        "No API key for OpenAI: set OPENAI_API_KEY, save an API key with `pkh login openai` " +
+        "or sign in with `pkh login chatgpt`.",
     });
 
     await store.write("openai", { type: "api_key", apiKey: "saved" });
@@ -113,6 +115,7 @@ describe("credentials", () => {
       service: "openai",
       languageModel: "gpt-6.2-astra",
       toolUse: "strong",
+      credential: "api_key",
       price: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
     });
   });

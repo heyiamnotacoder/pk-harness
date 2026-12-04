@@ -3,3 +3,4 @@ export * from "./providers/index.ts";
 export * from "./providers/credentials.ts";
 export * from "./providers/settings.ts";
 export * from "./agent/index.ts";
+export * from "./providers/login.ts";
