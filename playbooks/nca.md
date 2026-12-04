@@ -12,7 +12,7 @@ Follow these steps in order. They follow standard NCA practice (Gabrielsson and 
 
 Before the first `nca` call, find out what the Dataset holds.
 
-- Use the Dataset Profile when your tool list has a Tool that produces it (`profile-dataset`). Otherwise use the latest `import-dataset` Run of this session: its subject, dose and observation counts, and the units of TIME, DV and AMT.
+- Use the Dataset Profile when your tool list has a Tool that produces it (`profile-dataset`). Otherwise use the latest `import-dataset` Run of this session: its subject, dose and observation counts, the number of observations below the LLOQ (`blq`), the route recorded with the Dataset (`route`, if any), and the units of TIME, DV and AMT.
 - If you have neither, do not import the Dataset again to look at it. Ask the user what was given (route, single or repeated doses) and go on with the `nca` Run's own counts.
 - Check, and tell the user about, anything that changes the analysis:
   - **Doses per subject.** One dose per subject is a single-dose NCA. Several doses per subject need a steady-state NCA over the last dose (step 3).
@@ -22,12 +22,12 @@ Before the first `nca` call, find out what the Dataset holds.
 
 ## 2. Choose the route
 
-The `route` argument decides how the first part of the curve is treated and how clearance and volume are named.
+The `route` argument decides how the first part of the curve is treated and how clearance and volume are named. When the Dataset records a route (given at import), leave `route` out: `nca` uses the recorded one, and a different route fails. Otherwise choose:
 
-- `extravascular` (the default): oral, subcutaneous, intramuscular and every other route with absorption. The Run reports CL/F and Vz/F, because the bioavailability F is unknown.
+- `extravascular` (the default when the Dataset records no route): oral, subcutaneous, intramuscular and every other route with absorption. The Run reports CL/F and Vz/F, because the bioavailability F is unknown.
 - `iv-bolus`: an intravenous bolus. C0 is back-extrapolated from the first concentrations after the dose, and the Run reports CL and Vz.
 - `iv-infusion`: an intravenous infusion. Give `infusionDuration`, how long each infusion ran, in the Dataset's TIME unit; ask the user when you do not know it. The Run reports CL and Vz.
-- If the user or the Dataset does not say the route, ask. Never assume an intravenous route: applied to an oral dose it reports CL and V as if F were 1, and `iv-bolus` also invents a C0.
+- If neither the user nor the Dataset says the route, ask. Never assume an intravenous route: applied to an oral dose it reports CL and V as if F were 1, and `iv-bolus` also invents a C0.
 
 ## 3. Single dose or steady state
 
@@ -48,7 +48,7 @@ Concentrations below the lower limit of quantification (BLQ) are handled only by
 
 - Never drop, replace or impute a BLQ value yourself (for example with LLOQ/2 or zero), and never ask the user to edit values so that `nca` accepts them.
 - If the `nca` Tool's input offers a BLQ rule, choose it with the user, and name the rule in the report.
-- If the `nca` Tool refuses a Dataset because it holds BLQ records, tell the user that this version cannot apply a BLQ rule yet, and stop the NCA there.
+- If the `nca` Tool refuses a Dataset because it holds BLQ records, tell the user that this version cannot apply a BLQ rule yet, and stop the NCA there. Re-importing the Dataset without its BLQ records is the user's decision, not yours: it changes AUC and λz. If the user does so, say in the report that BLQ records were left out at import.
 - Otherwise, concentrations of 0 in the Dataset are what PKNCA treats as BLQ. The areas (AUClast, AUCinf, AUCtau) and Ctau follow PKNCA's default rule: before the first measurable concentration they are kept as 0, between measurable concentrations they are dropped, and after the last measurable concentration they are kept as 0, which does not change AUClast. When the Dataset holds zeros after the dose, name this rule ("PKNCA's default BLQ rule") in the report. At steady state, also tell the user that Cmin, fluctuation and swing take zeros within the interval as measured values of 0 (a Cmin of 0 leaves swing missing).
 
 ## 6. Run the NCA and check the λz fits
