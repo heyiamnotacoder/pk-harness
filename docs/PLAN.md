@@ -14,7 +14,7 @@ How version 1 gets built: the work units, what each one covers, and what it wait
 
 ## Tracking
 
-M1-0 is pull request #13. The other milestone 1 units are GitHub issues (#3–#12); a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
+M1-0 is pull request #13. The other milestone 1 units are GitHub issues (#3–#12), and milestone 2's are #14 and #18–#28; a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). Each ticket's blockers are GitHub issue dependencies. A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
 
 ## Milestone 1: PK core from the command line
 
@@ -36,20 +36,22 @@ Spec: issue #2. Tickets already exist for every unit.
 
 ## Milestone 2: the harness
 
-| Unit | Scope | Waits for |
-|---|---|---|
-| **M2-0** Milestone 2 spec | Spec issue and tickets for the harness; confirm the `harness` modules. | M1-1 |
-| **M2-1** Provider connections | `harness/providers`: one interface for streamed turns, tool calls and usage; Anthropic, OpenAI and OpenAI-compatible connections over `@anthropic-ai/sdk` and `openai`; API-key credentials stored outside Projects; local Ollama models marked weak at tool use (D13). Tested against recorded responses, with no live calls in CI. Needs only JSON Schema tool definitions, not core, so it starts before M2-0 and M2-0 folds it in. | M1-0 |
-| **M2-2** Sign in with ChatGPT | Our own login flow from OpenAI's guide, token storage and refresh (D13, D28). | M2-1 |
-| **M2-3** Agent loop | `harness/agent`: turns, one Tool call at a time through core's runner, call validation, cancelling long fits, token and cost counter, spending limit (D19, D32). | M2-0, M2-1 |
-| **M2-4** Permission Modes and data boundary | `harness/policy`: Strict and Open modes, per-command approval in Open, confirmation for destructive actions (rolling back Model History, deleting a Run) in Strict, lock to Strict for patient-derived Datasets, only `agentView` output reaches the Agent (D15, D30, D32, ADR-0002). | M2-3, M1-5 |
-| **M2-5** Terminal chat | `pkh` with no arguments opens the Ink chat: streaming, Tool call display, approvals, cost (D23, D26). | M2-3 |
-| **M2-6** Playbooks and system prompt | Playbook loading on demand, versioned system prompt, the NCA Playbook (D24). | M2-3 |
-| **M2-7** Provenance check | Every number in an Agent answer traces to a Run output; misbehaviour log (D20). | M2-3 |
-| **M2-8** Transcripts and compaction | Transcripts committed to the Project with the language model, Playbook and prompt versions; compaction from Project records (D31, D33). | M2-3, M1-8 |
-| **M2-9** Warm R per Project | A long-lived R process per Project behind the same `rbridge` interface, started in the background with packages pre-loaded, restarted on crash or hang (D25). The compiled-Model cache belongs to M3-1. | M1-1, M1-10 |
-| **M2-10** Agent reliability benchmark | Repeatable Agent tasks on NCA, run variation, misbehaviour counts from the provenance check, Strict vs Open comparison (validation arm 3, first part). | M2-4, M2-5, M2-6, M2-7 |
-| **M2-11** Agent-proposed column mapping | The Agent proposes the import mapping from the Dataset Profile and the user confirms it (D35). | M2-6, M1-7 |
+Spec: issue #18, which confirms the `harness` modules in ARCHITECTURE.md. Tickets exist for every unit.
+
+| Unit | Issue | Scope | Waits for |
+|---|---|---|---|
+| **M2-0** Milestone 2 spec | #18 | Spec issue and tickets for the harness; confirm the `harness` modules. | M1-1 |
+| **M2-1** Provider connections | #14 | `harness/providers`: one interface for streamed turns, tool calls and usage; Anthropic, OpenAI and OpenAI-compatible connections over `@anthropic-ai/sdk` and `openai`; API-key credentials stored outside Projects; local Ollama language models marked weak at tool use (D13). Tested against recorded responses, with no live calls in CI. | M1-0 |
+| **M2-2** Sign in with ChatGPT | #19 | Our own login flow from OpenAI's guide, token storage and refresh (D13, D28); `pkh login` and `logout`. | M2-1 |
+| **M2-3** Agent loop | #20 | `harness/agent`: sessions and their event stream, turns, one Tool call at a time through core's runner (which validates calls), cancelling long fits, token and cost counter with prices in `providers`, spending limit, the user's settings file; starts `harness/policy` with the data boundary (only `agentView` output reaches the Agent) and a Tools-only decision (D19, D32, ADR-0002). | M2-0, M2-1 |
+| **M2-4** Permission Modes and data boundary | #21 | Permission Modes in `harness/policy`: Strict and Open, the `run_shell` harness action with per-command approval in Open, confirmation for destructive actions in both modes, lock to Strict for patient-derived Datasets (D15, D30, D32). Adds the Dataset Origin read and a `destructive` flag to core. | M2-3, M1-5 |
+| **M2-5** Terminal chat | #22 | `pkh` with no arguments opens the Ink chat: streaming, Tool call display, approvals, mode toggle, cost (D23, D26). | M2-3 |
+| **M2-6** Playbooks and system prompt | #23 | `harness/playbooks`, the `read_playbook` action, the versioned system prompt, the NCA Playbook (D24). | M2-3 |
+| **M2-7** Provenance check | #24 | `harness/provenance`: every number in an Agent answer traces to what the Agent was shown; one shape for misbehaviour events, including shell commands and Dataset file reads (D20). | M2-3 |
+| **M2-8** Transcripts and compaction | #25 | Transcripts committed to the Project with the language model, Playbook and prompt versions (a core operation to commit non-Run files); compaction from Project records, with each language model's context window in `providers` (D31, D33). | M2-3, M1-8 |
+| **M2-9** Warm R per Project | #26 | A long-lived R process per Project behind the same `rbridge` interface, started in the background with packages pre-loaded, restarted on crash or hang (D25). The compiled-Model cache belongs to M3-1. | M1-1, M1-10 |
+| **M2-10** Agent reliability benchmark | #27 | Repeatable Agent tasks on NCA, run variation, misbehaviour counts from the provenance check, Strict vs Open comparison (validation arm 3, first part). Drives the session API headless, so it does not wait for the terminal chat; real runs need the maintainer's API keys. | M2-4, M2-6, M2-7 |
+| **M2-11** Agent-proposed column mapping | #28 | The Agent proposes the import mapping from a pre-import Profile of the original file (D36's Identifier rules applied first; no values from suspected Identifier columns), and the user confirms it (D35). Adds the pre-import Profile to core. | M2-6, M1-7 |
 
 ## Milestone 3: Population PK Model fitting
 
