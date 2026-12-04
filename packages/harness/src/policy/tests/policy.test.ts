@@ -71,9 +71,9 @@ describe("decide", () => {
   const cases: [RequestedAction, Decision["outcome"]][] = [
     [{ kind: "tool", name: "nca" }, "allow"],
     [{ kind: "tool", name: "import-dataset" }, "allow"],
-    // No harness action is available yet: read_playbook (M2-6) and run_shell (M2-4) add them.
+    // Strict mode: Tools and read_playbook only; run_shell arrives with Open mode (M2-4).
+    [{ kind: "harness_action", name: "read_playbook" }, "allow"],
     [{ kind: "harness_action", name: "run_shell" }, "deny"],
-    [{ kind: "harness_action", name: "read_playbook" }, "deny"],
   ];
   test.each(cases)("%o is %s", (action, outcome) => {
     const decision = decide(action);

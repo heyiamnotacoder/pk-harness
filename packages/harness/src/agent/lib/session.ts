@@ -19,6 +19,8 @@ import {
   type ToolDefinition,
   type ToolResult,
 } from "../../providers/index.ts";
+import { systemPrompt, type SystemPrompt } from "../../conversation/index.ts";
+import type { PlaybookEntry, Playbooks } from "../../playbooks/index.ts";
 import { decide, runForAgent, type RequestedAction } from "../../policy/index.ts";
 import type {
   ApprovalAnswer,
@@ -28,6 +30,7 @@ import type {
   ToolCallOutcome,
   TurnEndReason,
 } from "../events.ts";
+import { harnessActions, type HarnessAction } from "./harness-actions.ts";
 import { toolDefinitions } from "./tool-list.ts";
 import { UsageCounter } from "./usage.ts";
 
@@ -39,10 +42,10 @@ export interface SessionOptions {
   readonly runner: ToolRunner;
   readonly tools: ToolRegistry;
   /**
-   * The system prompt. The conversation module's versioned prompt (M2-6)
-   * takes its place.
+   * The Playbooks the Agent may read, fixed for the session. The system
+   * prompt lists their names and descriptions; `read_playbook` returns their text.
    */
-  readonly system: string;
+  readonly playbooks: Playbooks;
   /** The most the session may spend, in US dollars. */
   readonly spendingLimit?: number;
 }
@@ -65,6 +68,10 @@ export interface Session {
   /** Tokens and cost so far. */
   readonly usage: SessionUsage;
   readonly spendingLimit: number | undefined;
+  /** The version of the system prompt the Agent was given, for the transcript (D33). */
+  readonly systemPromptVersion: string;
+  /** Each Playbook the Agent has read, once, in the order first read, for the transcript (D33). */
+  readonly playbooksRead: readonly Pick<PlaybookEntry, "name" | "version">[];
 }
 
 export function openSession(options: SessionOptions): Session {
@@ -97,7 +104,11 @@ interface CallResult {
 
 class AgentSession implements Session {
   readonly #options: SessionOptions;
+  readonly #system: SystemPrompt;
+  readonly #actions: ReadonlyMap<string, HarnessAction>;
+  /** Core's Tools, then the harness actions. */
   readonly #tools: readonly ToolDefinition[];
+  readonly #playbooksRead = new Map<string, string>();
   readonly #usage: UsageCounter;
   readonly #messages: Message[] = [];
   #spendingLimit: number | undefined;
@@ -110,7 +121,16 @@ class AgentSession implements Session {
 
   constructor(options: SessionOptions) {
     this.#options = options;
-    this.#tools = toolDefinitions(options.tools);
+    // Strict until Permission Modes (M2-4) let the user switch.
+    this.#system = systemPrompt({
+      playbooks: options.playbooks.catalogue,
+      permissionMode: "strict",
+    });
+    this.#actions = harnessActions(options.playbooks);
+    this.#tools = [
+      ...toolDefinitions(options.tools),
+      ...[...this.#actions.values()].map((action) => action.definition),
+    ];
     this.#usage = new UsageCounter(options.connection.info.price);
     this.#spendingLimit = options.spendingLimit;
   }
@@ -121,6 +141,14 @@ class AgentSession implements Session {
 
   get spendingLimit(): number | undefined {
     return this.#spendingLimit;
+  }
+
+  get systemPromptVersion(): string {
+    return this.#system.version;
+  }
+
+  get playbooksRead(): readonly Pick<PlaybookEntry, "name" | "version">[] {
+    return [...this.#playbooksRead].map(([name, version]) => ({ name, version }));
   }
 
   send(text: string): AsyncIterable<SessionEvent> {
@@ -203,7 +231,7 @@ class AgentSession implements Session {
 
       let turn: AssistantTurn | undefined;
       const request = {
-        system: this.#options.system,
+        system: this.#system.text,
         messages: [...this.#messages],
         tools: this.#tools,
       };
@@ -248,7 +276,7 @@ class AgentSession implements Session {
             };
             if (invalidInARow >= INVALID_CALLS_IN_A_ROW) return "invalid_tool_calls";
           }
-        } else if (outcome.kind === "run") {
+        } else if (outcome.kind !== "not_run") {
           invalidInARow = 0;
         }
       }
@@ -286,13 +314,25 @@ class AgentSession implements Session {
       );
     }
 
-    const action: RequestedAction = { kind: "tool", name: call.name };
+    const harnessAction = this.#actions.get(call.name);
+    const action: RequestedAction =
+      harnessAction === undefined
+        ? { kind: "tool", name: call.name }
+        : { kind: "harness_action", name: call.name };
     const decision = decide(action);
     if (decision.outcome === "deny") return notRun("denied", decision.reason);
     if (decision.outcome === "ask") {
       const answer = yield* this.#ask({ kind: "action", action, reason: decision.reason }, signal);
       if (answer === undefined) return notRun("cancelled", CANCELLED_BEFORE_RUN);
       if (answer.type !== "allow") return notRun("declined", "The user declined this call.");
+    }
+
+    if (harnessAction !== undefined) {
+      const { content, outcome } = await harnessAction.run(call.input);
+      if (outcome.kind === "playbook" && !this.#playbooksRead.has(outcome.name)) {
+        this.#playbooksRead.set(outcome.name, outcome.version);
+      }
+      return { result: { callId: call.id, content, isError: outcome.kind === "not_run" }, outcome };
     }
 
     const { runner, project, tools } = this.#options;

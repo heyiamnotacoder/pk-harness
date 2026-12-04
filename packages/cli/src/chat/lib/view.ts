@@ -83,6 +83,9 @@ function outcomeLine(entry: Extract<Entry, { kind: "tool" }>): ReactElement {
       `└ Run ${outcome.runId} ${outcome.status}: ${outcome.summary}`,
     );
   }
+  if (outcome.kind === "playbook") {
+    return h(Text, { dimColor: true }, `└ Read Playbook ${outcome.name} ${outcome.version}`);
+  }
   return h(Text, { color: "yellow" }, `└ Not run (${outcome.reason}): ${outcome.message}`);
 }
 

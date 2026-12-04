@@ -1,0 +1,30 @@
+// The repository's own Playbooks (playbooks/): they load, and each version
+// names one text, since a transcript records a Playbook by its version (D33).
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "vitest";
+import { loadPlaybooks } from "../index.ts";
+
+const folder = fileURLToPath(new URL("../../../../../playbooks/", import.meta.url));
+
+/**
+ * Each released Playbook version's hash. When this fails after an intended
+ * change to a Playbook, bump its version and add the new hash; never change
+ * the hash recorded for a version already released.
+ */
+const released: Record<string, string> = {
+  "nca@1.0.0": "",
+};
+
+test("each Playbook changes only with a new version", async () => {
+  const playbooks = await loadPlaybooks(folder);
+
+  expect(playbooks.catalogue.map((entry) => entry.name)).toContain("nca");
+  for (const { name, version } of playbooks.catalogue) {
+    const playbook = playbooks.get(name);
+    const hash = createHash("sha256")
+      .update(JSON.stringify([playbook?.description, playbook?.text]))
+      .digest("hex");
+    expect(released[`${name}@${version}`], `${name}@${version}`).toBe(hash);
+  }
+});

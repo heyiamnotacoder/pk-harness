@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initProject, type Project, type ToolRunner } from "@pkh/core";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { createPlaybooks } from "../../playbooks/index.ts";
 import type { ToolResultsMessage, TurnRequest } from "../../providers/index.ts";
 import { openSession, type SessionEvent, type SessionOptions } from "../index.ts";
 import {
@@ -39,7 +40,7 @@ function open(
     connection,
     runner,
     tools: testTools,
-    system: "Every number comes from a Tool.",
+    playbooks: createPlaybooks([]),
     ...options,
   });
   return { session, connection: options.connection ?? connection };

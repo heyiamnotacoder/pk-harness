@@ -41,6 +41,8 @@ export class ScriptedSession implements Session {
   cancels = 0;
   usage: SessionUsage = NO_USAGE;
   spendingLimit: number | undefined;
+  readonly systemPromptVersion = "0.0.0-scripted";
+  readonly playbooksRead: readonly { readonly name: string; readonly version: string }[] = [];
   readonly #turns: ScriptedTurn[];
   readonly #waiting = new Set<() => void>();
 

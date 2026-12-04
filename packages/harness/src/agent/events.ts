@@ -9,7 +9,7 @@ export interface SessionUsage {
   readonly cost: number | null;
 }
 
-/** What became of one tool call. */
+/** What became of one tool call: a call to a Tool or to a harness action. */
 export type ToolCallOutcome =
   /** The call ran through the Tool runner and was recorded as a Run. */
   | {
@@ -17,6 +17,15 @@ export type ToolCallOutcome =
       readonly runId: string;
       readonly status: "succeeded" | "failed";
       readonly summary: string;
+    }
+  /**
+   * The Agent read a Playbook (the read_playbook harness action), by its name
+   * and version, which the transcript records (D33). Not a Run.
+   */
+  | {
+      readonly kind: "playbook";
+      readonly name: string;
+      readonly version: string;
     }
   /**
    * The call did not run and nothing was recorded: its arguments were not valid
