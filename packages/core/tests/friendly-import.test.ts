@@ -180,9 +180,11 @@ describe("values below the limit of quantification", () => {
       "Imported 1 subjects, 1 doses and 3 observations, 2 below the LLOQ (simulated)",
     );
 
-    // NCA refuses them until the user can choose a named BLQ rule (issue #6).
+    // NCA refuses them until the user names a BLQ rule.
     const nca = await runner.run(project, "nca", {});
     expect(nca.status).toBe("failed");
-    expect(nca.summary).toMatch(/^The Dataset has 2 records below the limit of quantification/);
+    expect(nca.summary).toMatch(
+      /^The Dataset has 2 records below the limit of quantification\. Choose how NCA handles them with blqRule/,
+    );
   });
 });

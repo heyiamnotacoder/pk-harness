@@ -201,10 +201,14 @@ function formatNca(output: NcaOutput): string {
     output.infusionDuration === null
       ? output.route
       : `${output.route} over ${show(output.infusionDuration)} ${time}`;
+  const blq =
+    output.blqRule === null
+      ? ""
+      : ` BLQ rule: ${output.blqRule.name} (${output.blqRule.description}).`;
   const context =
     output.regimen === "steady-state"
-      ? `Steady state over the last dose, tau ${show(output.tau)} ${time}. Route: ${route}. AUC method: ${method}. Times are after the last dose.`
-      : `Route: ${route}. AUC method: ${method}. Times are after the dose.`;
+      ? `Steady state over the last dose, tau ${show(output.tau)} ${time}. Route: ${route}. AUC method: ${method}.${blq} Times are after the last dose.`
+      : `Route: ${route}. AUC method: ${method}.${blq} Times are after the dose.`;
   return (
     [
       context,

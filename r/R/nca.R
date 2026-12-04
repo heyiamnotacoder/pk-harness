@@ -2,9 +2,10 @@
 #
 # params:
 #   data              the Dataset's columns in the standard NONMEM-style layout
-#                     (ID, TIME, DV, AMT, EVID, MDV), one JSON array per column.
-#                     Observations are the rows with EVID 0 and MDV 0; doses are
-#                     the rows with EVID 1.
+#                     (ID, TIME, DV, AMT, EVID, MDV, and BLQ and LLOQ when the
+#                     Dataset has records below the limit of quantification),
+#                     one JSON array per column. Observations are the rows with
+#                     EVID 0 and MDV 0; doses are the rows with EVID 1.
 #   route             "extravascular", "iv-bolus" or "iv-infusion".
 #   infusionDuration  for "iv-infusion", the infusion's duration in TIME units;
 #                     null otherwise.
@@ -13,6 +14,9 @@
 #                     subject's last dose is analysed at steady state over
 #                     [dose, dose + tau] (nca-steady-state.R).
 #   aucMethod         "linear" (linear trapezoidal) or "linear-up-log-down".
+#   blq               {leading, embedded, trailing}: how BLQ records are
+#                     handled in each position (nca-blq.R); null when the
+#                     Dataset has none.
 #   lambdaZPoints     optional list of {id, times}: the times after the (last)
 #                     dose of the observations to fit λz on for that subject.
 #                     Other subjects use PKNCA's automatic rule.
@@ -29,15 +33,19 @@
 # null.
 nca <- function(params) {
   rows <- nca_rows(params$data)
-  observations <- rows[rows$EVID == 0 & rows$MDV == 0, c("ID", "TIME", "DV")]
+  observations <- rows[rows$EVID == 0 & rows$MDV == 0, c("ID", "TIME", "DV", "BLQ", "LLOQ")]
   doses <- rows[rows$EVID == 1, c("ID", "TIME", "AMT")]
   check_dosed(observations, doses)
   steady_state <- !is.null(params$tau)
   if (steady_state) {
     doses <- last_doses(doses)
-    observations <- observations_after_last_dose(observations, doses, params$tau)
+    # BLQ positions are relative to the profile after the last dose.
+    subjects <- unique(observations$ID)
+    observations <- apply_blq_rule(observations_since_last_dose(observations, doses), params$blq)
+    check_interval_sampled(observations, doses, params$tau, subjects)
   } else {
     check_single_doses(doses)
+    observations <- apply_blq_rule(observations, params$blq)
   }
   doses$AMT <- convert_quantity(doses$AMT, params$units$dose, params$units$doseBasis)
 
@@ -52,7 +60,10 @@ nca <- function(params) {
       # After an IV bolus the first sample is already on the decline, so it may
       # belong to the terminal phase (as in Phoenix WinNonlin); after
       # extravascular doses and infusions PKNCA's default excludes Cmax from the fit.
-      allow.tmax.in.half.life = identical(route, "iv-bolus")
+      allow.tmax.in.half.life = identical(route, "iv-bolus"),
+      # BLQ records were handled by the user's rule (nca-blq.R); any 0 left is
+      # a concentration of 0.
+      conc.blq = "keep"
     ),
     criteria = list(
       minAdjRSquared = PKNCA::PKNCA.options("min.hl.r.squared"),
@@ -100,10 +111,16 @@ single_dose_nca <- function(observations, doses, analysis) {
 
 # PKNCA's results for the intervals, with the analysis's options.
 run_pknca <- function(observations, doses, intervals, analysis) {
+  # The terminal phase is fitted on measurable concentrations only: BLQ records
+  # given LLOQ/2 are left out of the automatic fit (zeros always are).
+  observations$EXCLUDE_LAMBDA_Z <- observations$BLQ == 1
   conc <- if (any(!is.na(observations$LAMBDA_Z))) {
-    PKNCA::PKNCAconc(observations, DV ~ TIME | ID, include_half.life = "LAMBDA_Z")
+    PKNCA::PKNCAconc(
+      observations, DV ~ TIME | ID,
+      include_half.life = "LAMBDA_Z", exclude_half.life = "EXCLUDE_LAMBDA_Z"
+    )
   } else {
-    PKNCA::PKNCAconc(observations, DV ~ TIME | ID)
+    PKNCA::PKNCAconc(observations, DV ~ TIME | ID, exclude_half.life = "EXCLUDE_LAMBDA_Z")
   }
   dose <- if (identical(analysis$route, "extravascular")) {
     PKNCA::PKNCAdose(doses, AMT ~ TIME | ID, route = "extravascular")
@@ -229,7 +246,11 @@ nca_rows <- function(data) {
   if (length(missing) > 0L) {
     stop(sprintf("nca: the Dataset lacks column(s) %s.", paste(missing, collapse = ", ")))
   }
-  as.data.frame(lapply(stats::setNames(required, required), function(column) as.numeric(data[[column]])))
+  rows <- as.data.frame(lapply(stats::setNames(required, required), function(column) as.numeric(data[[column]])))
+  # Without BLQ records the Dataset has no BLQ and LLOQ columns.
+  rows$BLQ <- if (is.null(data$BLQ)) 0 else as.numeric(data$BLQ)
+  rows$LLOQ <- if (is.null(data$LLOQ)) NA_real_ else as.numeric(data$LLOQ)
+  rows
 }
 
 check_dosed <- function(observations, doses) {
@@ -260,6 +281,8 @@ with_zero_at_dose <- function(observations, doses) {
   if (all(measured)) return(observations)
   added <- doses[!measured, c("ID", "TIME")]
   added$DV <- 0
+  added$BLQ <- 0
+  added$LLOQ <- NA_real_
   added$LAMBDA_Z <- ifelse(
     added$ID %in% observations$ID[!is.na(observations$LAMBDA_Z)], FALSE, NA
   )
@@ -278,7 +301,7 @@ lambda_z_points <- function(observations, doses, user_points) {
     mine <- observations$ID == id
     if (!any(mine)) stop(sprintf("There is no subject %s with concentrations in the Dataset.", format(id)))
     after_dose <- observations$TIME[mine] - doses$TIME[doses$ID == id]
-    measurable <- !is.na(observations$DV[mine]) & observations$DV[mine] > 0
+    measurable <- measurable_concentrations(observations[mine, ])
     absent <- times[!matches_any(times, after_dose[measurable])]
     if (length(absent) > 0L) {
       stop(sprintf(

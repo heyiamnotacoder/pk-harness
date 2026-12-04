@@ -19,4 +19,8 @@ Units: time h, concentration mg/L, dose mg; so AUC h·mg/L, λz 1/h, CL L/h, Vz 
 
 The λz rules differ in one documented way: WinNonlin may use Cmax in the terminal fit after an IV bolus, while PKNCA excludes it by default (`allow.tmax.in.half.life`). pk-harness allows it for IV bolus only, which reproduces WinNonlin's choice of points on every subject here, including after the infusion, where WinNonlin also leaves Cmax out.
 
+## NonCompart's analytic BLQ reference (validation arm 1)
+
+`noncompart-blq-extravascular-linear.csv` is the closed-form reference for NonCompart 0.8.5's BLQ fixture (`inst/OQ/Reference_Analytic_BLQ_Extravascular_Linear.csv`, from the fixture `.oqFixtureBLQ` in `R/OQNCA.R`, GPL-3): one subject, 100 mg extravascular, linear trapezoidal, with a lag-phase zero, a BLQ sample embedded in the terminal phase and trailing BLQ samples, its terminal phase exactly mono-exponential. `extract-noncompart-analytic.R` copies the values unchanged and keeps only the columns pk-harness compares. NonCompart counts the embedded BLQ sample as 0, which is pk-harness's `all-zero` BLQ rule; the other rules are checked against hand sums on the same fixture (`packages/core/tests/nca-blq.test.ts`).
+
 NonCompart ships no WinNonlin results at steady state. Steady-state NCA is validated against closed forms and against hand sums on the small fixtures of NonCompart's `tests/Test-SS.R` (see `packages/core/tests/nca-steady-state.test.ts`).

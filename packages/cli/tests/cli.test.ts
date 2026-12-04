@@ -153,6 +153,29 @@ describe.runIf(inject("rAvailable"))("init, import and nca", () => {
     );
     expect(steady.stdout).toMatch(/AUCτ \(h\*mg\/L\).*Accumulation index\s+CLss\/F \(L\/h\)/);
   });
+
+  test("NCA on BLQ records takes a named rule and shows it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pkh-cli-blq-"));
+    expect(await pkh(dir, "init")).toMatchObject({ code: 0 });
+    const file = join(dir, "..", `${dir.split("/").pop() ?? ""}-blq.csv`);
+    await writeFile(
+      file,
+      "ID,TIME,DV,AMT\n1,0,.,100\n1,1,4,0\n1,2,8,0\n1,4,4,0\n1,6,2,0\n1,8,1,0\n1,12,<0.5,0\n",
+    );
+    const units = ["TIME=h", "DV=mg/L", "AMT=mg"].flatMap((unit) => ["--unit", unit]);
+    expect(
+      await pkh(dir, "import", file, "--origin", "simulated", ...units, "--yes"),
+    ).toMatchObject({ code: 0 });
+
+    const refused = await pkh(dir, "nca");
+    expect(refused.stderr).toMatch(/Choose how NCA handles them with blqRule/);
+    const nca = await pkh(dir, "nca", "--blq-rule", "all-zero");
+    expect(nca.stderr).toBe("");
+    expect(nca.stdout).toMatch(
+      /^Run 0003 nca: Single-dose NCA \(extravascular, linear-up-log-down, BLQ all-zero\)/,
+    );
+    expect(nca.stdout).toMatch(/BLQ rule: all-zero \(every BLQ as 0\)\./);
+  });
 });
 
 test("pkh import previews de-identification and writes nothing until every decision is made and confirmed", async () => {

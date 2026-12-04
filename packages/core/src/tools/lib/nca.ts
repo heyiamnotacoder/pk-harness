@@ -1,16 +1,13 @@
 import { z } from "zod";
-import {
-  DOSE_ROUTES,
-  summarizeDataset,
-  type Dataset,
-  type DoseRoute,
-} from "../../dataset/index.ts";
+import { DOSE_ROUTES, type DoseRoute } from "../../dataset/index.ts";
 import { pkParameterUnits } from "../../units/index.ts";
 import { defineTool } from "../../tool/index.ts";
+import { blqRuleFor, blqRuleInput, recordedBlqRule } from "./nca-blq.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
-/** The Dataset columns NCA sends to R. */
+/** The Dataset columns NCA sends to R, with BLQ and LLOQ where the Dataset has them. */
 const NCA_COLUMNS = ["ID", "TIME", "DV", "AMT", "EVID", "MDV"] as const;
+const BLQ_COLUMNS = ["BLQ", "LLOQ"] as const;
 
 const AUC_METHODS = ["linear", "linear-up-log-down"] as const;
 const FLAGS = [
@@ -88,6 +85,7 @@ const input = z
       .describe(
         "How areas between samples are computed: the linear trapezoidal rule, or linear while concentrations rise and logarithmic while they fall (PKNCA's default).",
       ),
+    blqRule: blqRuleInput,
     lambdaZPoints: z
       .array(
         z
@@ -201,6 +199,8 @@ const analysisFields = {
   /** For iv-infusion, the infusion's duration in the Dataset's TIME unit; otherwise null. */
   infusionDuration: z.number().nullable(),
   aucMethod: z.enum(AUC_METHODS),
+  /** How records below the limit of quantification were handled. */
+  blqRule: recordedBlqRule,
   /** PKNCA's criteria for flagging a poor λz fit. */
   fitCriteria,
 };
@@ -253,26 +253,11 @@ function routeFor(
   return route;
 }
 
-/**
- * Records below the limit of quantification are stored as concentration 0,
- * which PKNCA would handle by its own default. Until NCA lets the user choose
- * a named BLQ rule and records it in the Run (issue #37), it refuses them
- * rather than apply a rule nobody chose.
- */
-function refuseBlq(dataset: Dataset): void {
-  const { blq } = summarizeDataset(dataset);
-  if (blq > 0) {
-    throw new Error(
-      `The Dataset has ${String(blq)} ${blq === 1 ? "record" : "records"} below the limit of quantification, and NCA cannot yet handle them by a named BLQ rule. Import the Dataset without them to run NCA now.`,
-    );
-  }
-}
-
 export const nca = defineTool({
   name: "nca",
   description:
-    "Non-compartmental analysis of the Project's Dataset with PKNCA, after a single dose or, given the dosing interval tau, at steady state over each subject's last dose. Routes: extravascular, IV bolus and IV infusion. Single dose, per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses). Steady state, per subject: Cmax, Tmax, Cmin, Ctau, AUCtau, Cavg, fluctuation, swing, half-life, λz, accumulation index, CLss and Vz (CLss/F and Vz/F). Both with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects.",
-  version: "0.4.0",
+    "Non-compartmental analysis of the Project's Dataset with PKNCA, after a single dose or, given the dosing interval tau, at steady state over each subject's last dose. Routes: extravascular, IV bolus and IV infusion. Single dose, per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses). Steady state, per subject: Cmax, Tmax, Cmin, Ctau, AUCtau, Cavg, fluctuation, swing, half-life, λz, accumulation index, CLss and Vz (CLss/F and Vz/F). Records below the limit of quantification (BLQ) are handled by a named rule the user chooses (blqRule), recorded with the results. Both with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects.",
+  version: "0.5.0",
   input,
   output,
   async execute(input, { project, r, signal }) {
@@ -285,9 +270,13 @@ export const nca = defineTool({
     };
     const dose = unitOf("AMT");
     const route = routeFor(input.route, dataset.route, input.infusionDuration);
-    refuseBlq(dataset);
+    const blqRule = blqRuleFor(input.blqRule, dataset);
     const units = pkParameterUnits({ time: unitOf("TIME"), concentration: unitOf("DV"), dose });
-    const data = Object.fromEntries(NCA_COLUMNS.map((name) => [name, dataset.values[name] ?? []]));
+    const columns = [
+      ...NCA_COLUMNS,
+      ...BLQ_COLUMNS.filter((name) => dataset.values[name] !== undefined),
+    ];
+    const data = Object.fromEntries(columns.map((name) => [name, dataset.values[name] ?? []]));
     const raw = await r.call(
       "nca",
       {
@@ -296,6 +285,10 @@ export const nca = defineTool({
         infusionDuration: input.infusionDuration ?? null,
         tau: input.tau ?? null,
         aucMethod: input.aucMethod,
+        blq:
+          blqRule === null
+            ? null
+            : { leading: blqRule.leading, embedded: blqRule.embedded, trailing: blqRule.trailing },
         lambdaZPoints: input.lambdaZPoints,
         units: { dose: dose.symbol, doseBasis: units.doseBasis.symbol },
       },
@@ -305,15 +298,19 @@ export const nca = defineTool({
       route,
       infusionDuration: input.infusionDuration ?? null,
       aucMethod: input.aucMethod,
+      blqRule,
     };
     const perF = route === "extravascular";
     const vz = perF ? ("Vz/F" as const) : ("Vz" as const);
     const flaggedOf = (subjects: readonly { flags: readonly string[] }[]) =>
       String(subjects.filter((s) => s.flags.length > 0).length);
-    const described =
+    const described = [
       route === "iv-infusion"
         ? `iv-infusion over ${String(input.infusionDuration)} ${units.time.symbol}`
-        : route;
+        : route,
+      input.aucMethod,
+      ...(blqRule === null ? [] : [`BLQ ${blqRule.name}`]),
+    ].join(", ");
 
     if (input.tau === undefined) {
       const result = engineResult.singleDose.parse(raw);
@@ -337,7 +334,7 @@ export const nca = defineTool({
           subjects: result.subjects,
           summary: result.summary,
         },
-        summary: `Single-dose NCA (${described}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
+        summary: `Single-dose NCA (${described}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
         datasetFingerprint: fingerprint,
       };
     }
@@ -367,7 +364,7 @@ export const nca = defineTool({
         subjects: result.subjects,
         summary: result.summary,
       },
-      summary: `Steady-state NCA (tau ${String(input.tau)} ${units.time.symbol}, ${described}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
+      summary: `Steady-state NCA (tau ${String(input.tau)} ${units.time.symbol}, ${described}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
       datasetFingerprint: fingerprint,
     };
   },

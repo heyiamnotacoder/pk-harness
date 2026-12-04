@@ -8,6 +8,7 @@ import {
   benchmarks,
   EXACT,
   projectWith as importInto,
+  readReference,
   relative,
   runNca,
   subjectOf,
@@ -334,18 +335,6 @@ describe.runIf(inject("rAvailable"))("one-compartment IV infusion, analytical", 
     ).rejects.toThrow(/infusionDuration/);
   });
 });
-
-/** A WinNonlin reference table (benchmarks/reference/README.md), as numbers by column. */
-async function readReference(name: string): Promise<Record<string, number>[]> {
-  const [header, ...lines] = (await readFile(benchmarks(`reference/${name}`), "utf8"))
-    .trim()
-    .split("\n");
-  const columns = (header ?? "").split(",");
-  return lines.map((line) => {
-    const cells = line.split(",").map(Number);
-    return Object.fromEntries(columns.map((column, i) => [column, cells[i] ?? Number.NaN]));
-  });
-}
 
 /** The doses in a benchmark dataset, by subject. */
 async function dosesOf(dataset: string): Promise<Map<number, number>> {
