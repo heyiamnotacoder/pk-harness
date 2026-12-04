@@ -53,10 +53,16 @@ describe.runIf(inject("rAvailable"))("init, import and nca", () => {
     expect(imported.stderr).toBe("");
     expect(imported.stdout).toMatch(/^Run 0001 import-dataset: Imported 12 subjects/);
 
-    const nca = await pkh(dir, "nca");
+    const nca = await pkh(dir, "nca", "--auc-method", "linear", "--lambda-z", "1=9.05,12.12,24.37");
     expect(nca.stderr).toBe("");
-    expect(nca.stdout).toMatch(/^Run 0002 nca: Cmax, Tmax and AUClast for 12 subjects/);
-    expect(nca.stdout).toMatch(/ID\s+Cmax \(mg\/L\)\s+Tmax \(h\)\s+AUClast \(h\*mg\/L\)/);
-    expect(nca.stdout).toMatch(/\n1\s+10\.5\s+1\.12\s+148\.92\n/);
+    expect(nca.stdout).toMatch(
+      /^Run 0002 nca: Single-dose NCA \(extravascular, linear\) for 12 subjects/,
+    );
+    expect(nca.stdout).toMatch(
+      /ID\s+Cmax \(mg\/L\)\s+Tmax \(h\)\s+AUClast \(h\*mg\/L\).*CL\/F \(L\/h\)/,
+    );
+    expect(nca.stdout).toMatch(/\n1\s+10\.5\s+1\.12\s+148\.92\s/);
+    expect(nca.stdout).toMatch(/\n1\s+3 \(user\)\s+9\.05–24\.37/);
+    expect(nca.stdout).toMatch(/\nCL\/F \(L\/h\)\s+12\s/);
   });
 });

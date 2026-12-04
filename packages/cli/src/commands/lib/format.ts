@@ -24,12 +24,82 @@ function formatImport(output: ImportDatasetOutput): string {
   return `Columns: ${columns.join(", ")}\nOriginal file fingerprint: ${output.sourceFingerprint}\n`;
 }
 
+type NcaSubject = NcaOutput["subjects"][number];
+type NcaParameter = keyof NcaOutput["units"];
+
+function formatFlags(subject: NcaSubject, criteria: NcaOutput["fitCriteria"]): string {
+  const text: Record<NcaSubject["flags"][number], string> = {
+    "lambda-z-not-estimated": "λz not estimated",
+    "adj-r-squared-low": `adj. R² < ${show(criteria.minAdjRSquared)}`,
+    "span-ratio-short": `span ratio < ${show(criteria.minSpanRatio)}`,
+    "auc-extrapolation-high": `AUC%extrap > ${show(criteria.maxAucPctExtrap)}%`,
+  };
+  return subject.flags.map((flag) => text[flag]).join("; ");
+}
+
 function formatNca(output: NcaOutput): string {
-  const { units } = output;
-  return `${table(
-    ["ID", `Cmax (${units.cmax})`, `Tmax (${units.tmax})`, `AUClast (${units.auclast})`],
-    output.subjects.map((s) => [String(s.id), show(s.cmax), show(s.tmax), show(s.auclast)]),
-  )}\n`;
+  const { units, labels } = output;
+  const parameters: readonly (readonly [NcaParameter, string])[] = [
+    ["cmax", "Cmax"],
+    ["tmax", "Tmax"],
+    ["auclast", "AUClast"],
+    ["aucinf", "AUCinf"],
+    ["aucPctExtrap", "AUC%extrap"],
+    ["halfLife", "t½"],
+    ["lambdaZ", "λz"],
+    ["cl", labels.cl],
+    ["vz", labels.vz],
+  ];
+  const named = (parameter: NcaParameter, name: string) => `${name} (${units[parameter]})`;
+  const results = table(
+    ["ID", ...parameters.map(([parameter, name]) => named(parameter, name))],
+    output.subjects.map((s) => [
+      String(s.id),
+      ...parameters.map(([parameter]) => show(s[parameter])),
+    ]),
+  );
+  const fits = table(
+    ["ID", "λz points", `Fit from–to (${units.tmax})`, "Adj. R²", "Span ratio", "Flags"],
+    output.subjects.map((s) => {
+      const fit = s.lambdaZFit;
+      return [
+        String(s.id),
+        `${fit.points === null ? "–" : String(fit.points)}${fit.selection === "user" ? " (user)" : ""}`,
+        fit.firstTime === null ? "–" : `${show(fit.firstTime)}–${show(fit.lastTime)}`,
+        show(fit.adjRSquared),
+        show(fit.spanRatio),
+        formatFlags(s, output.fitCriteria),
+      ];
+    }),
+  );
+  const summary = table(
+    ["Parameter", "n", "Mean", "SD", "Geo. mean", "CV%", "Median", "Min", "Max"],
+    parameters.map(([parameter, name]) => {
+      const stats = output.summary[parameter];
+      return [
+        named(parameter, name),
+        String(stats.n),
+        ...[
+          stats.mean,
+          stats.sd,
+          stats.geometricMean,
+          stats.cv,
+          stats.median,
+          stats.min,
+          stats.max,
+        ].map(show),
+      ];
+    }),
+  );
+  const method = output.aucMethod === "linear" ? "linear trapezoidal" : "linear-up/log-down";
+  return (
+    [
+      `Route: ${output.route}. AUC method: ${method}. Times are after the dose.`,
+      results,
+      `Terminal phase (λz) fits:\n${fits}`,
+      `Summary across subjects:\n${summary}`,
+    ].join("\n\n") + "\n"
+  );
 }
 
 /** How a successful Run is shown on the command line. Outputs were validated by the runner. */

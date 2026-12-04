@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { multiplyUnits, parseUnit, UnitError } from "../index.ts";
+import { multiplyUnits, parseUnit, pkParameterUnits, UnitError } from "../index.ts";
 
 describe("parseUnit", () => {
   test.each([
@@ -48,5 +48,36 @@ describe("multiplyUnits", () => {
       symbol: "h*mg/L",
       dimension: "time*concentration",
     });
+  });
+});
+
+describe("pkParameterUnits", () => {
+  const units = (time: string, concentration: string, dose: string) =>
+    pkParameterUnits({
+      time: parseUnit(time),
+      concentration: parseUnit(concentration),
+      dose: parseUnit(dose),
+    });
+
+  test("derives exposure, rate, clearance and volume units", () => {
+    const derived = units("h", "mg/L", "mg");
+    expect(derived.auc).toEqual({ symbol: "h*mg/L", dimension: "time*concentration" });
+    expect(derived.rateConstant).toEqual({ symbol: "1/h", dimension: "1/time" });
+    expect(derived.clearance).toEqual({ symbol: "L/h", dimension: "flow" });
+    expect(derived.volume).toEqual({ symbol: "L", dimension: "volume" });
+    expect(derived.doseBasis).toEqual({ symbol: "mg", dimension: "mass" });
+  });
+
+  test("expresses the dose in the concentration's mass or amount unit", () => {
+    const derived = units("min", "ng/mL", "mg");
+    expect(derived.doseBasis.symbol).toBe("ng");
+    expect(derived.clearance.symbol).toBe("mL/min");
+    expect(derived.volume.symbol).toBe("mL");
+    expect(units("h", "umol/L", "mmol").doseBasis.symbol).toBe("umol");
+  });
+
+  test("refuses a dose in mass with a molar concentration, which needs a molecular weight", () => {
+    expect(() => units("h", "umol/L", "mg")).toThrow(UnitError);
+    expect(() => units("h", "umol/L", "mg")).toThrow(/molar.*mass|mass.*molar/);
   });
 });

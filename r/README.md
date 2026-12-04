@@ -9,6 +9,6 @@ pk-harness starts `Rscript -e "pkharness::serve()"` and exchanges one JSON objec
 | Method | What it computes |
 |---|---|
 | `versions` | R and package versions, also sent once at start-up. |
-| `nca` | Cmax, Tmax and AUClast per subject with PKNCA (linear trapezoidal rule). |
+| `nca` | Single-dose NCA with PKNCA: per-subject parameters, the λz fit and its flags, and summary statistics (`R/nca.R`). |
 
 Install it for local use with `R CMD INSTALL r` (needs `PKNCA` and `jsonlite`). The test suite installs it into its own library automatically.

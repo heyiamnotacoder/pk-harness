@@ -1,23 +1,128 @@
 import { z } from "zod";
-import { multiplyUnits } from "../../units/index.ts";
+import { pkParameterUnits } from "../../units/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /** The Dataset columns NCA sends to R. */
 const NCA_COLUMNS = ["ID", "TIME", "DV", "AMT", "EVID", "MDV"] as const;
 
-const parameter = z.number().nullable();
+const ROUTES = ["extravascular", "iv-bolus"] as const;
+const AUC_METHODS = ["linear", "linear-up-log-down"] as const;
+const FLAGS = [
+  "lambda-z-not-estimated",
+  "adj-r-squared-low",
+  "span-ratio-short",
+  "auc-extrapolation-high",
+] as const;
+
+const input = z
+  .object({
+    route: z
+      .enum(ROUTES)
+      .default("extravascular")
+      .describe(
+        "How the dose was given. iv-bolus back-extrapolates C0 and reports CL and Vz; extravascular (oral and other absorption routes) assumes no drug at the dose time and reports CL/F and Vz/F.",
+      ),
+    aucMethod: z
+      .enum(AUC_METHODS)
+      .default("linear-up-log-down")
+      .describe(
+        "How areas between samples are computed: the linear trapezoidal rule, or linear while concentrations rise and logarithmic while they fall (PKNCA's default).",
+      ),
+    lambdaZPoints: z
+      .array(
+        z
+          .object({
+            id: z.number().describe("The subject's ID in the Dataset."),
+            times: z
+              .array(z.number())
+              .min(3)
+              .describe("Observation times (Dataset TIME) to fit λz on; at least 3."),
+          })
+          .strict(),
+      )
+      .default([])
+      .refine((points) => new Set(points.map((p) => p.id)).size === points.length, {
+        error: "Give λz points at most once per subject.",
+      })
+      .describe(
+        "Subjects whose terminal phase the user chose by hand. Every other subject uses PKNCA's automatic rule: the fit with the best adjusted R² (within 1e-4, preferring more points) on at least 3 points after Cmax.",
+      ),
+  })
+  .strict();
+
+const value = z.number().nullable();
+
+const subject = z.object({
+  id: z.number(),
+  cmax: value,
+  tmax: value,
+  auclast: value,
+  aucinf: value,
+  aucPctExtrap: value,
+  halfLife: value,
+  lambdaZ: value,
+  cl: value,
+  vz: value,
+  lambdaZFit: z.object({
+    selection: z.enum(["automatic", "user"]),
+    points: z.number().int().nullable(),
+    firstTime: value,
+    lastTime: value,
+    adjRSquared: value,
+    spanRatio: value,
+  }),
+  flags: z.array(z.enum(FLAGS)),
+});
+
+const statistics = z.object({
+  n: z.number().int(),
+  mean: value,
+  sd: value,
+  geometricMean: value,
+  cv: value,
+  median: value,
+  min: value,
+  max: value,
+});
+
+const parameterRecord = <T extends z.ZodType>(schema: T) =>
+  z.object({
+    cmax: schema,
+    tmax: schema,
+    auclast: schema,
+    aucinf: schema,
+    aucPctExtrap: schema,
+    halfLife: schema,
+    lambdaZ: schema,
+    cl: schema,
+    vz: schema,
+  });
+
+const fitCriteria = z.object({
+  minAdjRSquared: z.number(),
+  minSpanRatio: z.number(),
+  maxAucPctExtrap: z.number(),
+});
 
 /** What the pkharness R engine's `nca` method returns. */
 const engineResult = z.object({
-  subjects: z.array(
-    z.object({ id: z.number(), cmax: parameter, tmax: parameter, auclast: parameter }),
-  ),
+  fitCriteria,
+  subjects: z.array(subject),
+  summary: parameterRecord(statistics),
 });
 
 const output = z.object({
-  units: z.object({ cmax: z.string(), tmax: z.string(), auclast: z.string() }),
-  subjects: engineResult.shape.subjects,
+  route: z.enum(ROUTES),
+  aucMethod: z.enum(AUC_METHODS),
+  /** How clearance and volume are named for the route: CL and Vz, or CL/F and Vz/F. */
+  labels: z.object({ cl: z.enum(["CL", "CL/F"]), vz: z.enum(["Vz", "Vz/F"]) }),
+  units: parameterRecord(z.string()),
+  /** PKNCA's criteria for flagging a poor λz fit. */
+  fitCriteria,
+  subjects: z.array(subject),
+  /** Statistics across the subjects with a value, flagged or not. */
+  summary: parameterRecord(statistics),
 });
 
 /** The output of the nca Tool. */
@@ -26,11 +131,11 @@ export type NcaOutput = z.output<typeof output>;
 export const nca = defineTool({
   name: "nca",
   description:
-    "Non-compartmental analysis of the Project's Dataset with PKNCA: Cmax, Tmax and AUClast (linear trapezoidal rule) for each subject, with units.",
-  version: "0.1.0",
-  input: z.object({}).strict(),
+    "Single-dose non-compartmental analysis of the Project's Dataset with PKNCA. Per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses), with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, CV%, median and range across subjects.",
+  version: "0.2.0",
+  input,
   output,
-  async execute(_input, { project, r, signal }) {
+  async execute(input, { project, r, signal }) {
     const { dataset, fingerprint } = await readProjectDataset(project);
     const unitOf = (name: string) => {
       const unit = dataset.columns.find((column) => column.name === name)?.unit;
@@ -38,22 +143,45 @@ export const nca = defineTool({
         throw new Error(`The Dataset's ${name} column has no unit.`);
       return unit;
     };
-    const time = unitOf("TIME");
-    const concentration = unitOf("DV");
+    const dose = unitOf("AMT");
+    const units = pkParameterUnits({ time: unitOf("TIME"), concentration: unitOf("DV"), dose });
     const data = Object.fromEntries(NCA_COLUMNS.map((name) => [name, dataset.values[name] ?? []]));
     const result = engineResult.parse(
-      await r.call("nca", { data }, signal === undefined ? {} : { signal }),
+      await r.call(
+        "nca",
+        {
+          data,
+          route: input.route,
+          aucMethod: input.aucMethod,
+          lambdaZPoints: input.lambdaZPoints,
+          units: { dose: dose.symbol, doseBasis: units.doseBasis.symbol },
+        },
+        signal === undefined ? {} : { signal },
+      ),
     );
+    const extravascular = input.route === "extravascular";
+    const flagged = result.subjects.filter((s) => s.flags.length > 0).length;
     return {
       output: {
+        route: input.route,
+        aucMethod: input.aucMethod,
+        labels: extravascular ? { cl: "CL/F", vz: "Vz/F" } : { cl: "CL", vz: "Vz" },
         units: {
-          cmax: concentration.symbol,
-          tmax: time.symbol,
-          auclast: multiplyUnits(time, concentration).symbol,
+          cmax: units.concentration.symbol,
+          tmax: units.time.symbol,
+          auclast: units.auc.symbol,
+          aucinf: units.auc.symbol,
+          aucPctExtrap: "%",
+          halfLife: units.time.symbol,
+          lambdaZ: units.rateConstant.symbol,
+          cl: units.clearance.symbol,
+          vz: units.volume.symbol,
         },
+        fitCriteria: result.fitCriteria,
         subjects: result.subjects,
+        summary: result.summary,
       },
-      summary: `Cmax, Tmax and AUClast for ${String(result.subjects.length)} subjects`,
+      summary: `Single-dose NCA (${input.route}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${String(flagged)} flagged`,
       datasetFingerprint: fingerprint,
     };
   },
