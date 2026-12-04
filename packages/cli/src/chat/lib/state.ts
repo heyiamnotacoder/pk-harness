@@ -120,7 +120,7 @@ function applyEvent(state: ChatState, event: SessionEvent): ChatState {
 const TURN_END_NOTES: Partial<Record<TurnEndReason, string>> = {
   cancelled: "Cancelled.",
   spending_limit: "Stopped at your spending limit.",
-  invalid_tool_calls: "Stopped after three invalid Tool calls in a row.",
+  invalid_tool_calls: "Stopped after too many invalid Tool calls in a row.",
   max_tokens: "The answer reached the language model's output limit.",
   refusal: "The language model declined to answer.",
   other: "The language model stopped early.",

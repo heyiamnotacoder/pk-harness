@@ -18,16 +18,14 @@ function open(session: ScriptedSession, props: Partial<ChatProps> = {}) {
   const screen = () => chat.lastFrame() ?? "";
   return {
     screen,
-    /** Type text, a character at a time like a person, then press `key`. */
-    type: async (text: string, key?: string) => {
+    /** Type text, a character at a time like a person, then press `keys` faster than a render. */
+    type: async (text: string, ...keys: string[]) => {
       for (const character of text) {
         chat.stdin.write(character);
         await tick();
       }
-      if (key !== undefined) {
-        chat.stdin.write(key);
-        await tick();
-      }
+      for (const key of keys) chat.stdin.write(key);
+      await tick();
     },
     /** Wait until the screen shows `text`. */
     shows: async (text: string | RegExp) => {
@@ -99,7 +97,7 @@ describe("the chat", () => {
     ]);
     const chat = open(session);
 
-    await chat.type("What is the median Cmax?", ENTER);
+    await chat.type("What is the median Cmax?", ENTER, ENTER);
     expect(session.sent).toEqual(["What is the median Cmax?"]);
     await chat.shows("The median Cmax");
     expect(chat.screen()).not.toContain("8.6 mg/L");
@@ -174,7 +172,7 @@ describe("the chat", () => {
 
     await chat.type("Run NCA", ENTER);
     await chat.shows("It rewrites results.");
-    await chat.type("n");
+    await chat.type("", "n", "n");
     expect(session.answers).toEqual([{ id: "approval-1", answer: { type: "deny" } }]);
     await chat.shows("Not run (declined): The user declined this call.");
   });

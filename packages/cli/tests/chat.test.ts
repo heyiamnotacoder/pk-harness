@@ -22,8 +22,15 @@ test("pkh outside a Project says how to create one", async () => {
   expect(result.stderr).toMatch(/is not inside a pk-harness Project. Run `pkh init`/);
 });
 
-// `script` gives the program a pseudo-terminal; its options differ between
-// util-linux and BSD (macOS). Windows has neither.
+/**
+ * Runs a command in a pseudo-terminal with Python's `pty` module, which works
+ * the same on Linux and macOS (unlike `script`, whose BSD version waits for a
+ * terminal on stdin). Exits with the command's exit code.
+ */
+const IN_PSEUDO_TERMINAL =
+  "import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))";
+
+// Windows has no pseudo-terminals for Python's `pty`.
 test.skipIf(process.platform === "win32")(
   "pkh opens the chat with the user's prices, remembers the language model and exits on /exit",
   async () => {
@@ -37,15 +44,15 @@ test.skipIf(process.platform === "win32")(
     await writeFile(settingsFile, JSON.stringify({ version: 1, prices }));
 
     const args = [...pkhCommand, "--provider", "ollama", "--language-model", "qwen3:8b"];
-    const child = spawn(
-      "script",
-      process.platform === "darwin"
-        ? ["-q", "/dev/null", ...args]
-        : ["-qfec", args.map(shellQuote).join(" "), "/dev/null"],
-      { cwd: project.root, env: { ...process.env, XDG_CONFIG_HOME: config } },
-    );
+    const child = spawn("python3", ["-c", IN_PSEUDO_TERMINAL, ...args], {
+      cwd: project.root,
+      env: { ...process.env, XDG_CONFIG_HOME: config },
+      // Its own process group, so a failed test can stop pkh as well as Python.
+      detached: true,
+    });
     let screen = "";
     child.stdout.on("data", (chunk: Buffer) => (screen += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (screen += chunk.toString()));
     const exited = new Promise<number | null>((resolve) => child.on("exit", resolve));
 
     try {
@@ -63,7 +70,7 @@ test.skipIf(process.platform === "win32")(
       }
       expect(await exited).toBe(0);
     } finally {
-      child.kill();
+      if (child.exitCode === null && child.pid !== undefined) process.kill(-child.pid);
     }
 
     expect(JSON.parse(await readFile(settingsFile, "utf8"))).toEqual({
@@ -74,10 +81,6 @@ test.skipIf(process.platform === "win32")(
   },
   30_000,
 );
-
-function shellQuote(word: string): string {
-  return `'${word.replaceAll("'", "'\\''")}'`;
-}
 
 async function until(condition: () => boolean, screen: () => string, timeout = 20_000) {
   const start = Date.now();

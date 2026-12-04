@@ -31,9 +31,13 @@ type StaticItem = Entry | "header";
 export function Chat({ session, connection, projectRoot }: ChatProps): ReactElement {
   const { exit } = useApp();
   const [state, dispatch] = useReducer(chatReducer, session.usage, initialState);
-  const [draft, setDraft] = useState("");
-  const [limitDraft, setLimitDraft] = useState("");
+  const [draft, draftNow, setDraft] = useLine();
+  const [limitDraft, limitDraftNow, setLimitDraft] = useLine();
   const mounted = useRef(true);
+  // Keys can arrive faster than React renders, so what a key must know right
+  // away is kept in refs: the running turn, and the approval already answered.
+  const turn = useRef<Promise<void> | undefined>(undefined);
+  const answered = useRef<string | undefined>(undefined);
 
   useEffect(
     () => () => {
@@ -64,21 +68,32 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
     [session],
   );
 
+  const startTurn = (text: string) => {
+    turn.current = runTurn(text).finally(() => {
+      turn.current = undefined;
+    });
+  };
+
+  /** Cancel the running turn and wait for it to wind down, so nothing outlives the chat. */
+  const leave = () => {
+    session.cancel();
+    void (turn.current ?? Promise.resolve()).then(() => {
+      exit();
+    });
+  };
+
   const answer = (reply: ApprovalAnswer) => {
     const { approval } = state;
-    if (approval === undefined) return;
-    try {
-      session.answer(approval.id, reply);
-      dispatch({ type: "answered" });
-      setLimitDraft("");
-    } catch {
-      // Not an answer the session takes, such as a limit of 0: keep asking.
-    }
+    if (approval === undefined || answered.current === approval.id) return;
+    answered.current = approval.id;
+    session.answer(approval.id, reply);
+    dispatch({ type: "answered" });
+    setLimitDraft(() => "");
   };
 
   useInput((input: string, key: Key) => {
     if (key.ctrl && input === "c") {
-      exit();
+      leave();
       return;
     }
     const { approval } = state;
@@ -91,23 +106,25 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
     if (approval?.request.kind === "spending_limit") {
       if (key.escape) answer({ type: "end" });
       else if (key.return) {
-        const limit = Number(limitDraft);
-        if (limitDraft.trim() !== "" && Number.isFinite(limit) && limit > 0) {
+        // The session takes a positive number of US dollars; anything else keeps asking.
+        const typed = limitDraftNow();
+        const limit = Number(typed);
+        if (typed.trim() !== "" && Number.isFinite(limit) && limit > 0) {
           answer({ type: "raise_limit", limit });
         }
       } else setLimitDraft((current) => edit(current, input, key, /[^0-9.]/g));
       return;
     }
     if (key.escape) {
-      if (state.running) session.cancel();
+      if (turn.current !== undefined) session.cancel();
       return;
     }
     if (key.return) {
-      const text = draft.trim();
-      if (state.running || text === "") return;
-      setDraft("");
-      if (text === EXIT_COMMAND) exit();
-      else void runTurn(text);
+      const text = draftNow().trim();
+      if (turn.current !== undefined || text === "") return;
+      setDraft(() => "");
+      if (text === EXIT_COMMAND) leave();
+      else startTurn(text);
       return;
     }
     setDraft((current) => edit(current, input, key));
@@ -136,6 +153,20 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
       priced: connection.price !== null,
     }),
   );
+}
+
+/**
+ * A line the user is typing: its value for rendering, a reader of its latest
+ * value for key handlers that run before the next render, and a setter.
+ */
+function useLine(): [string, () => string, (change: (current: string) => string) => void] {
+  const [value, setValue] = useState("");
+  const latest = useRef("");
+  const set = useCallback((change: (current: string) => string) => {
+    latest.current = change(latest.current);
+    setValue(latest.current);
+  }, []);
+  return [value, () => latest.current, set];
 }
 
 /** Apply one keypress to a line of text: backspace deletes, input is added without the `disallowed` characters. */
