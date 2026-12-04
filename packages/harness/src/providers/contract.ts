@@ -126,6 +126,14 @@ export type ToolUseStrength = "strong" | "weak";
 
 export type ProviderKind = "anthropic" | "openai" | "openai-compatible";
 
+/** What a language model charges, in US dollars per million tokens of each kind. */
+export interface Price {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead: number;
+  readonly cacheWrite: number;
+}
+
 export interface ConnectionInfo {
   readonly provider: ProviderKind;
   /** The service behind the connection: `anthropic`, `openai`, or an OpenAI-compatible service such as `ollama`. */
@@ -133,6 +141,8 @@ export interface ConnectionInfo {
   /** The language model's id at the provider, such as `claude-opus-5-5`. */
   readonly languageModel: string;
   readonly toolUse: ToolUseStrength;
+  /** What the language model charges, or `null` when unknown: then only tokens are counted. */
+  readonly price: Price | null;
 }
 
 /** A connection to one language model at one provider. */

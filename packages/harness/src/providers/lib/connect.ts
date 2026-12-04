@@ -11,6 +11,8 @@ import {
   type CompatibleServiceId,
   type Service,
 } from "./services.ts";
+import type { Settings } from "../settings.ts";
+import { languageModelPrice, type PriceTable } from "./prices.ts";
 import type { Transport } from "./transport.ts";
 
 /**
@@ -36,6 +38,8 @@ export interface ConnectOptions {
   /** Environment variables, checked for API keys before the credentials file. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly transport?: Transport;
+  /** The user's settings, for their price overrides; none by default. */
+  readonly settings?: Settings;
 }
 
 /**
@@ -48,6 +52,7 @@ export async function connect(
   options: ConnectOptions = {},
 ): Promise<ProviderConnection> {
   const transport = options.transport ?? {};
+  const prices = options.settings?.prices ?? {};
   const keys: KeySources = {
     credentials: options.credentials ?? fileCredentialStore(),
     env: options.env ?? process.env,
@@ -55,11 +60,11 @@ export async function connect(
 
   switch (config.provider) {
     case "anthropic": {
-      const info = connectionInfo(ANTHROPIC, config.languageModel);
+      const info = connectionInfo(ANTHROPIC, config.languageModel, prices);
       return anthropicConnection(info, await requireApiKey(ANTHROPIC, keys), transport);
     }
     case "openai": {
-      const info = connectionInfo(OPENAI, config.languageModel);
+      const info = connectionInfo(OPENAI, config.languageModel, prices);
       return openAIResponsesConnection(info, await requireApiKey(OPENAI, keys), transport);
     }
     case "openai-compatible": {
@@ -68,7 +73,7 @@ export async function connect(
       if (baseURL === undefined) {
         throw new ProviderError("config", `${service.name} needs a base URL in its configuration.`);
       }
-      const info = connectionInfo(service, config.languageModel);
+      const info = connectionInfo(service, config.languageModel, prices);
       return openAIChatConnection(
         { ...info, toolUse: config.toolUse ?? service.toolUse },
         { apiKey: await requireApiKey(service, keys), baseURL, serviceName: service.name },
@@ -78,7 +83,11 @@ export async function connect(
   }
 }
 
-function connectionInfo(service: Service, languageModel: string | undefined): ConnectionInfo {
+function connectionInfo(
+  service: Service,
+  languageModel: string | undefined,
+  prices: PriceTable,
+): ConnectionInfo {
   const resolved = languageModel ?? service.defaultLanguageModel;
   if (resolved === undefined) {
     throw new ProviderError("config", `Name a language model to use with ${service.name}.`);
@@ -88,6 +97,7 @@ function connectionInfo(service: Service, languageModel: string | undefined): Co
     service: service.id,
     languageModel: resolved,
     toolUse: service.toolUse,
+    price: languageModelPrice(service.id, resolved, prices),
   };
 }
 
