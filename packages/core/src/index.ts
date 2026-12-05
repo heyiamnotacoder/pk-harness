@@ -32,7 +32,7 @@ export function createRunner(options: CreateRunnerOptions = {}): ToolRunner {
 }
 
 export { initProject, openProject, ProjectError, ProjectNotFoundError } from "./project/index.ts";
-export type { Project, RunRecord, RunVersions } from "./project/index.ts";
+export type { AroundRun, Project, ProjectReader, RunRecord, RunVersions } from "./project/index.ts";
 /** The Project's Dataset Origin (D30), without its rows: what the harness locks Strict mode on. */
 export { readDatasetOrigin } from "./tools/index.ts";
 export {
@@ -48,6 +48,7 @@ export {
   createToolRegistry,
   createToolRunner,
   defineTool,
+  RerunError,
   ToolInputError,
   ToolOutputError,
   ToolPreviewError,
@@ -55,6 +56,8 @@ export {
 } from "./tool/index.ts";
 export type {
   PreviewContext,
+  RerunReport,
+  RunDifference,
   RunOptions,
   Tool,
   ToolContext,
@@ -63,6 +66,7 @@ export type {
   ToolResult,
   ToolRunner,
   ToolRunnerOptions,
+  VersionChange,
 } from "./tool/index.ts";
 export { applyFix, checkSetup, RequirementsError } from "./doctor/index.ts";
 export type {

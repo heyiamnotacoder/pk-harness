@@ -63,9 +63,7 @@ export const runRecordSchema: z.ZodType<RunRecord> = z
     error: z.object({ message: z.string() }).optional(),
     versions: z.object({
       pkh: z.string(),
-      r: z
-        .object({ version: z.string(), packages: z.record(z.string(), z.string()) })
-        .nullable(),
+      r: z.object({ version: z.string(), packages: z.record(z.string(), z.string()) }).nullable(),
     }),
     datasetFingerprint: z.string().nullable(),
     files: z.array(z.string()),

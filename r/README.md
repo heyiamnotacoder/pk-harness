@@ -9,6 +9,7 @@ pk-harness starts `Rscript -e "pkharness::serve()"` and exchanges one JSON objec
 | Method | What it computes |
 |---|---|
 | `versions` | R and package versions, also sent once at start-up. |
+| `script` | The standalone R script that reproduces earlier calls without pk-harness (`R/script.R`): the engine's code as loaded, each call's params as the JSON text sent, and code that writes the results as JSON. Saved with each Run as `runs/<id>/reproduce.R`. |
 | `nca` | NCA with PKNCA after a single dose (`R/nca.R`) or at steady state over the last dose (`R/nca-steady-state.R`): per-subject parameters, the λz fit and its flags, and summary statistics. |
 
 Install it for local use with `pkh doctor`, or with `R CMD INSTALL r` once the packages in `renv.lock` are installed. The test suite installs it into its own library automatically.

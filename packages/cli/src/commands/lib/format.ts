@@ -219,15 +219,19 @@ function formatNca(output: NcaOutput): string {
   );
 }
 
-/** How a successful Run is shown on the command line. Outputs were validated by the runner. */
-export function formatRun(run: RunRecord): string {
-  const heading = `Run ${run.id} ${run.tool.name}: ${run.summary}\n\n`;
+/** How a successful Run's output is shown on the command line; empty for Tools without a format. */
+export function formatOutput(run: RunRecord): string {
   switch (run.tool.name) {
     case "import-dataset":
-      return heading + formatImport(run.output as ImportDatasetOutput);
+      return formatImport(run.output as ImportDatasetOutput);
     case "nca":
-      return heading + formatNca(run.output as NcaOutput);
+      return formatNca(run.output as NcaOutput);
     default:
-      return heading;
+      return "";
   }
+}
+
+/** How a successful Run is shown on the command line. Outputs were validated by the runner. */
+export function formatRun(run: RunRecord): string {
+  return `Run ${run.id} ${run.tool.name}: ${run.summary}\n\n${formatOutput(run)}`;
 }

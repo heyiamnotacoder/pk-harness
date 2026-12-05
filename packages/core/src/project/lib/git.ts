@@ -63,6 +63,15 @@ export class GitRepository {
     return this.#git("show", `${revision}:${path}`);
   }
 
+  /** The names of the entries of a folder at a revision; empty when it has no such folder. */
+  async list(revision: string, folder: string): Promise<string[]> {
+    const out = await this.#git("ls-tree", "--name-only", revision, `${folder}/`);
+    return out
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => line.slice(line.lastIndexOf("/") + 1));
+  }
+
   /** Whether `path` exists at a revision. */
   async has(revision: string, path: string): Promise<boolean> {
     return this.#git("cat-file", "-e", `${revision}:${path}`).then(

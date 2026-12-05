@@ -179,11 +179,7 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
     ];
     try {
       return scriptSchema.parse(
-        await callR(
-          "script",
-          { calls: rCalls, header },
-          signal === undefined ? {} : { signal },
-        ),
+        await callR("script", { calls: rCalls, header }, signal === undefined ? {} : { signal }),
       );
     } catch (error) {
       throw new Error(`The Run's standalone R script could not be written: ${messageOf(error)}`, {

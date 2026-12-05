@@ -128,7 +128,9 @@ describe("reading Runs back", () => {
 
   test("says so when there is no such Run", async () => {
     const project = await initProject(dir);
-    await expect(project.readRun("7")).rejects.toThrow(new ProjectError("There is no Run 0007 in this Project."));
+    await expect(project.readRun("7")).rejects.toThrow(
+      new ProjectError("There is no Run 0007 in this Project."),
+    );
     await expect(project.readRun("../x")).rejects.toThrow(/is not a Run id/);
   });
 
@@ -158,6 +160,10 @@ describe("the Project around a Run", () => {
     await expect(before.readText("dataset/other.csv")).rejects.toThrow(missing);
     await expect(project.readText("dataset/other.csv")).rejects.toThrow(missing);
     expect(await project.readText("dataset/data.csv")).toBe("third\n");
+    // Runs too, so a Tool that reads earlier Runs sees only those before it.
+    expect((await before.listRuns()).map((run) => run.id)).toEqual(["0001"]);
+    expect((await after.readRun("2")).id).toBe("0002");
+    await expect(before.readRun("2")).rejects.toThrow(/There is no Run 0002/);
     await expect(project.aroundRun("9")).rejects.toThrow(/There is no Run 0009/);
   });
 });
