@@ -1,12 +1,18 @@
 // The Datasets the benchmark times NCA on: a typical study (theophylline,
 // 12 subjects) and a large simulated one (500 subjects). Sources and
 // derivations: benchmarks/datasets/README.md.
+import type { DatasetOrigin } from "@pkh/core";
+
 export interface BenchmarkDataset {
   readonly name: string;
-  /** The CSV file: repository-relative in BENCHMARK_DATASETS, absolute when measured. */
+  /** The CSV file, relative to the folder the benchmark is given (the repository). */
   readonly file: string;
-  /** The rest of the import-dataset input: origin, units and any other options. */
-  readonly import: Readonly<Record<string, unknown>>;
+  /** The rest of the import-dataset input. */
+  readonly import: {
+    readonly origin: DatasetOrigin;
+    /** Unit of each value column. */
+    readonly units: Readonly<Record<string, string>>;
+  };
 }
 
 const UNITS = { TIME: "h", DV: "mg/L", AMT: "mg", WT: "kg" };

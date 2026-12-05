@@ -6,7 +6,6 @@ export { measureResponseTimes, type MeasureOptions, type Measured } from "./lib/
 export {
   readResponseTimes,
   RESPONSE_TIME_FORMAT,
-  responseTimeResults,
   TARGET_SECONDS,
   writeResponseTimes,
   type Measurement,

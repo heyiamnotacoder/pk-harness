@@ -3,7 +3,6 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createRunner, pkhVersion, tools } from "@pkh/core";
 import { environment, repositoryCommit } from "../../machine/index.ts";
@@ -17,16 +16,16 @@ import {
   writeResponseTimes,
   type ResponseTimeResults,
 } from "../../response-time/index.ts";
-import type { BenchmarkIo } from "./cli.ts";
-
-/** The repository, five levels up from this file. */
-const REPOSITORY = fileURLToPath(new URL("../../../../../", import.meta.url));
-export const DEFAULT_RESPONSE_TIME_RESULTS = join(
+import {
+  exitCode,
   REPOSITORY,
-  "benchmarks",
-  "response-time",
-  "results",
-);
+  usage,
+  UsageError,
+  wholeNumber,
+  type BenchmarkIo,
+} from "./arguments.ts";
+
+const DEFAULT_RESULTS = join(REPOSITORY, "benchmarks", "response-time", "results");
 const SUMMARY_FILE = "summary.md";
 
 const HELP = `NCA response-time benchmark (issue #12, D25). See benchmarks/response-time/README.md.
@@ -38,26 +37,14 @@ pnpm benchmark:response-time [options]
   --out <folder>       Default: benchmarks/response-time/results.
 `;
 
-class UsageError extends Error {}
-
 /** Runs the benchmark; returns the exit code. */
-export async function responseTimeCli(args: readonly string[], io: BenchmarkIo): Promise<number> {
-  try {
-    return await run(args, io);
-  } catch (error) {
-    if (error instanceof UsageError) {
-      io.stderr(`${error.message}\n\n${HELP}`);
-      return 2;
-    }
-    io.stderr(`${error instanceof Error ? error.message : String(error)}\n`);
-    return 1;
-  }
+export function responseTimeCli(args: readonly string[], io: BenchmarkIo): Promise<number> {
+  return exitCode(io, HELP, () => run(args, io));
 }
 
 async function run(args: readonly string[], io: BenchmarkIo): Promise<number> {
-  let values;
-  try {
-    ({ values } = parseArgs({
+  const { values } = usage(() =>
+    parseArgs({
       args: [...args],
       options: {
         repeats: { type: "string", default: "10" },
@@ -65,24 +52,18 @@ async function run(args: readonly string[], io: BenchmarkIo): Promise<number> {
         out: { type: "string" },
         help: { type: "boolean", default: false },
       },
-    }));
-  } catch (error) {
-    throw new UsageError(error instanceof Error ? error.message : String(error));
-  }
+    }),
+  );
   if (values.help) {
     io.stdout(HELP);
     return 0;
   }
-  const repeats = Number(values.repeats);
-  if (!Number.isInteger(repeats) || repeats < 1) {
-    throw new UsageError(`--repeats takes a whole number of 1 or more; got "${values.repeats}".`);
-  }
+  const repeats = wholeNumber("--repeats", values.repeats);
   const names = values.datasets?.split(",").map((name) => name.trim());
   const unknown = names?.filter((name) => !BENCHMARK_DATASETS.some((d) => d.name === name)) ?? [];
-  if (unknown.length > 0) throw new UsageError(`Unknown dataset: ${unknown.join(", ")}.`);
+  if (unknown.length > 0) throw new UsageError(`Unknown Dataset: ${unknown.join(", ")}.`);
   const datasets = BENCHMARK_DATASETS.filter((d) => names?.includes(d.name) ?? true);
-  const out =
-    values.out === undefined ? DEFAULT_RESPONSE_TIME_RESULTS : resolve(io.cwd, values.out);
+  const out = values.out === undefined ? DEFAULT_RESULTS : resolve(io.cwd, values.out);
 
   io.stdout(
     `NCA response times: ${String(repeats)} cold and ${String(repeats)} warm samples on ${datasets.map((d) => d.name).join(", ")}.\n`,

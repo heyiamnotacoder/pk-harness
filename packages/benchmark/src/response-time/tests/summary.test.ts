@@ -1,4 +1,4 @@
-// The summary judges each dataset and mode by its median against the target
+// The summary judges each Dataset and mode by its median against the target
 // from the milestone 1 spec, and says which, if any, miss it.
 import { expect, test } from "vitest";
 import { responseTimeMarkdown, type ResponseTimeResults } from "../index.ts";

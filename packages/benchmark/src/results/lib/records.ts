@@ -2,7 +2,7 @@
 // every repetition with the versions and machine it ran on. Schemas, so the
 // summary can read saved files back and refuse ones it does not understand.
 import { z } from "zod";
-import { environmentSchema } from "../../machine/index.ts";
+import { environmentSchema, rVersionsSchema } from "../../machine/index.ts";
 
 /** Bumped when the file's shape changes. */
 export const RESULTS_FORMAT = 1;
@@ -139,7 +139,7 @@ export const benchmarkResults = z.object({
     playbooks: z.array(versioned),
     tools: z.array(versioned),
     /** From the Runs: R and its packages, `null` when no Run used R. */
-    r: z.object({ version: z.string(), packages: z.record(z.string(), z.string()) }).nullable(),
+    r: rVersionsSchema,
   }),
   environment: environmentSchema,
   repetitions: z.array(repetition),

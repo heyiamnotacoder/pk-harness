@@ -20,6 +20,11 @@ export const environmentSchema = z.object({
 
 export type Environment = z.output<typeof environmentSchema>;
 
+/** R and its packages as a benchmark's Runs recorded them; `null` when no Run used R. */
+export const rVersionsSchema = z
+  .object({ version: z.string(), packages: z.record(z.string(), z.string()) })
+  .nullable();
+
 /** The repository's commit, with `-dirty` when files differ from it; `null` when git cannot tell. */
 export async function repositoryCommit(root: string): Promise<string | null> {
   try {

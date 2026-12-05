@@ -117,6 +117,5 @@ function succeeded(run: RunRecord, what: string): void {
 const importCounts = z.object({ subjects: z.number().int(), observations: z.number().int() });
 
 function counts(output: unknown): z.output<typeof importCounts> {
-  const { subjects, observations } = importCounts.parse(output);
-  return { subjects, observations };
+  return importCounts.parse(output);
 }

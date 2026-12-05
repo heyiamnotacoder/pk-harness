@@ -13,9 +13,4 @@ export {
 export { runBenchmark, runRepetition, type Limits } from "./repetitions/index.ts";
 export { scriptedExpert } from "./scripted/index.ts";
 export { loadTaskSet, TaskSetError, type Task, type TaskSet } from "./tasks/index.ts";
-export {
-  measureResponseTimes,
-  readResponseTimes,
-  responseTimeMarkdown,
-  type ResponseTimeResults,
-} from "./response-time/index.ts";
+export { readResponseTimes, type ResponseTimeResults } from "./response-time/index.ts";

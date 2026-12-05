@@ -3,7 +3,6 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createRunner, pkhVersion, tools } from "@pkh/core";
 import {
@@ -28,21 +27,19 @@ import { runBenchmark, type Limits } from "../../repetitions/index.ts";
 import { scriptedExpert, SCRIPTED_INFO } from "../../scripted/index.ts";
 import { loadTaskSet } from "../../tasks/index.ts";
 import { environment, repositoryCommit } from "../../machine/index.ts";
+import {
+  exitCode,
+  REPOSITORY,
+  usage,
+  UsageError,
+  wholeNumber,
+  type BenchmarkIo,
+} from "./arguments.ts";
 
-/** The repository, five levels up from this file. */
-const REPOSITORY = fileURLToPath(new URL("../../../../../", import.meta.url));
 export const DEFAULT_TASK_FILE = join(REPOSITORY, "benchmarks", "agent", "tasks.json");
 export const DEFAULT_RESULTS = join(REPOSITORY, "benchmarks", "agent", "results");
 const PLAYBOOKS = join(REPOSITORY, "playbooks");
 const SUMMARY_FILE = "summary.md";
-
-export interface BenchmarkIo {
-  readonly cwd: string;
-  stdout(text: string): void;
-  stderr(text: string): void;
-  /** Environment variables, for API keys; `process.env` in main.ts. */
-  readonly env: Readonly<Record<string, string | undefined>>;
-}
 
 const HELP = `Agent reliability benchmark (validation arm 3). See benchmarks/agent/README.md.
 
@@ -68,12 +65,10 @@ pnpm benchmark:agent summarize [folder]
   Writes summary.md for the results files in the folder (default: benchmarks/agent/results).
 `;
 
-class UsageError extends Error {}
-
 /** Runs the benchmark command; returns the exit code. */
-export async function benchmarkCli(args: readonly string[], io: BenchmarkIo): Promise<number> {
+export function benchmarkCli(args: readonly string[], io: BenchmarkIo): Promise<number> {
   const [command, ...rest] = args;
-  try {
+  return exitCode(io, HELP, async () => {
     switch (command) {
       case "run":
         return await runCommand(rest, io);
@@ -87,23 +82,7 @@ export async function benchmarkCli(args: readonly string[], io: BenchmarkIo): Pr
       default:
         throw new UsageError(`Unknown command "${command}".`);
     }
-  } catch (error) {
-    if (error instanceof UsageError) {
-      io.stderr(`${error.message}\n\n${HELP}`);
-      return 2;
-    }
-    io.stderr(`${error instanceof Error ? error.message : String(error)}\n`);
-    return 1;
-  }
-}
-
-/** Runs `parse`, turning parseArgs' complaints about the arguments into usage errors. */
-function usage<T>(parse: () => T): T {
-  try {
-    return parse();
-  } catch (error) {
-    throw new UsageError(error instanceof Error ? error.message : String(error));
-  }
+  });
 }
 
 async function runCommand(args: readonly string[], io: BenchmarkIo): Promise<number> {
@@ -273,14 +252,6 @@ function progressLine(rep: Repetition): string {
           ? `outside tolerance: ${missed.join(", ")}`
           : "the turn did not end normally");
   return `${heading}: failed (${rep.end}; ${why})${misbehaviour}\n`;
-}
-
-function wholeNumber(flag: string, value: string): number {
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 1) {
-    throw new UsageError(`${flag} takes a whole number of 1 or more; got "${value}".`);
-  }
-  return n;
 }
 
 function positiveNumber(flag: string, value: string): number {

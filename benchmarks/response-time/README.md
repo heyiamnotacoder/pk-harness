@@ -22,10 +22,10 @@ Each sample is one `nca` Tool call with default options through core's Tool runn
 
 Each Dataset is imported once into a Project of its own, untimed. Datasets: `theophylline.csv` (12 subjects, a typical study) and `simulated-oral.csv` (500 subjects, a large one); see `../datasets/README.md`. A row is within the target when its median is.
 
-## Result (2026-12-05, Linux cloud container, 4 CPUs)
+## Result (2026-12-05, a 4-CPU Linux cloud container)
 
 See `results/summary.md` for the numbers.
 
 - **A typical study meets the target, cold or warm.** Theophylline takes about 1 s cold and about 0.3 s warm. Starting R and loading its packages costs about 0.7 s per call, which is what keeping R warm saves.
 - **A 500-subject Dataset does not**: about 10 s, cold or warm. Keeping R warm does not help here. Profiling the R side (`Rprof` on the `nca` method) puts about 90 % of the time inside `PKNCA::pk.nca` itself, about 20 ms per subject, so NCA passes 3 s somewhere around 150 subjects on this machine. Neither the JSON exchange nor the standalone script nor the git commit is a meaningful share.
-- **For D25**: keeping all calculation in R holds for typical studies, and a warm R process is worth having for the chat (about 0.7 s saved on every call) but is not what the target depends on. Large Datasets are bound by PKNCA's per-subject work, which a warm process cannot remove; splitting subjects across R workers is the lever there, tracked as a follow-up issue.
+- **For D25**: keeping all calculation in R holds for typical studies, and a warm R process is worth having for the chat (about 0.7 s saved on every call) but is not what the target depends on. Large Datasets are bound by PKNCA's per-subject work, which a warm process cannot remove; splitting subjects across R workers is the lever there, tracked in issue #52.

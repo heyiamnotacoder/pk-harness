@@ -123,7 +123,9 @@ test("a failed NCA Run stops the benchmark rather than being timed", async () =>
   };
   await expect(
     measureResponseTimes({
-      datasets: [{ name: "theophylline", file: "theophylline.csv", import: {} }],
+      datasets: [
+        { name: "theophylline", file: "theophylline.csv", import: { origin: "public", units: {} } },
+      ],
       repeats: 1,
       root: "/benchmarks",
       workspace,
