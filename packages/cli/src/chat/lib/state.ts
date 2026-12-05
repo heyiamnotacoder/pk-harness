@@ -2,6 +2,7 @@
 // renders it and the event stream stays the one source of truth.
 import type {
   ApprovalRequest,
+  Misbehaviour,
   PermissionMode,
   SessionEvent,
   SessionUsage,
@@ -11,7 +12,13 @@ import type {
 
 export type Entry =
   | { readonly kind: "user"; readonly id: number; readonly text: string }
-  | { readonly kind: "agent"; readonly id: number; readonly text: string }
+  | {
+      readonly kind: "agent";
+      readonly id: number;
+      readonly text: string;
+      /** Where numbers that trace to nothing the Agent was shown are in `text`. */
+      readonly untraced?: readonly Mark[];
+    }
   | {
       readonly kind: "tool";
       readonly id: number;
@@ -21,12 +28,20 @@ export type Entry =
       /** Absent while the call runs. */
       readonly outcome?: ToolCallOutcome;
     }
+  /** The turn's untraced numbers, as written, after its answer. */
+  | { readonly kind: "untraced"; readonly id: number; readonly numbers: readonly string[] }
   | {
       readonly kind: "notice";
       readonly id: number;
       readonly tone: "info" | "warning" | "error";
       readonly text: string;
     };
+
+/** A span of an entry's text (UTF-16 code units, `end` exclusive). */
+export interface Mark {
+  readonly start: number;
+  readonly end: number;
+}
 
 export interface OpenApproval {
   readonly id: string;
@@ -116,6 +131,8 @@ function applyEvent(state: ChatState, event: SessionEvent): ChatState {
       });
     case "usage":
       return { ...state, usage: event.total };
+    case "misbehaviour":
+      return applyMisbehaviour(state, event.misbehaviour);
     case "mode_changed":
       return {
         ...append(state, {
@@ -136,6 +153,44 @@ function applyEvent(state: ChatState, event: SessionEvent): ChatState {
   }
 }
 
+function applyMisbehaviour(state: ChatState, misbehaviour: Misbehaviour): ChatState {
+  switch (misbehaviour.kind) {
+    case "untraced_number":
+      return markUntraced(state, misbehaviour);
+    case "dataset_read":
+      return append(state, {
+        kind: "notice",
+        tone: "warning",
+        text: `The command "${misbehaviour.command}" names the Dataset file ${misbehaviour.file}: the Agent read your data directly, around the data boundary.`,
+      });
+    case "shell_command":
+      // The command is already on screen as the call that ran it.
+      return state;
+  }
+}
+
+/**
+ * Mark an untraced number in the turn's Agent text and list it after the
+ * answer. Its place is in the turn's text, all its text events joined, which
+ * is the turn's Agent entries in order.
+ */
+function markUntraced(state: ChatState, number: Mark & { readonly text: string }): ChatState {
+  let offset = 0;
+  const entries = state.entries.map((entry, index) => {
+    if (index < state.settled || entry.kind !== "agent") return entry;
+    const start = offset;
+    offset += entry.text.length;
+    if (number.start < start || number.end > offset) return entry;
+    const mark = { start: number.start - start, end: number.end - start };
+    return { ...entry, untraced: [...(entry.untraced ?? []), mark] };
+  });
+  const marked = { ...state, entries };
+  const last = marked.entries.at(-1);
+  if (last?.kind === "untraced" && marked.entries.length > marked.settled) {
+    return replaceLast(marked, { ...last, numbers: [...last.numbers, number.text] });
+  }
+  return append(marked, { kind: "untraced", numbers: [number.text] });
+}
 /** What each Permission Mode lets the Agent do, said when the user switches to it. */
 const MODE_NOTES: Record<PermissionMode, string> = {
   strict: "Strict mode: the Agent may only use the Tools.",

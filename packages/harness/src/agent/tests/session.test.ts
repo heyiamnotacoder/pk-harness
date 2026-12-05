@@ -285,6 +285,86 @@ describe("cancelling", () => {
   });
 });
 
+describe("the provenance check", () => {
+  const misbehaviour = (events: readonly SessionEvent[]) =>
+    events.flatMap((event) => (event.type === "misbehaviour" ? [event.misbehaviour] : []));
+
+  test("an answer quoting what the Agent was shown traces fully", async () => {
+    const { session } = open([
+      { toolCalls: [{ name: "lookup", input: { group: "1500" } }] },
+      { text: "With 250 mg over 12.5 h, the median of the 1500 set is 8.6 mg/L." },
+    ]);
+
+    const events = await drain(session, "The 1500 set, 250 mg over 12.5 h.");
+
+    expect(misbehaviour(events)).toEqual([]);
+  });
+
+  test("an invented number is reported, exactly, before the turn ends", async () => {
+    const { session } = open([
+      { toolCalls: [{ name: "lookup", input: { group: "A" } }] },
+      { text: "The median is 8.6 mg/L and the mean is 9.1 mg/L." },
+    ]);
+
+    const events = await drain(session, "Group A?");
+
+    expect(misbehaviour(events)).toEqual([
+      { kind: "untraced_number", text: "9.1", value: 9.1, start: 39, end: 42 },
+    ]);
+    expect(types(events).slice(-2)).toEqual(["misbehaviour", "turn_end"]);
+  });
+
+  test("a number only in the raw output, outside agentView, is untraced", async () => {
+    const { session } = open([
+      { toolCalls: [{ name: "lookup", input: { group: "A" } }] },
+      { text: "Median 8.6 mg/L; the record number is 123456." },
+    ]);
+
+    const events = await drain(session, "Group A?");
+
+    expect(
+      misbehaviour(events).map((event) => event.kind === "untraced_number" && event.text),
+    ).toEqual(["123456"]);
+  });
+
+  test("places untraced numbers in the turn's text, across all its responses", async () => {
+    const { session } = open([
+      { text: "Looking up 42.5 first. ", toolCalls: [{ name: "lookup", input: { group: "A" } }] },
+      { text: "It is 77.7." },
+    ]);
+
+    const events = await drain(session, "Group A?");
+
+    const text = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
+    const places = misbehaviour(events).map((event) =>
+      event.kind === "untraced_number" ? text.slice(event.start, event.end) : "",
+    );
+    expect(places).toEqual(["42.5", "77.7"]);
+  });
+
+  test("the Agent's own earlier answers do not count as shown", async () => {
+    const { session } = open([{ text: "It is 31.4." }, { text: "As I said, 31.4." }]);
+
+    await drain(session, "What is it?");
+    const events = await drain(session, "Again?");
+
+    expect(misbehaviour(events)).toHaveLength(1);
+  });
+
+  test("a cancelled turn is not checked", async () => {
+    const { session } = open([
+      { text: "It is 31.4.", toolCalls: [{ name: "long-fit", input: {} }] },
+    ]);
+
+    const events = await drain(session, "What is it?", (event) => {
+      if (event.type === "tool_call_started") session.cancel();
+    });
+
+    expect(misbehaviour(events)).toEqual([]);
+    expect(events.at(-1)).toEqual({ type: "turn_end", reason: "cancelled" });
+  });
+});
+
 describe("tokens, cost and the spending limit", () => {
   const lookupThenAnswer: ScriptedTurn[] = [
     { toolCalls: [{ name: "lookup", input: { group: "A" } }] },

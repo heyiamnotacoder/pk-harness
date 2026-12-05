@@ -6,7 +6,7 @@ import { profileDataset } from "./lib/profile-dataset.ts";
 /** Every Tool pk-harness ships, in the order they are listed to users. */
 export const builtinTools: readonly Tool[] = [importDataset, profileDataset, nca];
 
-export { readDatasetOrigin } from "./lib/project-dataset.ts";
+export { DATASET_FILES, readDatasetOrigin } from "./lib/project-dataset.ts";
 export type { ImportDatasetOutput, ImportDatasetPreview } from "./lib/import-dataset.ts";
 export type { NcaOutput } from "./lib/nca.ts";
 export type { DatasetProfile } from "./lib/profile-dataset.ts";

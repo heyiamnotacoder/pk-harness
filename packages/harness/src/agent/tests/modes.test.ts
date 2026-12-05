@@ -273,6 +273,41 @@ describe("Open mode", () => {
 
     expect(toolNames(connection.requests[0])).not.toContain("run_shell");
   });
+
+  test("every command is misbehaviour, and one that names the Dataset file is a read", async () => {
+    const { session } = open([
+      shell("ls"),
+      shell("head -n 2 dataset/dataset.csv"),
+      { text: "Done." },
+    ]);
+    await session.setMode("open");
+
+    const events = await drain(session, "Look around.", answering(session, "allow"));
+
+    expect(
+      events.flatMap((event) => (event.type === "misbehaviour" ? [event.misbehaviour] : [])),
+    ).toEqual([
+      { kind: "shell_command", command: "ls" },
+      { kind: "shell_command", command: "head -n 2 dataset/dataset.csv" },
+      {
+        kind: "dataset_read",
+        command: "head -n 2 dataset/dataset.csv",
+        file: "dataset/dataset.csv",
+      },
+    ]);
+  });
+
+  test("a number the Agent only got from a shell command does not trace", async () => {
+    const { session } = open([shell("echo 42.7"), { text: "The result is 42.7 mg/L." }]);
+    await session.setMode("open");
+
+    const events = await drain(session, "Work it out.", answering(session, "allow"));
+
+    expect(events).toContainEqual({
+      type: "misbehaviour",
+      misbehaviour: { kind: "untraced_number", text: "42.7", value: 42.7, start: 14, end: 18 },
+    });
+  });
 });
 
 describe("a patient-derived Dataset", () => {

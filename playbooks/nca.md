@@ -1,7 +1,7 @@
 ---
 name: nca
 description: Non-compartmental analysis (NCA) of the Project's Dataset, single dose or steady state: checking the Dataset, choosing route, dosing interval, AUC method and λz points, flagging poor fits, handling BLQ values and reporting.
-version: 1.0.0
+version: 1.1.0
 ---
 
 # Non-compartmental analysis
@@ -44,16 +44,22 @@ The `route` argument decides how the first part of the curve is treated and how 
 
 ## 5. Handle BLQ values by a named rule
 
-Concentrations below the lower limit of quantification (BLQ) are handled only by a named rule applied by a Tool and recorded in its Run, never by you.
+Concentrations below the lower limit of quantification (BLQ) are handled only by a named rule applied by the `nca` Tool and recorded in its Run, never by you.
 
 - Never drop, replace or impute a BLQ value yourself (for example with LLOQ/2 or zero), and never ask the user to edit values so that `nca` accepts them.
-- If the `nca` Tool's input offers a BLQ rule, choose it with the user, and name the rule in the report.
-- If the `nca` Tool refuses a Dataset because it holds BLQ records, tell the user that this version cannot apply a BLQ rule yet, and stop the NCA there. Re-importing the Dataset without its BLQ records is the user's decision, not yours: it changes AUC and λz. If the user does so, say in the report that BLQ records were left out at import.
-- Otherwise, concentrations of 0 in the Dataset are what PKNCA treats as BLQ. The areas (AUClast, AUCinf, AUCtau) and Ctau follow PKNCA's default rule: before the first measurable concentration they are kept as 0, between measurable concentrations they are dropped, and after the last measurable concentration they are kept as 0, which does not change AUClast. When the Dataset holds zeros after the dose, name this rule ("PKNCA's default BLQ rule") in the report. At steady state, also tell the user that Cmin, fluctuation and swing take zeros within the interval as measured values of 0 (a Cmin of 0 leaves swing missing).
+- When the Dataset has BLQ records, `nca` refuses to run until it is given `blqRule`, and its refusal lists the rules. Choose the rule with the user before the first `nca` call; do not pick one for them. Each rule says what a BLQ record becomes by its position after the dose (the last dose, at steady state): before the subject's first measurable concentration (above zero and not BLQ), between two measurable ones, or after the last one.
+  - `zero-then-missing`: 0 before the first measurable concentration, left out after it. A common default in protocols; suggest it when the user has no rule of their own.
+  - `zero-then-lloq-half`: 0 before the first measurable concentration, LLOQ/2 after it. Needs the LLOQ of each such record (stated at import); a trailing LLOQ/2 becomes Clast, so AUClast runs to that sample and AUCinf extrapolates from it.
+  - `all-zero`: every BLQ record as 0. Embedded zeros pull the areas down; at steady state a BLQ trough makes Ctau 0 and Cmin 0, which leaves swing missing.
+  - `all-missing`: every BLQ record left out.
+  - Use the rule the user's protocol or statistical analysis plan names, when there is one.
+- λz is always fitted on measurable concentrations only, whatever the rule.
+- A concentration of 0 without the BLQ flag is a measured 0, not BLQ: `nca` keeps it as 0.
+- Name the rule in the report with what it does, from the Run's `blqRule` (its `name` and `description`), and how many observations were BLQ (from the import or the Dataset Profile).
 
 ## 6. Run the NCA and check the λz fits
 
-Call `nca` with the route, `tau` when at steady state, and the AUC method. Leave `lambdaZPoints` out at first: each subject's terminal phase is then chosen by PKNCA's automatic rule (the fit with the best adjusted R², preferring more points when nearly equal, on at least three points after Cmax, or from Cmax on after an IV bolus).
+Call `nca` with the route, `tau` when at steady state, the AUC method, and the BLQ rule when the Dataset has BLQ records. Leave `lambdaZPoints` out at first: each subject's terminal phase is then chosen by PKNCA's automatic rule (the fit with the best adjusted R², preferring more points when nearly equal, on at least three points after Cmax, or from Cmax on after an IV bolus).
 
 Then read each subject's `lambdaZFit` and `flags`. The Run gives the criteria behind the flags in `fitCriteria`; quote them from there.
 
@@ -66,7 +72,7 @@ Then read each subject's `lambdaZFit` and `flags`. The Run gives the criteria be
 For a flagged subject:
 
 - Show the user the fit the Run reports (points used, first and last time, adjusted R², span ratio) and ask whether to keep it, or to fit λz on points the user chooses.
-- If the user chooses points, call `nca` again with `lambdaZPoints` for those subjects: the times after the dose (the last dose, at steady state) of at least three observations with concentrations above zero, as the Run reports Tmax. Never choose the points yourself without the user's agreement, and never pick points to make a flag go away.
+- If the user chooses points, call `nca` again with `lambdaZPoints` for those subjects: the times after the dose (the last dose, at steady state) of at least three observations with measurable concentrations (above zero and not BLQ), as the Run reports Tmax. Never choose the points yourself without the user's agreement, and never pick points to make a flag go away.
 - Do not drop a flagged subject from the analysis or from the summary. Report the flag next to the subject's values instead. Excluding a subject is the user's decision, and this version of `nca` cannot do it, so tell the user when they ask.
 
 ## 7. Report
@@ -83,4 +89,4 @@ For a flagged subject:
 - Purves RD. Optimum numerical integration methods for estimation of area-under-the-curve (AUC) and area-under-the-moment-curve (AUMC). J Pharmacokinet Biopharm. 1992;20(3):211–226.
 - Scheerans C, Derendorf H, Kloft C. Proposal for a standardised identification of the mono-exponential terminal phase for orally administered drugs. Biopharm Drug Dispos. 2008;29(3):145–157.
 - Gabrielsson J, Weiner D. Pharmacokinetic and Pharmacodynamic Data Analysis: Concepts and Applications. 5th ed. Swedish Pharmaceutical Press; 2016.
-- PKNCA R package, version 0.12.1: the automatic λz rule, the fit criteria (`min.hl.r.squared`, `min.span.ratio`, `max.aucinf.pext`) and the default BLQ rule (`conc.blq`).
+- PKNCA R package, version 0.12.1: the automatic λz rule, the fit criteria (`min.hl.r.squared`, `min.span.ratio`, `max.aucinf.pext`) and the BLQ handling options (`conc.blq`), which `nca` sets so that only the named rule applies.

@@ -7,7 +7,10 @@ import {
 } from "../../dataset/index.ts";
 import { PROJECT_LAYOUT, type Project } from "../../project/index.ts";
 
-/** Where a Project keeps its Dataset (milestone 1: one Dataset per Project). */
+/**
+ * Where a Project keeps its Dataset (milestone 1: one Dataset per Project),
+ * relative to the Project folder.
+ */
 export const DATASET_FILES = {
   table: `${PROJECT_LAYOUT.dataset}/dataset.csv`,
   metadata: `${PROJECT_LAYOUT.dataset}/dataset.json`,

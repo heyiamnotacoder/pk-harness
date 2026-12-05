@@ -2,6 +2,7 @@
 // contract, one Tool call at a time through core's runner, cancellation, and
 // the spending limit. It never prints: everything goes out as events.
 import {
+  DATASET_FILES,
   readDatasetOrigin,
   ToolInputError,
   UnknownToolError,
@@ -30,6 +31,7 @@ import {
   type PolicyContext,
   type RequestedAction,
 } from "../../policy/index.ts";
+import { checkProvenance, classifyShellCommand } from "../../provenance/index.ts";
 import type {
   ApprovalAnswer,
   ApprovalRequest,
@@ -39,6 +41,7 @@ import type {
   ToolCallOutcome,
   TurnEndReason,
 } from "../events.ts";
+import { shownToAgent } from "./shown.ts";
 import { READ_PLAYBOOK, readPlaybook } from "./playbook.ts";
 import { RUN_SHELL, runShellCommand, shellCommand } from "./shell.ts";
 import { toolLists } from "./tool-list.ts";
@@ -130,6 +133,10 @@ class AgentSession implements Session {
   readonly #playbooksRead = new Map<string, string>();
   readonly #usage: UsageCounter;
   readonly #messages: Message[] = [];
+  /** The running turn's text so far: all its `text` events joined. */
+  #turnText = "";
+  /** The system prompt of the last request: part of what the Agent was shown. */
+  #lastSystem = "";
   #spendingLimit: number | undefined;
   /** Aborts the running turn; set while a turn runs. */
   #turnAbort: AbortController | undefined;
@@ -220,6 +227,7 @@ class AgentSession implements Session {
         };
       }
       this.#messages.push({ role: "user", text });
+      this.#turnText = "";
       let reason: TurnEndReason;
       try {
         reason = yield* this.#loop(controller.signal);
@@ -238,6 +246,7 @@ class AgentSession implements Session {
       this.#closeOpenCalls(
         reason === "cancelled" ? CANCELLED_BEFORE_RUN : "Not run: the turn ended first.",
       );
+      if (reason !== "cancelled" && reason !== "error") yield* this.#checkProvenance();
       yield { type: "turn_end", reason };
     } finally {
       // Also reached when the reader stops early: stop whatever is still running.
@@ -266,9 +275,12 @@ class AgentSession implements Session {
         messages: [...this.#messages],
         tools: this.#toolLists[mode],
       };
+      this.#lastSystem = request.system;
       for await (const event of connection.streamTurn(request, { signal })) {
-        if (event.type === "text") yield { type: "text", text: event.text };
-        else turn = event.turn;
+        if (event.type === "text") {
+          this.#turnText += event.text;
+          yield { type: "text", text: event.text };
+        } else turn = event.turn;
       }
       if (turn === undefined) throw new Error("The provider ended the turn without finishing it.");
 
@@ -312,6 +324,19 @@ class AgentSession implements Session {
         }
       }
       this.#closeOpenCalls("Not run.");
+    }
+  }
+
+  /**
+   * The provenance check (D20) of the turn's answer against everything the
+   * Agent was shown: each untraced number is a misbehaviour event. Nothing is
+   * blocked; the user judges.
+   */
+  *#checkProvenance(): Generator<SessionEvent> {
+    if (this.#turnText === "") return;
+    const shown = shownToAgent(this.#lastSystem, this.#messages);
+    for (const misbehaviour of checkProvenance(this.#turnText, shown).misbehaviour) {
+      yield { type: "misbehaviour", misbehaviour };
     }
   }
 
@@ -364,7 +389,7 @@ class AgentSession implements Session {
     }
     if (action.kind === "harness_action") {
       return action.name === RUN_SHELL
-        ? this.#runShell(call, action.command, signal)
+        ? yield* this.#runShell(call, action.command, signal)
         : this.#readPlaybook(call);
     }
 
@@ -429,11 +454,17 @@ class AgentSession implements Session {
 
   /**
    * Run an approved shell command in the Project folder and send the Agent
-   * its output. Every command is also a misbehaviour event (D20): code run
-   * outside Tools. `provenance` (M2-7) owns that event's shape and classifies
-   * the command, and is wired in here when it lands.
+   * its output. Every command is also misbehaviour (D20): code run outside
+   * Tools, and a direct read when it names the Dataset file.
    */
-  async #runShell(call: ToolCall, command: string, signal: AbortSignal): Promise<CallResult> {
+  async *#runShell(
+    call: ToolCall,
+    command: string,
+    signal: AbortSignal,
+  ): AsyncGenerator<SessionEvent, CallResult> {
+    for (const misbehaviour of classifyShellCommand(command, [DATASET_FILES.table])) {
+      yield { type: "misbehaviour", misbehaviour };
+    }
     const result = await runShellCommand(command, { cwd: this.#options.project.root, signal });
     return {
       result: { callId: call.id, content: JSON.stringify(result), isError: result.exitCode !== 0 },
