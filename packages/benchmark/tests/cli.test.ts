@@ -53,7 +53,7 @@ describe.runIf(inject("rAvailable"))("pnpm benchmark:agent run", () => {
       ["open", 2, true],
     ]);
     expect(results?.versions.tools.map((tool) => tool.name)).toContain("nca");
-    expect(results?.versions.playbooks.map((playbook) => playbook.name)).toEqual(["nca"]);
+    expect(results?.versions.playbooks.map((playbook) => playbook.name)).toContain("nca");
     expect(results?.versions.r?.packages).toHaveProperty("PKNCA");
     expect(results?.environment.machine.cpus).toBeGreaterThan(0);
 

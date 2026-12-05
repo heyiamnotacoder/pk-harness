@@ -3,9 +3,27 @@
 import { execFile } from "node:child_process";
 import { arch, cpus, release, totalmem, version } from "node:os";
 import { promisify } from "node:util";
-import type { BenchmarkResults } from "../../results/index.ts";
+import { z } from "zod";
 
 const run = promisify(execFile);
+
+export const environmentSchema = z.object({
+  os: z.object({ platform: z.string(), release: z.string(), version: z.string() }),
+  machine: z.object({
+    arch: z.string(),
+    cpu: z.string(),
+    cpus: z.number().int(),
+    memoryGiB: z.number(),
+  }),
+  node: z.string(),
+});
+
+export type Environment = z.output<typeof environmentSchema>;
+
+/** R and its packages as a benchmark's Runs recorded them; `null` when no Run used R. */
+export const rVersionsSchema = z
+  .object({ version: z.string(), packages: z.record(z.string(), z.string()) })
+  .nullable();
 
 /** The repository's commit, with `-dirty` when files differ from it; `null` when git cannot tell. */
 export async function repositoryCommit(root: string): Promise<string | null> {
@@ -18,7 +36,7 @@ export async function repositoryCommit(root: string): Promise<string | null> {
   }
 }
 
-export function environment(): BenchmarkResults["environment"] {
+export function environment(): Environment {
   const processors = cpus();
   return {
     os: { platform: process.platform, release: release(), version: version() },

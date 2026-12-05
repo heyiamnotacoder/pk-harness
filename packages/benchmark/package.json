@@ -2,7 +2,7 @@
   "name": "@pkh/benchmark",
   "version": "0.0.0",
   "private": true,
-  "description": "The Agent reliability benchmark (validation arm 3): versioned tasks run through the harness's session API, headless.",
+  "description": "The Agent reliability benchmark (validation arm 3) and the NCA response-time benchmark, run from the repository.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
