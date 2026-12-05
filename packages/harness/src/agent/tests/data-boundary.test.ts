@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createToolRunner, initProject, tools, type Project, type ToolRunner } from "@pkh/core";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { createPlaybooks } from "../../playbooks/index.ts";
 import { openSession } from "../index.ts";
 import { answering, drain, scriptedConnection } from "./scripted.ts";
 
@@ -63,7 +64,13 @@ test.each(Object.entries(files))(
       },
       { text: "The import failed." },
     ]);
-    const session = openSession({ project, connection, runner, tools, system: "Use the Tools." });
+    const session = openSession({
+      project,
+      connection,
+      runner,
+      tools,
+      playbooks: createPlaybooks([]),
+    });
 
     // Importing replaces the Project's Dataset, so the user confirms it.
     const events = await drain(session, "Import my file.", answering(session, "allow"));

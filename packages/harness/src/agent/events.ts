@@ -1,6 +1,7 @@
 // The session's event stream: what the terminal chat, a GUI and the reliability
 // benchmark read. Plain data, so any interface can render or record it.
 import type { Usage } from "../providers/index.ts";
+import type { PlaybookRead } from "../playbooks/index.ts";
 import type { PermissionMode, RequestedAction } from "../policy/index.ts";
 import type { Misbehaviour } from "../provenance/misbehaviour.ts";
 
@@ -19,6 +20,11 @@ export type ToolCallOutcome =
       readonly status: "succeeded" | "failed";
       readonly summary: string;
     }
+  /**
+   * The Agent read a Playbook (the read_playbook harness action), by its name
+   * and version, which the transcript records (D33). Not a Run.
+   */
+  | ({ readonly kind: "playbook" } & PlaybookRead)
   /**
    * The run_shell harness action ran the command in the Project folder (Open
    * mode, approved by the user). No Run is recorded. `exitCode` is `null` when

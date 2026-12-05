@@ -6,6 +6,7 @@ import type {
   ConnectionInfo,
   ModeEvent,
   PermissionMode,
+  PlaybookRead,
   Session,
   SessionEvent,
   SessionUsage,
@@ -43,6 +44,8 @@ export class ScriptedSession implements Session {
   cancels = 0;
   usage: SessionUsage = NO_USAGE;
   spendingLimit: number | undefined;
+  readonly systemPromptVersion = "0.0.0-scripted";
+  readonly playbooksRead: readonly PlaybookRead[] = [];
   mode: PermissionMode = "strict";
   /** When set, the Project is locked to Strict mode for this reason. */
   lockReason: string | undefined;

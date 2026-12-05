@@ -1,7 +1,7 @@
 // Shared helpers for the nca Tool's validation tests: write simulated
 // NONMEM-style datasets, import them into a new Project and run NCA through
 // the Tool runner with real R.
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,8 @@ export interface Subject {
   readonly dose: number;
   /** When each dose was given. Default: one dose at time 0. */
   readonly doseTimes?: readonly number[];
-  readonly samples: readonly (readonly [time: number, concentration: number])[];
+  /** A concentration is a number, or a BLQ marker such as "<1" (BLQ, LLOQ 1) or "BLQ". */
+  readonly samples: readonly (readonly [time: number, concentration: number | string])[];
 }
 
 /**
@@ -101,3 +102,15 @@ export function subjectOf<S extends { readonly id: number }>(
 
 /** Floating-point rounding only: R's regression and PKNCA's sums on exact inputs. */
 export const EXACT = 1e-9;
+
+/** A reference table (benchmarks/reference/README.md), as numbers by column. */
+export async function readReference(name: string): Promise<Record<string, number>[]> {
+  const [header, ...lines] = (await readFile(benchmarks(`reference/${name}`), "utf8"))
+    .trim()
+    .split("\n");
+  const columns = (header ?? "").split(",");
+  return lines.map((line) => {
+    const cells = line.split(",").map(Number);
+    return Object.fromEntries(columns.map((column, i) => [column, cells[i] ?? Number.NaN]));
+  });
+}

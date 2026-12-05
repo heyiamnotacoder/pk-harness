@@ -1,21 +1,24 @@
 // `pkh` with no command: open the chat with the Agent in the Project around
 // the current folder. Wiring only: the connection comes from `providers`, the
 // session from `agent`, the screen from the chat module.
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createRunner, openProject, tools } from "@pkh/core";
 import {
   chooseConnection,
   connect,
   fileSettingsStore,
+  loadPlaybooks,
   openSession,
+  type Playbooks,
   type Settings,
 } from "@pkh/harness";
 import { runChat } from "../../chat/index.ts";
 import type { CliIo } from "./io.ts";
 import { UsageError } from "./usage.ts";
 
-/** Until the versioned system prompt of the conversation module (M2-6) takes its place. */
-const INTERIM_SYSTEM_PROMPT = `You are the Agent of pk-harness, a pharmacokinetics workbench. You work on the user's Project only through the Tools you are given. Every number you report must come from a Tool's Run: never calculate, estimate or invent one, and say which Run each number comes from. When no Tool can answer, say so.`;
+/** The repository's Playbooks; packaging them with the published `pkh` belongs to V1-1. */
+const PLAYBOOK_FOLDER = fileURLToPath(new URL("../../../../../playbooks/", import.meta.url));
 
 export async function chat(args: readonly string[], io: CliIo): Promise<number> {
   const { values } = parseArgs({
@@ -34,6 +37,15 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
     io.stderr(
       "The chat needs an interactive terminal. To run a Tool without it, use pkh <command> (see pkh --help).\n",
     );
+    return 1;
+  }
+
+  // A malformed Playbook stops here, before signing in, with every problem listed.
+  let playbooks: Playbooks;
+  try {
+    playbooks = await loadPlaybooks(PLAYBOOK_FOLDER);
+  } catch (error) {
+    io.stderr(`${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
   }
 
@@ -67,7 +79,7 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
       connection,
       runner,
       tools,
-      system: INTERIM_SYSTEM_PROMPT,
+      playbooks,
       ...(spendingLimit === undefined ? {} : { spendingLimit }),
     });
     await runChat({ session, connection: connection.info, projectRoot: project.root }, io.terminal);

@@ -70,6 +70,9 @@ Commands:
       --tau <t>            Dosing interval (TIME unit): analyse each subject's last dose at
                            steady state. Needed when subjects have more than one dose.
       --auc-method <m>     linear-up-log-down (default) or linear.
+      --blq-rule <rule>    How BLQ records are handled, needed when the Dataset has them:
+                           zero-then-missing, zero-then-lloq-half, all-zero or all-missing.
+                           Without one, pkh nca says what each rule does.
       --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
                            the (last) dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.

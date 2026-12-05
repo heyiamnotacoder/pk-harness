@@ -4,5 +4,13 @@ export * from "./providers/credentials.ts";
 export * from "./providers/settings.ts";
 export * from "./agent/index.ts";
 export type * from "./provenance/misbehaviour.ts";
+export {
+  loadPlaybooks,
+  PlaybookError,
+  type PlaybookEntry,
+  type PlaybookRead,
+  type Playbooks,
+} from "./playbooks/index.ts";
+export { SYSTEM_PROMPT_VERSION } from "./conversation/index.ts";
 export type { PermissionMode, RequestedAction } from "./policy/index.ts";
 export * from "./providers/login.ts";

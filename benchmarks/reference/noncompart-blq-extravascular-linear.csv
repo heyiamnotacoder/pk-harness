@@ -1,0 +1,2 @@
+Subject,Cmax,Tmax,No_points_lambda_z,Lambda_z_lower,Lambda_z_upper,Rsq_adjusted,Lambda_z,HL_Lambda_z,Clast,Tlast,AUClast,AUCINF_obs,AUC_.Extrap_obs,Cl_F_obs,Vz_F_obs
+1,12,2,3,4,24,1,0.0866433975699931,8,2,24,96.9411254969543,120.024246151178,19.2320480189885,0.833164991297209,9.61602400949424
