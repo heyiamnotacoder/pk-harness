@@ -1,7 +1,7 @@
-import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, resolve, sep } from "node:path";
 import { GitRepository } from "./git.ts";
-import { PROJECT_LAYOUT, ProjectError, ProjectNotFoundError } from "./layout.ts";
+import { PROJECT_LAYOUT, ProjectError, ProjectNotFoundError, SAVED_FOLDERS } from "./layout.ts";
 import {
   createReader,
   noSuchRun,
@@ -39,6 +39,12 @@ export interface Project extends ProjectReader {
   ): Promise<RunRecord>;
   /** The Project as committed just before a Run and just after it, read from git. */
   aroundRun(id: string): Promise<AroundRun>;
+  /**
+   * Write files that are not a Run's, such as transcripts, and commit them as
+   * one commit. Only paths under the folders kept for them (`SAVED_FOLDERS`)
+   * may be saved. If anything fails, those paths are put back as they were.
+   */
+  saveFiles(files: readonly ProjectFile[], message: string): Promise<void>;
 }
 
 const MARKER_CONTENT = `${JSON.stringify({ pkhProject: 1 }, null, 2)}\n`;
@@ -117,6 +123,10 @@ class FolderProject implements Project {
     return this.#reader.readText(path);
   }
 
+  listFiles(folder: string): Promise<string[]> {
+    return this.#reader.listFiles(folder);
+  }
+
   exists(path: string): Promise<boolean> {
     return this.#reader.exists(path);
   }
@@ -164,6 +174,25 @@ class FolderProject implements Project {
     return { before: this.#at(`${commit}^`), after: this.#at(commit) };
   }
 
+  async saveFiles(files: readonly ProjectFile[], message: string): Promise<void> {
+    const writes = files.map((file) => ({ ...file, path: this.#checkSavable(file.path) }));
+    const paths = writes.map((write) => write.path);
+    // What each path held before, so a failure puts it back even when git cannot.
+    const before = await Promise.all(paths.map((path) => this.#files.read(path)));
+    try {
+      for (const write of writes) await this.#write(write.path, write.content);
+      await this.#git.commit(paths, message);
+    } catch (error) {
+      await this.#git.unstage(paths);
+      for (const [index, path] of paths.entries()) {
+        const content = before[index];
+        if (content === undefined) await rm(this.#resolve(path), { force: true });
+        else await this.#write(path, content);
+      }
+      throw error;
+    }
+  }
+
   /** The Project's committed files at a git revision. */
   #at(revision: string): ProjectReader {
     const git = this.#git;
@@ -205,6 +234,18 @@ class FolderProject implements Project {
       lower === PROJECT_LAYOUT.marker.toLowerCase()
     ) {
       throw new ProjectError(`A Run may not write "${path}".`);
+    }
+    return normalized;
+  }
+
+  /** Normalise a Project-relative path to save outside a Run, refusing anything outside `SAVED_FOLDERS`. */
+  #checkSavable(path: string): string {
+    const normalized = forwardSlashes(normalize(path));
+    const [top, ...rest] = normalized.toLowerCase().split("/");
+    if (isAbsolute(path) || rest.length === 0 || !SAVED_FOLDERS.includes(top ?? "")) {
+      throw new ProjectError(
+        `Only files under ${SAVED_FOLDERS.map((folder) => `${folder}/`).join(", ")} can be saved outside a Run, not "${path}".`,
+      );
     }
     return normalized;
   }

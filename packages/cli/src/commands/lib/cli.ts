@@ -11,7 +11,7 @@ import {
   ToolInputError,
   ToolPreviewError,
 } from "@pkh/core";
-import { ProviderError } from "@pkh/harness";
+import { ProviderError, TranscriptError } from "@pkh/harness";
 import { chat } from "./chat.ts";
 import { doctor } from "./doctor.ts";
 import { importDataset } from "./import.ts";
@@ -32,6 +32,8 @@ Chat options (each defaults to your last choice, then to Anthropic's default):
   --language-model <id>    The language model to use; required for OpenAI-compatible services.
   --base-url <url>         The service's base URL (OpenAI-compatible services; required for custom).
   --spending-limit <usd>   Ask before the session spends more than this many US dollars.
+  --resume <transcript>    Continue a saved conversation: a transcript's id (its file name in
+                           the Project's transcripts/ folder, without .jsonl), or last.
 
 Commands:
   init [folder]          Create a Project (a git repository) in folder, or here.
@@ -157,6 +159,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       error instanceof RBridgeError ||
       error instanceof RequirementsError ||
       error instanceof ProviderError ||
+      error instanceof TranscriptError ||
       (error instanceof TypeError &&
         "code" in error &&
         String(error.code).startsWith("ERR_PARSE_ARGS"))

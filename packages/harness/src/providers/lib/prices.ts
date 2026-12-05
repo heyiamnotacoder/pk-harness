@@ -1,11 +1,9 @@
 // What each language model charges, and the cost of a turn's usage.
 import type { Price, Usage } from "../contract.ts";
+import { lookUp, type LanguageModelTable } from "./language-model-table.ts";
 
-/**
- * Prices by service and language model. The language model `*` stands for any
- * language model of the service that has no entry of its own.
- */
-export type PriceTable = Readonly<Record<string, Readonly<Record<string, Price>>>>;
+/** Prices by service and language model (`*` for any). */
+export type PriceTable = LanguageModelTable<Price>;
 
 const FREE: Price = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -40,13 +38,7 @@ export function languageModelPrice(
   languageModel: string,
   overrides: PriceTable = {},
 ): Price | null {
-  for (const table of [overrides, BUILT_IN_PRICES]) {
-    const prices = Object.hasOwn(table, service) ? table[service] : undefined;
-    if (prices === undefined) continue;
-    const price = Object.hasOwn(prices, languageModel) ? prices[languageModel] : prices["*"];
-    if (price !== undefined) return price;
-  }
-  return null;
+  return lookUp([overrides, BUILT_IN_PRICES], service, languageModel);
 }
 
 /** The cost of a usage in US dollars. */

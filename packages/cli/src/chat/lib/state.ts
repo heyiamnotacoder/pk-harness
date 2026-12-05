@@ -144,6 +144,12 @@ function applyEvent(state: ChatState, event: SessionEvent): ChatState {
       };
     case "mode_refused":
       return append(state, { kind: "notice", tone: "warning", text: event.reason });
+    case "compacted":
+      return append(state, {
+        kind: "notice",
+        tone: "info",
+        text: "Earlier turns were replaced by a summary of the Project's records, to fit the language model's context window. The Project's transcript keeps them.",
+      });
     case "turn_end": {
       const note = TURN_END_NOTES[event.reason];
       return endTurn(

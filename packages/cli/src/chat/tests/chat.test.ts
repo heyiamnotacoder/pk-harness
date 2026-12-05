@@ -290,6 +290,25 @@ describe("the chat", () => {
     await chat.type("Show me", ENTER);
     await chat.shows(/names the Dataset file dataset\/dataset\.csv/);
   });
+
+  test("says when earlier turns were replaced by a summary of the Project's records", async () => {
+    const session = new ScriptedSession([
+      play([
+        {
+          type: "compacted",
+          replacedMessages: 12,
+          contextTokens: 850_000,
+          contextWindow: 1_000_000,
+        },
+        { type: "text", text: "Picking up from the Project State." },
+        { type: "turn_end", reason: "end" },
+      ]),
+    ]);
+    const chat = open(session);
+
+    await chat.type("Where are we?", ENTER);
+    await chat.shows("Earlier turns were replaced");
+  });
 });
 
 describe("Permission Modes", () => {
