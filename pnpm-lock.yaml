@@ -33,6 +33,18 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7))
 
+  packages/benchmark:
+    dependencies:
+      '@pkh/core':
+        specifier: workspace:*
+        version: link:../core
+      '@pkh/harness':
+        specifier: workspace:*
+        version: link:../harness
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/cli:
     dependencies:
       '@pkh/core':
