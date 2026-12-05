@@ -195,7 +195,13 @@ describe("saving files that are not a Run's", () => {
 
   test("refuses anything outside the folders kept for them, writing nothing", async () => {
     const project = await initProject(dir);
-    for (const path of ["dataset/data.csv", "runs/0001/run.json", "notes.txt", "../x.jsonl"]) {
+    for (const path of [
+      "dataset/data.csv",
+      "runs/0001/run.json",
+      "notes.txt",
+      "../x.jsonl",
+      "Transcripts/x.jsonl",
+    ]) {
       await expect(
         project.saveFiles(
           [

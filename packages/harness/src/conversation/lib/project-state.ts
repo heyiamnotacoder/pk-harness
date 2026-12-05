@@ -65,7 +65,9 @@ export async function projectState(options: ProjectStateOptions): Promise<string
 }
 
 function runLine(run: RunRecord): string {
-  const status =
-    run.status === "failed" ? `failed: ${run.error?.message ?? run.summary}` : run.summary;
-  return `Run ${run.id} ${run.tool.name} (${run.tool.version}), ${run.status === "failed" ? status : `succeeded: ${status}`}`;
+  const outcome =
+    run.status === "failed"
+      ? `failed: ${run.error?.message ?? run.summary}`
+      : `succeeded: ${run.summary}`;
+  return `Run ${run.id} ${run.tool.name} (${run.tool.version}), ${outcome}`;
 }

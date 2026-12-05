@@ -241,7 +241,8 @@ class FolderProject implements Project {
   /** Normalise a Project-relative path to save outside a Run, refusing anything outside `SAVED_FOLDERS`. */
   #checkSavable(path: string): string {
     const normalized = forwardSlashes(normalize(path));
-    const [top, ...rest] = normalized.toLowerCase().split("/");
+    // Exactly as spelled, so a folder never differs from its listing only by case.
+    const [top, ...rest] = normalized.split("/");
     if (isAbsolute(path) || rest.length === 0 || !SAVED_FOLDERS.includes(top ?? "")) {
       throw new ProjectError(
         `Only files under ${SAVED_FOLDERS.map((folder) => `${folder}/`).join(", ")} can be saved outside a Run, not "${path}".`,

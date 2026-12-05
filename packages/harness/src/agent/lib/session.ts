@@ -195,8 +195,25 @@ class AgentSession implements Session {
       permissionMode: this.#mode,
       resumedFrom: options.resume?.id ?? null,
     });
-    // The new transcript repeats the conversation it resumes, so it stands on its own.
-    for (const message of options.resume?.messages ?? []) this.#push(message);
+    if (options.resume !== undefined) this.#resume(options.resume);
+  }
+
+  /**
+   * Start from a saved conversation. The new transcript repeats it, a summary
+   * as a compaction, so it stands on its own; and the conversation is measured
+   * against the context window before the first request.
+   */
+  #resume({ messages, summarized }: Transcript): void {
+    const [first, ...rest] = messages;
+    if (summarized && first?.role === "user") {
+      this.#messages.push(first);
+      this.#transcript.compaction(first.text, 0);
+      this.#summaryLength = 1;
+      for (const message of rest) this.#push(message);
+    } else {
+      for (const message of messages) this.#push(message);
+    }
+    this.#lastContextTokens = estimateTokens({ system: "", messages, tools: [] });
   }
 
   get transcriptId(): string {

@@ -1,25 +1,32 @@
 // Transcripts (D33): each session's conversation saved to its Project as JSON
 // Lines, committed at each turn's end, at each compaction and when it closes.
 import { randomBytes } from "node:crypto";
-import type { Project, ProjectReader } from "@pkh/core";
+import { PROJECT_LAYOUT, type Project, type ProjectReader } from "@pkh/core";
 import { z } from "zod";
 import type { PlaybookRead } from "../../playbooks/index.ts";
 import { PERMISSION_MODES, type PermissionMode } from "../../policy/index.ts";
-import type { Message, ToolResultsMessage, Usage } from "../../providers/index.ts";
+import type {
+  CredentialKind,
+  Message,
+  NativeContent,
+  ProviderKind,
+  ToolResultsMessage,
+  Usage,
+} from "../../providers/index.ts";
 
-/** The Project folder transcripts are saved in (core's `PROJECT_LAYOUT.transcripts`). */
-const FOLDER = "transcripts";
+const FOLDER = PROJECT_LAYOUT.transcripts;
+type NativeFormat = NativeContent["format"];
 const EXTENSION = ".jsonl";
 /** The version of the record format below; bumped when a reader of older files would misread newer ones. */
 export const TRANSCRIPT_FORMAT = 1;
 
 /** What a transcript's first record says the session ran with. */
 export interface TranscriptHeader {
-  readonly provider: string;
+  readonly provider: ProviderKind;
   readonly service: string;
   /** The language model the session asked for; each assistant message records the one that answered. */
   readonly languageModel: string;
-  readonly credential: string;
+  readonly credential: CredentialKind;
   readonly systemPromptVersion: string;
   /** The Permission Mode the session started in; changes are recorded as events. */
   readonly permissionMode: PermissionMode;
@@ -165,6 +172,8 @@ export interface Transcript {
    * followed it, every tool call answered.
    */
   readonly messages: readonly Message[];
+  /** Whether the first message is a compaction's Project State summary rather than the user's. */
+  readonly summarized: boolean;
 }
 
 /** The ids of the Project's transcripts, oldest first. */
@@ -174,8 +183,10 @@ export async function listTranscripts(project: ProjectReader): Promise<string[]>
     .map((name) => name.slice(0, -EXTENSION.length));
 }
 
-/** Read a transcript by its id, refusing a file that is not one. */
-export async function readTranscript(project: ProjectReader, id: string): Promise<Transcript> {
+/** Read a transcript by its id, or the latest with `last`, refusing a file that is not one. */
+export async function readTranscript(project: ProjectReader, name: string): Promise<Transcript> {
+  const id = name === "last" ? (await listTranscripts(project)).at(-1) : name;
+  if (id === undefined) throw new TranscriptError("This Project has no transcript to resume yet.");
   if (!/^[\w-]+$/.test(id)) throw new TranscriptError(`"${id}" is not a transcript id.`);
   const path = `${FOLDER}/${id}${EXTENSION}`;
   if (!(await project.exists(path))) {
@@ -184,6 +195,7 @@ export async function readTranscript(project: ProjectReader, id: string): Promis
   const lines = (await project.readText(path)).split("\n").filter((line) => line.trim() !== "");
   let header: TranscriptHeader | undefined;
   let messages: Message[] = [];
+  let summarized = false;
   for (const [index, line] of lines.entries()) {
     let json: unknown;
     try {
@@ -204,13 +216,14 @@ export async function readTranscript(project: ProjectReader, id: string): Promis
         header = record;
         break;
       case "message":
-        messages.push(record.message as Message);
+        messages.push(record.message);
         break;
       case "compaction":
         messages = [
           { role: "user", text: record.summary },
           ...(record.kept === 0 ? [] : messages.slice(-record.kept)),
         ];
+        summarized = true;
         break;
       case "event":
       case "closing":
@@ -218,7 +231,7 @@ export async function readTranscript(project: ProjectReader, id: string): Promis
     }
   }
   if (header === undefined) throw new TranscriptError(`${path} is empty.`);
-  return { id, header, messages: answered(messages) };
+  return { id, header, messages: answered(messages), summarized };
 }
 
 /** A session that stopped mid-turn may leave tool calls without results; providers need each answered. */
@@ -247,16 +260,22 @@ const toolCall = z.object({
   input: z.unknown(),
 });
 
-const message = z.discriminatedUnion("role", [
+const message: z.ZodType<Message> = z.discriminatedUnion("role", [
   z.object({ role: z.literal("user"), text: z.string() }),
-  z.object({
-    role: z.literal("assistant"),
-    text: z.string(),
-    toolCalls: z.array(toolCall),
-    native: z
-      .object({ format: z.enum(["anthropic-messages", "openai-responses"]), data: z.unknown() })
-      .optional(),
-  }),
+  z
+    .object({
+      role: z.literal("assistant"),
+      text: z.string(),
+      toolCalls: z.array(toolCall),
+      native: z
+        .object({
+          format: z.enum(["anthropic-messages", "openai-responses"] satisfies NativeFormat[]),
+          data: z.unknown(),
+        })
+        .optional(),
+    })
+    // An absent `native` is left out, not `undefined`, as the provider contract has it.
+    .transform(({ native, ...turn }) => (native === undefined ? turn : { ...turn, native })),
   z.object({
     role: z.literal("tool_results"),
     results: z.array(z.object({ callId: z.string(), content: z.string(), isError: z.boolean() })),
@@ -269,10 +288,10 @@ const recordSchema = z.discriminatedUnion("type", [
     format: z.literal(TRANSCRIPT_FORMAT),
     id: z.string(),
     startedAt: z.string(),
-    provider: z.string(),
+    provider: z.enum(["anthropic", "openai", "openai-compatible"] satisfies ProviderKind[]),
     service: z.string(),
     languageModel: z.string(),
-    credential: z.string(),
+    credential: z.enum(["api_key", "chatgpt", "none"] satisfies CredentialKind[]),
     systemPromptVersion: z.string(),
     permissionMode: z.enum(PERMISSION_MODES),
     resumedFrom: z.string().nullable(),
@@ -280,5 +299,10 @@ const recordSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("message"), message, languageModel: z.string().optional() }),
   z.object({ type: z.literal("event"), event: z.looseObject({ type: z.string() }) }),
   z.object({ type: z.literal("compaction"), summary: z.string(), kept: z.int().nonnegative() }),
-  z.looseObject({ type: z.literal("closing") }),
+  z.object({
+    type: z.literal("closing"),
+    endedAt: z.string(),
+    playbooksRead: z.array(z.object({ name: z.string(), version: z.string() })),
+    usage: z.unknown(),
+  }),
 ]);

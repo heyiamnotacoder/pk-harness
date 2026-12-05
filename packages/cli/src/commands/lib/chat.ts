@@ -8,13 +8,11 @@ import {
   chooseConnection,
   connect,
   fileSettingsStore,
-  listTranscripts,
   loadPlaybooks,
   openSession,
   readTranscript,
   type Playbooks,
   type Settings,
-  type Transcript,
 } from "@pkh/harness";
 import { runChat } from "../../chat/index.ts";
 import type { CliIo } from "./io.ts";
@@ -39,7 +37,7 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
   const project = await openProject(io.cwd);
   // Read before anything else, so a wrong id fails at once.
   const resume =
-    values.resume === undefined ? undefined : await transcriptToResume(project, values.resume);
+    values.resume === undefined ? undefined : await readTranscript(project, values.resume);
   if (io.terminal === undefined) {
     io.stderr(
       "The chat needs an interactive terminal. To run a Tool without it, use pkh <command> (see pkh --help).\n",
@@ -103,19 +101,6 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
     await runner.close();
   }
   return 0;
-}
-
-/** The transcript `--resume` names: an id, or `last` for the latest. */
-async function transcriptToResume(
-  project: Awaited<ReturnType<typeof openProject>>,
-  name: string,
-): Promise<Transcript> {
-  if (name !== "last") return readTranscript(project, name);
-  const latest = (await listTranscripts(project)).at(-1);
-  if (latest === undefined) {
-    throw new UsageError("This Project has no transcript to resume yet.");
-  }
-  return readTranscript(project, latest);
 }
 
 function parseSpendingLimit(value: string | undefined): number | undefined {

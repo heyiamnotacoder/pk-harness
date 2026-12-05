@@ -250,6 +250,22 @@ describe("compaction", () => {
     const resumed = await readTranscript(project, session.transcriptId);
     expect(resumed.messages[0]).toEqual({ role: "user", text });
     expect(resumed.messages).toHaveLength(3);
+    expect(resumed.summarized).toBe(true);
+
+    // A transcript of a resumed session keeps the summary as a summary.
+    const next = open([{ text: "Still here." }], { resume: resumed });
+    await drain(next.session, "And now?");
+    await next.session.close();
+    const again = await readTranscript(project, next.session.transcriptId);
+    expect(again.summarized).toBe(true);
+    expect(again.messages[0]).toEqual({ role: "user", text });
+
+    // A resumed conversation is measured before its first request, and compacted if it must be.
+    const small = open([{ text: "Compacted." }], { resume: again, contextWindow: 10 });
+    const smallEvents = await drain(small.session, "And after that?");
+    expect(smallEvents.map((event) => event.type)).toContain("compacted");
+    expect(small.connection.requests[0]?.messages).toHaveLength(2);
+    await small.session.close();
   });
 
   test("leaves the conversation alone below the window, or when the window is unknown", async () => {

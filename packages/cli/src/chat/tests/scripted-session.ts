@@ -48,7 +48,6 @@ export class ScriptedSession implements Session {
   readonly systemPromptVersion = "0.0.0-scripted";
   readonly playbooksRead: readonly PlaybookRead[] = [];
   readonly transcriptId = "20261205-110000-abcd";
-  closed = false;
   mode: PermissionMode = "strict";
   /** When set, the Project is locked to Strict mode for this reason. */
   lockReason: string | undefined;
@@ -61,7 +60,6 @@ export class ScriptedSession implements Session {
   }
 
   close(): Promise<void> {
-    this.closed = true;
     return Promise.resolve();
   }
 
