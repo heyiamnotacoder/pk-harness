@@ -1,4 +1,11 @@
-import type { ImportDatasetOutput, ImportDatasetPreview, NcaOutput, RunRecord } from "@pkh/core";
+import type {
+  DatasetProfile,
+  ImportDatasetOutput,
+  ImportDatasetPreview,
+  NcaOutput,
+  ReportOutput,
+  RunRecord,
+} from "@pkh/core";
 
 const display = new Intl.NumberFormat("en", { maximumSignificantDigits: 5, useGrouping: false });
 
@@ -25,7 +32,7 @@ function describeColumns(
   return columns.map((c) => (c.unit === null ? c.name : `${c.name} (${c.unit})`)).join(", ");
 }
 
-function indent(text: string): string {
+export function indent(text: string): string {
   return text
     .split("\n")
     .map((line) => `  ${line}`)
@@ -219,15 +226,93 @@ function formatNca(output: NcaOutput): string {
   );
 }
 
-/** How a successful Run is shown on the command line. Outputs were validated by the runner. */
-export function formatRun(run: RunRecord): string {
-  const heading = `Run ${run.id} ${run.tool.name}: ${run.summary}\n\n`;
+type ProfileColumn = DatasetProfile["columns"][number];
+
+const BASIS_LABELS: Record<ProfileColumn["basis"], string> = {
+  records: "all records",
+  "observation-records": "observation records",
+  "dose-records": "dose records",
+  "blq-records": "BLQ records",
+  subjects: "subjects",
+};
+
+/** "3" when every subject has the same count, else "2–4". */
+function perSubject(range: { readonly min: number; readonly max: number }): string {
+  return range.min === range.max ? String(range.min) : `${String(range.min)}–${String(range.max)}`;
+}
+
+function showRange(range: { readonly min: number | null; readonly max: number | null }): string {
+  return range.min === null ? "–" : `${show(range.min)}–${show(range.max)}`;
+}
+
+function formatProfile(profile: DatasetProfile): string {
+  const times = profile.samplingTimes;
+  const overview = [
+    `Origin: ${profile.origin}. Route: ${profile.route ?? "not recorded"}.`,
+    `Records: ${String(profile.records)}. Subjects: ${String(profile.subjects)}. Doses: ${String(profile.doses)} (${perSubject(profile.perSubject.doses)} per subject).`,
+    `Observations: ${String(profile.observations)} (${perSubject(profile.perSubject.observations)} per subject), ${String(profile.blq)} below the LLOQ.`,
+    `Sampling times: ${showRange(times.time)} ${times.unit}; after the latest dose: ${showRange(times.timeAfterDose)} ${times.unit}.`,
+  ].join("\n");
+  const columns = table(
+    [
+      "Column",
+      "Unit",
+      "Described over",
+      "Missing",
+      "n",
+      "Mean",
+      "SD",
+      "CV%",
+      "Median",
+      "Min",
+      "Max",
+      "Note",
+    ],
+    profile.columns.map((c) => {
+      const stats = c.statistics;
+      return [
+        c.name,
+        c.unit ?? "–",
+        BASIS_LABELS[c.basis],
+        `${String(c.missing)} of ${String(c.total)}`,
+        ...(stats === null
+          ? ["", "", "", "", "", "", ""]
+          : [
+              String(stats.n),
+              ...[stats.mean, stats.sd, stats.cv, stats.median, stats.min, stats.max].map(show),
+            ]),
+        c.timeVarying === true ? "changes within subjects" : "",
+      ];
+    }),
+  );
+  const notes =
+    "DV statistics leave out BLQ records. A covariate is described by each subject's first value.";
+  return `${[overview, columns, notes, `Plots: ${profile.plots.mean}, ${profile.plots.individual}`].join("\n\n")}\n`;
+}
+
+/**
+ * How a successful Run's output is shown on the command line; empty for Tools
+ * without a format. The output must match the Tool's current output schema:
+ * a Run fresh from the runner, or one recorded by the same Tool version.
+ */
+export function formatOutput(run: RunRecord): string {
   switch (run.tool.name) {
     case "import-dataset":
-      return heading + formatImport(run.output as ImportDatasetOutput);
+      return formatImport(run.output as ImportDatasetOutput);
+    case "profile-dataset":
+      return formatProfile(run.output as DatasetProfile);
     case "nca":
-      return heading + formatNca(run.output as NcaOutput);
+      return formatNca(run.output as NcaOutput);
+    case "report": {
+      const { files } = run.output as ReportOutput;
+      return `HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;
+    }
     default:
-      return heading;
+      return "";
   }
+}
+
+/** How a successful Run is shown on the command line. Outputs were validated by the runner. */
+export function formatRun(run: RunRecord): string {
+  return `Run ${run.id} ${run.tool.name}: ${run.summary}\n\n${formatOutput(run)}`;
 }

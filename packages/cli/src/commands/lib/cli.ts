@@ -7,6 +7,7 @@ import {
   ProjectError,
   RBridgeError,
   RequirementsError,
+  RerunError,
   ToolInputError,
   ToolPreviewError,
 } from "@pkh/core";
@@ -19,6 +20,7 @@ import type { CliIo } from "./io.ts";
 import { login, logout } from "./login.ts";
 import { parseNcaOptions } from "./nca-options.ts";
 import { report, withRunner } from "./run.ts";
+import { listRuns, rerunRun, showRun } from "./runs.ts";
 import { UsageError } from "./usage.ts";
 
 const USAGE = `Usage: pkh [options]           Chat with the Agent about the Project in this folder.
@@ -60,6 +62,9 @@ Commands:
       --keep <column>      Keep a column flagged as a suspected Identifier.
       --date-order <dmy|mdy>  Day or month first, for dates like 02/03/2024.
       -y, --yes            Import without asking once nothing is left to decide.
+  profile                Profile the Dataset: counts, units, missing values, sampling times and
+                         summary statistics per column (aggregates only), with mean and
+                         individual concentration–time plots saved in profile/.
   nca                    NCA per subject with PKNCA, then summary statistics. Single dose:
                          Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, half-life, λz, CL, Vz.
                          Steady state (--tau): Cmax, Tmax, Cmin, Cτ, AUCτ, Cavg, fluctuation,
@@ -76,6 +81,15 @@ Commands:
       --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
                            the (last) dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.
+  report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
+                         and as one self-contained HTML file with its plots, under reports/.
+                         Every number in it is filled in from the Run.
+  runs                   List the Project's Runs, oldest first.
+  show <run>             Show one Run: its input, software versions, files, standalone R
+                         script, and its results or error.
+  rerun <run>            Run a Run's Tool again with its recorded input, on the Project as
+                         it was then, and report whether everything matches exactly or
+                         what differs. Records nothing.
   doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
       -y, --yes            Apply the offered fixes without asking.
   login <service>        Sign in to an AI provider, saved outside any Project:
@@ -115,8 +129,18 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await login(rest, io);
       case "logout":
         return await logout(rest, io);
+      case "profile":
+        return await runTool("profile-dataset", parseNoOptions(rest), io);
       case "nca":
         return await runTool("nca", parseNcaOptions(rest), io);
+      case "report":
+        return await runTool("report", parseReportOptions(rest), io);
+      case "runs":
+        return await listRuns(rest, io);
+      case "show":
+        return await showRun(rest, io);
+      case "rerun":
+        return await rerunRun(rest, io);
       default:
         // Options before any command are the chat's.
         if (command.startsWith("-")) return await chat(argv, io);
@@ -129,6 +153,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       error instanceof ToolInputError ||
       error instanceof ToolPreviewError ||
       error instanceof ProjectError ||
+      error instanceof RerunError ||
       error instanceof RBridgeError ||
       error instanceof RequirementsError ||
       error instanceof ProviderError ||
@@ -149,6 +174,24 @@ async function init(args: readonly string[], io: CliIo): Promise<number> {
   const project = await initProject(resolve(io.cwd, positionals[0] ?? "."));
   io.stdout(`Created a pk-harness Project in ${project.root}\n`);
   return 0;
+}
+
+/** A command without options or arguments: the Tool's input is empty. */
+function parseNoOptions(args: readonly string[]): Record<string, never> {
+  parseArgs({ args: [...args], options: {} });
+  return {};
+}
+
+/** `pkh report <run>`: the nca Run to report. */
+function parseReportOptions(args: readonly string[]): { run: string } {
+  const { positionals } = parseArgs({ args: [...args], options: {}, allowPositionals: true });
+  const [run, ...extra] = positionals;
+  if (run === undefined || extra.length > 0) {
+    throw new UsageError(
+      "pkh report takes the id of the nca Run to report, such as `pkh report 0002`; `pkh nca` prints it.",
+    );
+  }
+  return { run };
 }
 
 async function runTool(toolName: string, input: unknown, io: CliIo): Promise<number> {

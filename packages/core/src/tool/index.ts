@@ -9,5 +9,12 @@ export type {
 } from "./lib/contract.ts";
 export { createToolRegistry } from "./lib/registry.ts";
 export type { ToolRegistry } from "./lib/registry.ts";
-export { createToolRunner, ToolPreviewError, UnknownToolError } from "./lib/runner.ts";
-export type { RunOptions, ToolRunner, ToolRunnerOptions } from "./lib/runner.ts";
+export { createToolRunner, RerunError, ToolPreviewError, UnknownToolError } from "./lib/runner.ts";
+export type {
+  RerunReport,
+  RunOptions,
+  ToolRunner,
+  ToolRunnerOptions,
+  VersionChange,
+} from "./lib/runner.ts";
+export type { RunDifference } from "./lib/compare.ts";

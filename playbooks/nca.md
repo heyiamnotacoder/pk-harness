@@ -1,7 +1,7 @@
 ---
 name: nca
 description: Non-compartmental analysis (NCA) of the Project's Dataset, single dose or steady state: checking the Dataset, choosing route, dosing interval, AUC method and λz points, flagging poor fits, handling BLQ values and reporting.
-version: 1.1.0
+version: 1.3.0
 ---
 
 # Non-compartmental analysis
@@ -12,8 +12,9 @@ Follow these steps in order. They follow standard NCA practice (Gabrielsson and 
 
 Before the first `nca` call, find out what the Dataset holds.
 
-- Use the Dataset Profile when your tool list has a Tool that produces it (`profile-dataset`). Otherwise use the latest `import-dataset` Run of this session: its subject, dose and observation counts, the number of observations below the LLOQ (`blq`), the route recorded with the Dataset (`route`, if any), and the units of TIME, DV and AMT.
-- If you have neither, do not import the Dataset again to look at it. Ask the user what was given (route, single or repeated doses) and go on with the `nca` Run's own counts.
+- Run `profile-dataset` once, unless this session already has a Profile of the current Dataset. Read from it: the subject, dose and observation counts; doses and observations per subject (`perSubject`), where a maximum above 1 dose means repeated doses; the observations below the LLOQ (`blq`); the route recorded with the Dataset (`route`, if any); each column's `unit` and `missing` values; and the sampling times and times after dose (`samplingTimes`), which show how far sampling reached past the last dose.
+- The Profile also saves mean and individual concentration–time plots for the user (`plots`). You cannot see them: point the user to them by path, and never describe their shape as if you had seen it.
+- If `profile-dataset` fails, use the latest `import-dataset` Run of this session instead. If you have neither, do not import the Dataset again to look at it. Ask the user what was given (route, single or repeated doses) and go on with the `nca` Run's own counts.
 - Check, and tell the user about, anything that changes the analysis:
   - **Doses per subject.** One dose per subject is a single-dose NCA. Several doses per subject need a steady-state NCA over the last dose (step 3).
   - **Units.** TIME, DV and AMT must all have units; `nca` fails when one is missing. Concentration and dose units decide the units of AUC, CL and V, which the Run reports.
@@ -82,6 +83,7 @@ For a flagged subject:
 - Give per-subject results in a table, with each parameter's unit from the Run's `units`, and the clearance and volume labels from its `labels` (such as CL/F and Vz/F, or CLss and Vz).
 - Give the summary statistics the Run reports (n, mean, SD, geometric mean, CV%, geometric CV%, median, range). Do not compute others. Note that they include flagged subjects.
 - List the flagged subjects with their flags, and what the user decided for each.
+- When the user wants a report document, call `report` with the accepted `nca` Run's id (`run`), even when it is the latest. It writes the Run's options, summary statistics, per-subject results, λz fits, flags, plots, software versions and Dataset fingerprint to `reports/` in Markdown and self-contained HTML, every number filled in from the Run. Give the user the files' paths from its output; do not retype the report's numbers in chat. It refuses an `nca` Run made before the Dataset was imported again: run `nca` again first.
 
 ## References
 

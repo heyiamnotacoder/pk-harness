@@ -1,11 +1,15 @@
 import { z } from "zod";
-import type { Project, ProjectFile } from "../../project/index.ts";
+import type { ProjectFile, ProjectReader } from "../../project/index.ts";
 import type { RCallOptions } from "../../rbridge/index.ts";
 
 /** What a Tool may use while it runs. */
 export interface ToolContext {
-  /** The Project the Tool runs in, for reading its files. Tools never write directly. */
-  readonly project: Project;
+  /**
+   * The Project the Tool runs in, for reading its files: as it is now, or as
+   * it was before an earlier Run when that Run is rerun. Tools never write
+   * directly.
+   */
+  readonly project: ProjectReader;
   /** The R engine. R starts on the first call, so Tools that do not use R never start it. */
   readonly r: {
     call(method: string, params: unknown, options?: RCallOptions): Promise<unknown>;
@@ -16,7 +20,7 @@ export interface ToolContext {
 
 /** What a Tool's preview may use: the Project, read only. Previews never start R. */
 export interface PreviewContext {
-  readonly project: Project;
+  readonly project: ProjectReader;
   readonly signal?: AbortSignal;
 }
 
@@ -63,7 +67,8 @@ export interface ToolDefinition<Input, Output, Preview = never> {
   /**
    * What of the input is written to the Run, when that must differ from the
    * input itself: for example, a path to the user's original file, which may
-   * hold an Identifier (D22). Default: the whole validated input.
+   * hold an Identifier (D22). Default: the whole validated input. A Tool
+   * that records less than its input cannot be rerun from its Runs.
    */
   recordedInput?(input: Input): unknown;
   /**
@@ -90,6 +95,8 @@ export interface Tool {
   readonly version: string;
   /** Whether the Tool changes or removes earlier work (see ToolDefinition.destructive). */
   readonly destructive: boolean;
+  /** Whether a Run's recorded input is the whole input, so the Run can be rerun from it. */
+  readonly rerunnable: boolean;
   /** JSON Schemas of the input and output, for provider tool calling (D19) and MCP. */
   readonly jsonSchema: { readonly input: unknown; readonly output: unknown };
   /** Validate raw input. Throws ToolInputError; invalid input never reaches execution. */
@@ -128,6 +135,7 @@ export function defineTool<Input, Output, Preview = never>(
     description: definition.description,
     version: definition.version,
     destructive: definition.destructive ?? false,
+    rerunnable: definition.recordedInput === undefined,
     jsonSchema: {
       input: z.toJSONSchema(definition.input, { io: "input" }),
       output: z.toJSONSchema(definition.output, { io: "output" }),
