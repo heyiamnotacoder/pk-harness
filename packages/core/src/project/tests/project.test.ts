@@ -136,7 +136,8 @@ describe("reading Runs back", () => {
 
   test("reads records written before Runs had scripts", async () => {
     const project = await initProject(dir);
-    const { script: _, ...old } = await project.recordRun(draft, []);
+    const recorded = await project.recordRun(draft, []);
+    const old = Object.fromEntries(Object.entries(recorded).filter(([key]) => key !== "script"));
     await writeFile(join(dir, "runs", "0001", "run.json"), JSON.stringify(old));
     expect((await project.readRun("1")).script).toBeNull();
   });

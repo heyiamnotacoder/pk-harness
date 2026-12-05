@@ -1,11 +1,5 @@
 import { z } from "zod";
-import type {
-  Project,
-  ProjectFile,
-  ProjectReader,
-  RunDraft,
-  RunRecord,
-} from "../../project/index.ts";
+import type { Project, ProjectReader, RunDraft, RunRecord } from "../../project/index.ts";
 import type { RCallOptions, REngineVersions, RSession } from "../../rbridge/index.ts";
 import { compareOutcomes, type RunDifference } from "./compare.ts";
 import type { PreparedCall, Tool, ToolContext, ToolResult } from "./contract.ts";
@@ -151,7 +145,8 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
       project,
       r: {
         call(method, params, callOptions) {
-          rCalls.push({ method, params: JSON.stringify(params) ?? "null" });
+          // JSON.stringify gives undefined for undefined params, which R reads as none.
+          rCalls.push({ method, params: params === undefined ? "null" : JSON.stringify(params) });
           return callR(method, params, callOptions);
         },
       },
