@@ -153,7 +153,8 @@ async function runCommand(args: readonly string[], io: BenchmarkIo): Promise<num
   );
 
   const startedAt = new Date().toISOString();
-  const runner = createRunner();
+  // Warm R, as the chat uses (D25): a cancelled repetition's R is replaced at once.
+  const runner = createRunner({ r: { warm: true } });
   let run: Awaited<ReturnType<typeof runBenchmark>>;
   try {
     run = await runBenchmark({

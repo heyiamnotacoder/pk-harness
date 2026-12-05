@@ -7,7 +7,13 @@
 //   noisy  → prints a stray line on stdout before answering
 //   pid    → returns its process id
 // FAKE_ENGINE_START=fail makes it exit before sending "ready".
+// FAKE_ENGINE_STARTS=<file> makes it append its process id to that file as it starts.
+import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+
+if (process.env.FAKE_ENGINE_STARTS !== undefined) {
+  appendFileSync(process.env.FAKE_ENGINE_STARTS, `${String(process.pid)}\n`);
+}
 
 if (process.env.FAKE_ENGINE_START === "fail") {
   process.stderr.write("Error: there is no package called 'pkharness'\n");

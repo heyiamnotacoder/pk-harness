@@ -17,8 +17,11 @@ export const TARGET_SECONDS = 3;
 
 const measurement = z.object({
   dataset: z.string(),
-  /** cold: R starts inside the timed call; warm: R was already running. */
-  mode: z.enum(["cold", "warm"]),
+  /**
+   * cold: R starts inside the timed call; background: a warm runner's first
+   * call, its R started in the background; warm: R was already running.
+   */
+  mode: z.enum(["cold", "background", "warm"]),
   /** Wall-clock milliseconds of each `runner.run`, in the order taken. */
   samplesMs: z.array(z.number()),
 });

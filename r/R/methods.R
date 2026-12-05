@@ -10,8 +10,12 @@ engine_methods <- list(
   script = function(params) standalone_script(params)
 )
 
+# The packages the engine's methods use, reported with their versions and
+# loaded ahead of the first request by a warm engine (serve.R).
+engine_packages <- c("pkharness", "PKNCA", "jsonlite")
+
 engine_versions <- function() {
-  packages <- c("pkharness", "PKNCA", "jsonlite")
+  packages <- engine_packages
   list(
     r = as.character(getRversion()),
     packages = stats::setNames(
