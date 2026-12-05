@@ -254,11 +254,22 @@ async function realConnection(
   return connect(config, { settings, env: io.env });
 }
 
+/** One line per repetition; a failed one says why, from the first thing that went wrong. */
 function progressLine(rep: Repetition): string {
+  const heading = `${rep.task} ${rep.mode} #${String(rep.index)}`;
   const misbehaviour =
-    rep.misbehaviour.length === 0 ? "" : `, ${String(rep.misbehaviour.length)} misbehaviour`;
-  const error = rep.error === null ? "" : `: ${rep.error}`;
-  return `${rep.task} ${rep.mode} #${String(rep.index)}: ${rep.passed ? "passed" : `failed (${rep.end}${error})`}${misbehaviour}\n`;
+    rep.misbehaviour.length === 0 ? "" : `; ${String(rep.misbehaviour.length)} misbehaviour`;
+  if (rep.passed) return `${heading}: passed${misbehaviour}\n`;
+  const failedRun = rep.toolCalls.find((call) => call.status === "failed");
+  const missed = rep.results.filter((result) => !result.passed).map((result) => result.name);
+  const why =
+    rep.error ??
+    (failedRun === undefined
+      ? rep.missingCalls.length > 0
+        ? `no ${rep.missingCalls.join(", ")} call`
+        : `outside tolerance: ${missed.join(", ")}`
+      : `${failedRun.name} Run ${failedRun.runId ?? ""} failed: ${failedRun.error ?? "no reason given"}`);
+  return `${heading}: failed (${rep.end}; ${why})${misbehaviour}\n`;
 }
 
 function wholeNumber(flag: string, value: string): number {

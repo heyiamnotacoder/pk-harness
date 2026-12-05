@@ -22,6 +22,8 @@ const toolCall = z.object({
   runId: z.string().nullable(),
   /** A Run's status, or why a call did not run. */
   status: z.string().nullable(),
+  /** A failed Run's error, or why a call did not run, as the Agent was told. */
+  error: z.string().nullable(),
 });
 
 const resultCheck = z.object({

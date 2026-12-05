@@ -1,6 +1,6 @@
 // The summary across results files: pass rates, misbehaviour counts, cost and
 // the variation of each result, per language model, Permission Mode and task.
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -204,12 +204,13 @@ describe("results files", () => {
     expect(await readResults(folder)).toEqual([sample[0]]);
   });
 
-  test("a file that is not a results file is named in the error", async () => {
+  test("only JSON files are read, and one that is not a results file is named", async () => {
     const folder = await mkdtemp(join(tmpdir(), "pkh-results-"));
+    await writeResults(folder, sample[1] as BenchmarkResults);
+    await writeFile(join(folder, "summary.md"), "# Summary");
+    expect(await readResults(folder)).toEqual([sample[1]]);
+
     await writeFile(join(folder, "notes.json"), JSON.stringify({ format: 99 }));
     await expect(readResults(folder)).rejects.toThrow(/notes\.json/);
-    // Other files in the folder, such as the summary itself, are not read.
-    await writeFile(join(folder, "summary.md"), "# Summary");
-    expect(await readFile(join(folder, "summary.md"), "utf8")).toBe("# Summary");
   });
 });

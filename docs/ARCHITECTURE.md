@@ -11,6 +11,7 @@ packages/
   cli/       @pkh/cli      The `pkh` command: argument parsing and the Ink terminal UI only.  (milestone 1, chat in 2)
   mcp/       @pkh/mcp      MCP tool server exposing core's Tools to other harnesses.         (after v1)
   gui/       @pkh/gui      GUI on the same core and harness.                                 (after v1)
+  benchmark/ @pkh/benchmark The Agent reliability benchmark runner; never published.           (milestone 2)
 r/           pkharness     GPL-3 R package: every pharmacometric calculation.                (milestone 1)
 playbooks/                 Versioned markdown Playbooks.                                     (milestone 2)
 benchmarks/                Validation arms 1–4 and response-time results.
@@ -24,7 +25,7 @@ cli, gui ──► harness ──► core ──(JSON over a child process)─�
 mcp ───────────────────────┘
 ```
 
-`core` depends on no other package. `harness` depends only on `core`. `cli` and `gui` may use both. `mcp` uses only `core`. These rules are enforced by `pnpm lint:boundaries` (dependency-cruiser, `.dependency-cruiser.cjs`). `LAYERS` there lists only packages that exist; add each package to it, with the dependencies above, in the change that creates it.
+`core` depends on no other package. `harness` depends only on `core`. `cli` and `gui` may use both. `mcp` uses only `core`. `benchmark` uses `core` and `harness` and nothing depends on it. These rules are enforced by `pnpm lint:boundaries` (dependency-cruiser, `.dependency-cruiser.cjs`). `LAYERS` there lists only packages that exist; add each package to it, with the dependencies above, in the change that creates it.
 
 The TypeScript side and the R side never share a process: Node starts R as a child process and they exchange JSON (ADR-0004, ADR-0006). No npm dependency may be GPL, AGPL or LGPL: `pnpm lint:licenses` checks the whole production dependency tree, and `lint:boundaries` also rejects direct imports of such packages.
 
@@ -111,11 +112,9 @@ Confirmed in the milestone 2 spec (issue #18). The "May depend on" column is enf
 
 `policy` and `agent` are built (M2-3, issue #20). `policy`'s entry point gives `runForAgent`, the one function that turns a Run into what the Agent sees, `decide` and `permittedMode` (Permission Modes, M2-4, issue #21). `decide` takes a requested action and the session's mode and Dataset Origin: Tools are allowed, destructive Tools ask in both modes, `read_playbook` is allowed, and `run_shell` asks in Open mode and is denied in Strict. `permittedMode` is the lock: a patient-derived Dataset makes any session Strict, with the reason. `agent`'s entry points are `index.ts` (`openSession`) and `events.ts` (the event types). A session holds the conversation in memory; transcripts (M2-8) persist it. Every session starts in Strict mode; `Session.setMode` switches it and returns a `mode_changed` or `mode_refused` event. The session reads the Dataset Origin through core before each request and each call, since a Tool or a shell command may import a Dataset during the session; a patient-derived Dataset turns an Open session Strict there, emitting `mode_changed` with cause `dataset_lock` in the turn's stream, and the next request's tool list has no `run_shell`. After the user approves an action, policy decides again, so a switch to Strict or a lock while the user was deciding still stops it. `import-dataset` is the first `destructive` Tool: it replaces the Project's Dataset, and the Origin it records is the lock, so an import the Agent asks for (including one that would turn a patient-derived Dataset "public") runs only once the user confirms it. `run_shell` (`agent/lib/shell.ts`) runs an approved command in the Project folder with no input and without environment variables whose names look like credentials, kills its process group (process tree on Windows) when the shell exits or the turn is cancelled, so nothing it started in the background outlives it, and sends the Agent the exit code and the last 10,000 characters of each output stream. `setMode` returns its event rather than putting it in a turn's stream, since the user may switch between turns; transcripts (M2-8) record it from the session. Every shell command is also a misbehaviour event (D20); `provenance` (M2-7) owns that event and wires it into `run_shell` when it lands. The spending limit is checked before each request against the cost so far plus the last request's cost, as an estimate of the next one (the conversation only grows).
 
-<<<<<<< HEAD
 `provenance` is built (M2-7, issue #24). Its entry points are `index.ts` (`checkProvenance` and `classifyShellCommand`) and `misbehaviour.ts` (the one shape of misbehaviour: `untraced_number`, `shell_command`, `dataset_read`). After each turn that is not cancelled or failed, the session checks the turn's text against what the Agent was shown (the system prompt, the user's messages, the arguments of its Tool calls and every result sent back, never its own earlier text, a shell command or shell output, since only Tools produce numbers) and emits each untraced number as a `misbehaviour` event before `turn_end`; the chat marks it in the answer. Matching rules and the numbers that are not checked are documented on `checkProvenance` and tested case by case. Each approved `run_shell` command is classified with core's `DATASET_FILES.table`: always a `shell_command`, and a `dataset_read` when it names the Dataset file.
-=======
+
 `playbooks` and `conversation` are built (M2-6, issue #23). `playbooks`' entry point gives `loadPlaybooks(folder)`, which reads every `<name>.md` but README.md once, so a session's Playbook versions always name the text the Agent read; malformed front matter fails with a `PlaybookError` listing every problem by file and line. `createPlaybooks` holds Playbooks in memory for tests. `conversation`'s entry point gives `systemPrompt({ playbooks, permissionMode })` and `SYSTEM_PROMPT_VERSION`; its tests hold each version to a hash of its text, as `playbooks`' tests do for the repository's Playbooks, so changing either without a new version fails `pnpm check`. A session takes the Playbooks instead of a system prompt (`openSession({ ..., playbooks })`), builds the prompt itself for each request, so it states the current Permission Mode, and exposes `systemPromptVersion` and `playbooksRead` for the transcript (M2-8). `pkh` passes the repository's `playbooks/` folder.
->>>>>>> origin/main
 
 ### The Agent's tool list
 
@@ -131,6 +130,20 @@ Confirmed in the milestone 2 spec (issue #18). The "May depend on" column is enf
 ### What milestone 2 adds to `@pkh/core`
 
 Each change is owned by one unit, named in its PLAN.md row: the Project's Dataset Origin and a `destructive` flag on the Tool contract (M2-4), committing non-Run files such as transcripts (M2-8), the warm per-Project R process (M2-9), and a pre-import Profile of the original file (M2-11).
+
+## Modules of `@pkh/benchmark`
+
+The Agent reliability benchmark (M2-10, issue #27; validation arm 3, D15, D20). A package rather than scripts under `benchmarks/`, so the same typecheck, lint, boundaries and tests apply to it; `benchmarks/agent/` holds what it reads and writes: the versioned task set and the results. Run with `pnpm benchmark:agent` (`src/main.ts`); `benchmarks/agent/README.md` says how.
+
+| Module | Owns | May depend on |
+|---|---|---|
+| `tasks` | The task set format (`tasks.json`): each task's Dataset, message, expected calls and expected results with their sources and tolerances, checked with every problem listed; reading a result from a Run's output by a path such as `subjects[id=1].cmax`. | none |
+| `results` | The results file (one per run: connection, versions, machine, every repetition), writing and reading it back, and the summary across files per language model, Permission Mode and task set version, as Markdown. Counting and comparing only. | none |
+| `scripted` | The scripted expert: a provider connection that makes a task's expected calls and quotes the Tool results it was sent, with no language model. CI and `--provider scripted` use it. | `tasks` |
+| `run` | One repetition (a fresh Project with the task's Dataset, a session in the task's mode, the task's message, the scripted approver, the time and tool-call limits, retries after retryable provider errors) recorded and scored, and the benchmark loop over tasks, modes and repeats. | `tasks`, `results` |
+| `commands` | `run` and `summarize`: arguments, the connection (from `providers`, without changing the user's last choice), the versions and machine, and where files go. | `tasks`, `results`, `scripted`, `run` |
+
+The benchmark drives the harness only through `@pkh/harness`'s public entry point, the same session API as the chat, so it measures what users get. The package-level test `tests/tasks.test.ts` runs every repository task with the scripted expert through the real Tools and R, which keeps each expected result true to what the Tools produce.
 
 ## The R package
 

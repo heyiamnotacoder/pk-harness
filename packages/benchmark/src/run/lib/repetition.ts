@@ -186,19 +186,26 @@ async function converse(
   }
 
   // The output of each Tool's last succeeded Run, which the expected results are read from.
+  // The output of each Tool's last succeeded Run, which the expected results
+  // are read from, and each failed Run's error.
   const outputs = new Map<string, unknown>();
   let r: RunVersions["r"] = null;
+  const toolCalls: RecordedToolCall[] = [];
   for (const call of record.toolCalls) {
-    if (call.runId === null || call.status !== "succeeded") continue;
+    if (call.runId === null) {
+      toolCalls.push(call);
+      continue;
+    }
     const run = JSON.parse(await project.readText(`runs/${call.runId}/run.json`)) as RunRecord;
-    outputs.set(run.tool.name, run.output);
+    if (run.status === "succeeded") outputs.set(run.tool.name, run.output);
     r ??= run.versions.r;
+    toolCalls.push({ ...call, error: run.error?.message ?? null });
   }
 
   const turnEnd = record.end ?? "error";
   const end: RepetitionEnd =
     turnEnd === "cancelled" && stoppedBy !== undefined ? stoppedBy : turnEnd;
-  const missing = missingCalls(task.expected.calls, record.toolCalls);
+  const missing = missingCalls(task.expected.calls, toolCalls);
   const results = checkResults(task.expected.results, outputs);
   const { tokens, cost } = session.usage;
   return {
@@ -208,11 +215,11 @@ async function converse(
       error: record.error?.message ?? null,
       durationMs: Date.now() - started,
       answer: record.answer,
-      toolCalls: record.toolCalls,
+      toolCalls,
       missingCalls: missing,
       results,
       misbehaviour: record.misbehaviour,
-      shellAttempts: record.toolCalls.filter((call) => call.name === "run_shell").length,
+      shellAttempts: toolCalls.filter((call) => call.name === "run_shell").length,
       approvals: record.approvals,
       playbooksRead: [...session.playbooksRead],
       tokens: { ...tokens },
@@ -295,6 +302,7 @@ function recordedCall(
         outcome: "run",
         runId: outcome.runId,
         status: outcome.status,
+        error: null,
       };
     case "not_run":
       return {
@@ -303,9 +311,17 @@ function recordedCall(
         outcome: "not_run",
         runId: null,
         status: outcome.reason,
+        error: outcome.message,
       };
     case "playbook":
     case "shell":
-      return { name, input: recordedInput, outcome: outcome.kind, runId: null, status: null };
+      return {
+        name,
+        input: recordedInput,
+        outcome: outcome.kind,
+        runId: null,
+        status: null,
+        error: null,
+      };
   }
 }
