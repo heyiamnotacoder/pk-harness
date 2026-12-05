@@ -1,4 +1,10 @@
-import type { ImportDatasetOutput, ImportDatasetPreview, NcaOutput, RunRecord } from "@pkh/core";
+import type {
+  ImportDatasetOutput,
+  ImportDatasetPreview,
+  NcaOutput,
+  ReportOutput,
+  RunRecord,
+} from "@pkh/core";
 
 const display = new Intl.NumberFormat("en", { maximumSignificantDigits: 5, useGrouping: false });
 
@@ -227,6 +233,10 @@ export function formatRun(run: RunRecord): string {
       return heading + formatImport(run.output as ImportDatasetOutput);
     case "nca":
       return heading + formatNca(run.output as NcaOutput);
+    case "report": {
+      const { files } = run.output as ReportOutput;
+      return `${heading}HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;
+    }
     default:
       return heading;
   }

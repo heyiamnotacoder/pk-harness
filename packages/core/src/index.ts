@@ -84,4 +84,5 @@ export type {
   ImportDatasetPreview,
   ImportMapping,
   NcaOutput,
+  ReportOutput,
 } from "./tools/index.ts";

@@ -76,6 +76,9 @@ Commands:
       --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
                            the (last) dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.
+  report [run]           Build the report of an nca Run (default: the latest that succeeded) in
+                         Markdown and as one self-contained HTML file with its plots, under
+                         reports/. Every number in it is filled in from the Run.
   doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
       -y, --yes            Apply the offered fixes without asking.
   login <service>        Sign in to an AI provider, saved outside any Project:
@@ -117,6 +120,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await logout(rest, io);
       case "nca":
         return await runTool("nca", parseNcaOptions(rest), io);
+      case "report":
+        return await runTool("report", parseReportOptions(rest), io);
       default:
         // Options before any command are the chat's.
         if (command.startsWith("-")) return await chat(argv, io);
@@ -149,6 +154,14 @@ async function init(args: readonly string[], io: CliIo): Promise<number> {
   const project = await initProject(resolve(io.cwd, positionals[0] ?? "."));
   io.stdout(`Created a pk-harness Project in ${project.root}\n`);
   return 0;
+}
+
+/** `pkh report [run]`: the nca Run to report, or the latest one. */
+function parseReportOptions(args: readonly string[]): { run?: string } {
+  const { positionals } = parseArgs({ args: [...args], options: {}, allowPositionals: true });
+  const [run, ...extra] = positionals;
+  if (extra.length > 0) throw new UsageError("pkh report takes at most one Run id.");
+  return run === undefined ? {} : { run };
 }
 
 async function runTool(toolName: string, input: unknown, io: CliIo): Promise<number> {

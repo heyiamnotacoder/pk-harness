@@ -233,6 +233,9 @@ const output = z.discriminatedUnion("regimen", [
 /** The output of the nca Tool. */
 export type NcaOutput = z.output<typeof output>;
 
+/** The nca Tool's output schema, for reading an nca Run back (the report). */
+export const ncaOutput: z.ZodType<NcaOutput> = output;
+
 /**
  * The route to analyse with: the one asked for, which must agree with the one
  * recorded at import, else the recorded one, else extravascular.

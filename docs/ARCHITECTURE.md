@@ -72,6 +72,12 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May dep
 
 `@pkh/core`'s public entry points expose Project operations, the Tool runner, the Tool registry with each Tool's JSON Schema and `agentView`, the Run types, the Project's Dataset Origin (`readDatasetOrigin`, read from the Dataset's description without its rows, `null` before an import), and the setup check (`checkSetup`, `applyFix`). That is everything `harness`, `cli` and `mcp` need.
 
+### Reports by reference
+
+`report` is built (M1-9, issue #11). A `ReportTemplate` is a title and blocks (headings, paragraphs, lists, tables, SVG figures) of inline content that is either literal text or a `Reference` to a value in a Run record, by path (`ref(run, "output", "summary", "cmax", "mean")`; `refKey` shows a property's name, such as an R package's). `fillReport` resolves every reference against the Run records it is given and **refuses literal text holding a digit**, so a number can reach a report only from a Run (D21); it formats numbers to 4 significant digits (whole numbers in full) and a missing value as NC. `renderMarkdown` links figures as files next to the report; `renderHtml` writes one self-contained file, with figures as data URIs and each value in a `<span data-run data-path>` naming the Run and JSON pointer it came from, which is what the trace test checks against the Runs on disk. The module knows Run records, not any Tool's output: each Tool's report template lives with the Tool in `tools` (`nca-report.ts`), since it is built from that Tool's output schema.
+
+The `report` Tool reports one Run (an `nca` Run so far; later Tools add their own templates): it reads the Run through `Project.readRun`/`listRuns`, refuses one whose Dataset has since been replaced (by fingerprint), draws the plots in R (`concentration_plots`) and writes `reports/<tool>-<run>.md`, `.html` and `reports/<tool>-<run>/*.svg`, recorded as its own Run. Building it again replaces those files in a new Run. Agent narrative in templates (D21) comes with the later reports (M3-6, M4-2); its literal text will obey the same digit rule.
+
 ### Two contracts that matter beyond milestone 1
 
 - **The Tool contract is shared by every way in.** `pkh <tool>`, the Agent's tool calls (D19) and the MCP adapter all run Tools through the same runner, so every path produces the same Runs.

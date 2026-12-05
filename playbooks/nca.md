@@ -1,7 +1,7 @@
 ---
 name: nca
 description: Non-compartmental analysis (NCA) of the Project's Dataset, single dose or steady state: checking the Dataset, choosing route, dosing interval, AUC method and λz points, flagging poor fits, handling BLQ values and reporting.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Non-compartmental analysis
@@ -82,6 +82,7 @@ For a flagged subject:
 - Give per-subject results in a table, with each parameter's unit from the Run's `units`, and the clearance and volume labels from its `labels` (such as CL/F and Vz/F, or CLss and Vz).
 - Give the summary statistics the Run reports (n, mean, SD, geometric mean, CV%, geometric CV%, median, range). Do not compute others. Note that they include flagged subjects.
 - List the flagged subjects with their flags, and what the user decided for each.
+- When the user wants a report document, call `report` with the accepted `nca` Run's id (`run`). It writes the Run's options, summary statistics, per-subject results, λz fits, flags, plots, software versions and Dataset fingerprint to `reports/` in Markdown and self-contained HTML, every number filled in from the Run. Give the user the files' paths from its output; do not retype the report's numbers in chat. It refuses an `nca` Run made before the Dataset was imported again: run `nca` again first.
 
 ## References
 
