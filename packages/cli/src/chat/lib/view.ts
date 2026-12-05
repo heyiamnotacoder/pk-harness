@@ -3,7 +3,7 @@
 import { createElement as h, type ReactElement } from "react";
 import { Box, Text } from "ink";
 import type { ConnectionInfo, PermissionMode, SessionUsage } from "@pkh/harness";
-import type { Entry, OpenApproval } from "./state.ts";
+import type { Entry, Mark, OpenApproval } from "./state.ts";
 
 export function Header({
   connection,
@@ -57,7 +57,9 @@ export function EntryView({ entry }: { readonly entry: Entry }): ReactElement {
         h(Text, { bold: true }, entry.text),
       );
     case "agent":
-      return h(Box, { marginTop: 1 }, h(Text, null, entry.text));
+      return h(Box, { marginTop: 1 }, h(Text, null, ...markedText(entry.text, entry.untraced)));
+    case "untraced":
+      return h(Box, { marginTop: 1 }, h(Text, { color: "yellow" }, untracedNote(entry.numbers)));
     case "tool":
       return h(
         Box,
@@ -73,6 +75,39 @@ export function EntryView({ entry }: { readonly entry: Entry }): ReactElement {
     case "notice":
       return h(Box, { marginTop: 1 }, h(Text, { color: NOTICE_COLOURS[entry.tone] }, entry.text));
   }
+}
+
+/** The marker after each untraced number, so it shows without colour too. */
+const UNTRACED_MARKER = "†";
+
+/** Text with each marked span underlined in yellow and followed by the marker. */
+function markedText(text: string, marks: readonly Mark[] = []): (string | ReactElement)[] {
+  const parts: (string | ReactElement)[] = [];
+  let at = 0;
+  for (const [index, mark] of [...marks].sort((a, b) => a.start - b.start).entries()) {
+    parts.push(
+      text.slice(at, mark.start),
+      h(
+        Text,
+        { key: index, color: "yellow", underline: true },
+        text.slice(mark.start, mark.end),
+        UNTRACED_MARKER,
+      ),
+    );
+    at = mark.end;
+  }
+  parts.push(text.slice(at));
+  return parts;
+}
+
+function untracedNote(numbers: readonly string[]): string {
+  const list =
+    numbers.length === 1
+      ? (numbers[0] ?? "")
+      : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1) ?? ""}`;
+  const verb = numbers.length === 1 ? "does" : "do";
+  const pronoun = numbers.length === 1 ? "it" : "them";
+  return `${UNTRACED_MARKER} Not traced: ${list} ${verb} not match any Tool result, Tool input or message of yours. The Agent may have calculated or invented ${pronoun}: check before relying on ${pronoun}.`;
 }
 
 const NOTICE_COLOURS = { info: "gray", warning: "yellow", error: "red" } as const;

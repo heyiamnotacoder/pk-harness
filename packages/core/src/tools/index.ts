@@ -5,7 +5,7 @@ import { nca } from "./lib/nca.ts";
 /** Every Tool pk-harness ships, in the order they are listed to users. */
 export const builtinTools: readonly Tool[] = [importDataset, nca];
 
-export { readDatasetOrigin } from "./lib/project-dataset.ts";
+export { DATASET_FILES, readDatasetOrigin } from "./lib/project-dataset.ts";
 export type { ImportDatasetOutput, ImportDatasetPreview } from "./lib/import-dataset.ts";
 export type { NcaOutput } from "./lib/nca.ts";
 export { parseImportMapping } from "./lib/import-mapping.ts";
