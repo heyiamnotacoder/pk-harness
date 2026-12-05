@@ -78,6 +78,7 @@ export { BLQ_MARKERS, DATASET_ORIGINS, DOSE_ROUTES, STANDARD_COLUMNS } from "./d
 export type { DatasetOrigin, DoseRoute, StandardColumn } from "./dataset/index.ts";
 export { parseImportMapping } from "./tools/index.ts";
 export type {
+  DatasetProfile,
   ImportDatasetOutput,
   ImportDatasetPreview,
   ImportMapping,

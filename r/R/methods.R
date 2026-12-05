@@ -2,7 +2,8 @@
 # JSON) and returns a value that serialises to the method's result.
 engine_methods <- list(
   versions = function(params) engine_versions(),
-  nca = function(params) nca(params)
+  nca = function(params) nca(params),
+  profile = function(params) profile(params)
 )
 
 engine_versions <- function() {

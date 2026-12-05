@@ -72,6 +72,10 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May dep
 
 `@pkh/core`'s public entry points expose Project operations, the Tool runner, the Tool registry with each Tool's JSON Schema and `agentView`, the Run types, the Project's Dataset Origin (`readDatasetOrigin`, read from the Dataset's description without its rows, `null` before an import), and the setup check (`checkSetup`, `applyFix`). That is everything `harness`, `cli` and `mcp` need.
 
+### The Dataset Profile
+
+`profile-dataset` (`pkh profile`, M1-7) is the Agent's view of a Dataset (ADR-0002), so its output holds aggregates only: counts of records, subjects, doses, observations and BLQ observations, the fewest and most per subject, and per column its unit, missing values and statistics over a stated basis (`tools/lib/profile-records.ts`): DV over observation records, leaving BLQ records (stored as 0) out of its statistics; AMT over dose records; LLOQ over BLQ records; and each covariate over subjects, by each subject's first value, with whether it changes within a subject. Code columns (ID, EVID, MDV, CMT, BLQ) get missing values only. Choosing and counting records happens in TypeScript; R computes the statistics, the range of sampling times and of times after the latest dose, and draws the mean and individual concentration–time plots as SVG. The plots are for the user: the Run writes them to `profile/` (replaced by each Profile, kept in git history), and the Profile names them by path only.
+
 ### Two contracts that matter beyond milestone 1
 
 - **The Tool contract is shared by every way in.** `pkh <tool>`, the Agent's tool calls (D19) and the MCP adapter all run Tools through the same runner, so every path produces the same Runs.
