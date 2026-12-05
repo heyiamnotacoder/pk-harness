@@ -27,7 +27,7 @@ import {
 import { runBenchmark, type Limits } from "../../repetitions/index.ts";
 import { scriptedExpert, SCRIPTED_INFO } from "../../scripted/index.ts";
 import { loadTaskSet } from "../../tasks/index.ts";
-import { environment, repositoryCommit } from "./environment.ts";
+import { environment, repositoryCommit } from "../../machine/index.ts";
 
 /** The repository, five levels up from this file. */
 const REPOSITORY = fileURLToPath(new URL("../../../../../", import.meta.url));
