@@ -160,9 +160,11 @@ function showInput(input: unknown): string {
 export function ApprovalPrompt({
   approval,
   limitDraft,
+  describePreview,
 }: {
   readonly approval: OpenApproval;
   readonly limitDraft: string;
+  readonly describePreview?: (tool: string, preview: unknown) => string | undefined;
 }): ReactElement {
   const { request } = approval;
   const box = {
@@ -185,6 +187,14 @@ export function ApprovalPrompt({
       h(Text, { bold: true }, what),
       action.kind === "harness_action" && action.name === "run_shell"
         ? h(Text, { color: "cyan" }, `$ ${action.command}`)
+        : null,
+      action.kind === "tool" && request.preview !== undefined
+        ? h(
+            Text,
+            null,
+            describePreview?.(action.name, request.preview) ??
+              JSON.stringify(request.preview, null, 2),
+          )
         : null,
       h(Text, null, request.reason),
       h(Text, { dimColor: true }, "y allows · n denies · Esc cancels the turn"),

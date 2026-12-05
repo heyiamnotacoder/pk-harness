@@ -1,0 +1,26 @@
+{
+  "name": "@pkh/benchmark",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Agent reliability benchmark (validation arm 3): versioned tasks run through the harness's session API, headless.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@pkh/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@pkh/core": "workspace:*",
+    "@pkh/harness": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

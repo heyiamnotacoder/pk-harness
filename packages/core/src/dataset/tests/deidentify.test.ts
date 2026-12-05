@@ -230,6 +230,19 @@ describe("deidentify", () => {
     expect(deidentify(table, { units }).suspected.map((s) => s.column)).toEqual(columns);
   });
 
+  test("flags a column named as a date that holds numbers, which may be encoded dates", () => {
+    const table: Table = {
+      columns: ["ID", "TIME", "DV", "AMT", "Collection Date"],
+      rows: [
+        ["1", "0", ".", "100", "45367"],
+        ["1", "1", "5.2", "0", "45367"],
+      ],
+    };
+    expect(deidentify(table, { units }).suspected).toEqual([
+      { column: "Collection Date", reason: "its name suggests an Identifier" },
+    ]);
+  });
+
   test("counts EVID written as 1.0 as a dose", () => {
     const table: Table = {
       columns: ["ID", "TIME", "DV", "AMT", "EVID"],

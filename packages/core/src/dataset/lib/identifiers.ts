@@ -62,6 +62,10 @@ const IDENTIFIER_WORDS = new Set([
   "postcode",
   "city",
   "village",
+  // A column named as a date but not written as one may hold encoded dates,
+  // such as 20240315 or a spreadsheet's serial day numbers.
+  "date",
+  "dates",
 ]);
 
 /** Last words that make a name an identifying number: "IP Number", "CR No", "Patient ID". */
@@ -108,6 +112,11 @@ const LONG_DIGITS = /^\d{7,}$/;
 /** Outside the standard columns, where no amount or concentration is expected, six digits are enough. */
 const LONG_DIGITS_COVARIATE = /^\d{6,}$/;
 const PLAIN_NUMBER = /^-?\d*\.?\d+(?:e[+-]?\d+)?$/i;
+
+/** Whether a value is a plain decimal number, such as 12, -0.5 or 1e-3. */
+export function isPlainNumber(value: string): boolean {
+  return PLAIN_NUMBER.test(value);
+}
 
 function digits(text: string): number {
   return text.replace(/\D/g, "").length;
