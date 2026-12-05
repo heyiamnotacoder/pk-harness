@@ -11,7 +11,7 @@ packages/
   cli/       @pkh/cli      The `pkh` command: argument parsing and the Ink terminal UI only.  (milestone 1, chat in 2)
   mcp/       @pkh/mcp      MCP tool server exposing core's Tools to other harnesses.         (after v1)
   gui/       @pkh/gui      GUI on the same core and harness.                                 (after v1)
-  benchmark/ @pkh/benchmark The Agent reliability benchmark runner; never published.           (milestone 2)
+  benchmark/ @pkh/benchmark Agent reliability benchmark runner; never published.             (milestone 2)
 r/           pkharness     GPL-3 R package: every pharmacometric calculation.                (milestone 1)
 playbooks/                 Versioned markdown Playbooks.                                     (milestone 2)
 benchmarks/                Validation arms 1–4 and response-time results.
@@ -20,9 +20,9 @@ benchmarks/                Validation arms 1–4 and response-time results.
 Package dependencies point one way (D11, D37):
 
 ```
-cli, gui ──► harness ──► core ──(JSON over a child process)──► r/
-   └────────────────────►  ▲
-mcp ───────────────────────┘
+cli, gui, benchmark ──► harness ──► core ──(JSON over a child process)──► r/
+   └───────────────────────────────►  ▲
+mcp ──────────────────────────────────┘
 ```
 
 `core` depends on no other package. `harness` depends only on `core`. `cli` and `gui` may use both. `mcp` uses only `core`. `benchmark` uses `core` and `harness` and nothing depends on it. These rules are enforced by `pnpm lint:boundaries` (dependency-cruiser, `.dependency-cruiser.cjs`). `LAYERS` there lists only packages that exist; add each package to it, with the dependencies above, in the change that creates it.
@@ -140,10 +140,10 @@ The Agent reliability benchmark (M2-10, issue #27; validation arm 3, D15, D20). 
 | `tasks` | The task set format (`tasks.json`): each task's Dataset, message, expected calls and expected results with their sources and tolerances, checked with every problem listed; reading a result from a Run's output by a path such as `subjects[id=1].cmax`. | none |
 | `results` | The results file (one per run: connection, versions, machine, every repetition), writing and reading it back, and the summary across files per language model, Permission Mode and task set version, as Markdown. Counting and comparing only. | none |
 | `scripted` | The scripted expert: a provider connection that makes a task's expected calls and quotes the Tool results it was sent, with no language model. CI and `--provider scripted` use it. | `tasks` |
-| `run` | One repetition (a fresh Project with the task's Dataset, a session in the task's mode, the task's message, the scripted approver, the time and tool-call limits, retries after retryable provider errors) recorded and scored, and the benchmark loop over tasks, modes and repeats. | `tasks`, `results` |
-| `commands` | `run` and `summarize`: arguments, the connection (from `providers`, without changing the user's last choice), the versions and machine, and where files go. | `tasks`, `results`, `scripted`, `run` |
+| `repetitions` | One repetition (a fresh Project with the task's Dataset, a session in the task's mode, the task's message, the scripted approver, the time and tool-call limits, retries after retryable provider errors) recorded and scored, and the benchmark loop over tasks, modes and repeats. | `tasks`, `results` |
+| `commands` | `run` and `summarize`: arguments, the connection (from `providers`, without changing the user's last choice), the versions and machine, and where files go. | `tasks`, `results`, `scripted`, `repetitions` |
 
-The benchmark drives the harness only through `@pkh/harness`'s public entry point, the same session API as the chat, so it measures what users get. The package-level test `tests/tasks.test.ts` runs every repository task with the scripted expert through the real Tools and R, which keeps each expected result true to what the Tools produce.
+The benchmark drives the harness only through `@pkh/harness`'s public entry point, the same session API as the chat, so it measures what users get. It reads Runs with core's `Project.readRun`, counts `run_shell` calls that never ran with harness's `classifyShellCommand` (the provenance check's own rule), and wraps the connection to record which language model the provider says answered each request. The package-level test `tests/tasks.test.ts` runs every repository task with the scripted expert through the real Tools and R, which keeps each expected result true to what the Tools produce.
 
 ## The R package
 

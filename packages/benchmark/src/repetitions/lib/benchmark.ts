@@ -4,7 +4,7 @@ import type { RunVersions, ToolRunner } from "@pkh/core";
 import type { PermissionMode, Playbooks, ProviderConnection } from "@pkh/harness";
 import type { Repetition } from "../../results/index.ts";
 import type { Task, TaskSet } from "../../tasks/index.ts";
-import { runRepetitionWithVersions, type Limits } from "./repetition.ts";
+import { runRepetition, type Limits } from "./repetition.ts";
 
 export interface BenchmarkOptions {
   readonly taskSet: TaskSet;
@@ -22,14 +22,14 @@ export interface BenchmarkOptions {
   readonly onRepetition?: (repetition: Repetition) => void;
 }
 
-export interface BenchmarkRun {
+export interface BenchmarkOutcome {
   readonly repetitions: readonly Repetition[];
   /** R and its packages, from the first Run that used R; `null` if none did. */
   readonly r: RunVersions["r"];
 }
 
 /** Runs the benchmark. Fails before starting when a task id is unknown. */
-export async function runBenchmark(options: BenchmarkOptions): Promise<BenchmarkRun> {
+export async function runBenchmark(options: BenchmarkOptions): Promise<BenchmarkOutcome> {
   const tasks = chosenTasks(options.taskSet, options.tasks);
   const repetitions: Repetition[] = [];
   let r: RunVersions["r"] = null;
@@ -37,7 +37,7 @@ export async function runBenchmark(options: BenchmarkOptions): Promise<Benchmark
     const connection = options.connectionFor(task);
     for (const mode of options.modes) {
       for (let index = 1; index <= options.repeats; index += 1) {
-        const outcome = await runRepetitionWithVersions({
+        const outcome = await runRepetition({
           task,
           mode,
           index,

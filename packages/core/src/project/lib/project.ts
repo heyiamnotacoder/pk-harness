@@ -27,6 +27,8 @@ export interface Project {
   /** Read a Project file by Project-relative path. */
   readText(path: string): Promise<string>;
   exists(path: string): Promise<boolean>;
+  /** A recorded Run, by its id. Fails when the Project has no such Run. */
+  readRun(id: string): Promise<RunRecord>;
   /**
    * Write the Run's files and its record, and commit them as one commit. If
    * anything fails, those paths are put back as they were.
@@ -93,6 +95,14 @@ class FolderProject implements Project {
 
   async exists(path: string): Promise<boolean> {
     return pathExists(this.#resolve(path));
+  }
+
+  async readRun(id: string): Promise<RunRecord> {
+    const path = `${PROJECT_LAYOUT.runs}/${id}/run.json`;
+    if (!/^\d+$/.test(id) || !(await this.exists(path))) {
+      throw new ProjectError(`This Project has no Run ${id}.`);
+    }
+    return JSON.parse(await this.readText(path)) as RunRecord;
   }
 
   async recordRun(draft: RunDraft, files: readonly ProjectFile[]): Promise<RunRecord> {

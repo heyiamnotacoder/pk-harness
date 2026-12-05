@@ -58,8 +58,8 @@ const MODULE_LAYERS = {
     tasks: [],
     results: [],
     scripted: ["tasks"],
-    run: ["tasks", "results"],
-    commands: ["tasks", "results", "scripted", "run"],
+    repetitions: ["tasks", "results"],
+    commands: ["tasks", "results", "scripted", "repetitions"],
   },
 };
 

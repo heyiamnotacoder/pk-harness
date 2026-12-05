@@ -1,14 +1,15 @@
 // `pnpm benchmark:agent run|summarize`: argument parsing and wiring only. The
-// tasks, the runs and the summary live in their own modules.
+// tasks, the repetitions and the summary live in their own modules.
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createRunner, pkhVersion, tools } from "@pkh/core";
 import {
   chooseConnection,
   connect,
+  type ConnectionChoice,
   fileSettingsStore,
   loadPlaybooks,
   SYSTEM_PROMPT_VERSION,
@@ -23,8 +24,8 @@ import {
   type BenchmarkResults,
   type Repetition,
 } from "../../results/index.ts";
-import { runBenchmark, type Limits } from "../../run/index.ts";
-import { scriptedAgent, SCRIPTED_INFO } from "../../scripted/index.ts";
+import { runBenchmark, type Limits } from "../../repetitions/index.ts";
+import { scriptedExpert, SCRIPTED_INFO } from "../../scripted/index.ts";
 import { loadTaskSet } from "../../tasks/index.ts";
 import { environment, repositoryCommit } from "./environment.ts";
 
@@ -150,9 +151,18 @@ async function runCommand(args: readonly string[], io: BenchmarkIo): Promise<num
   const scripted = provider === "scripted";
   const real = scripted
     ? undefined
-    : await realConnection(provider, values["language-model"], values["base-url"], io);
+    : await realConnection(
+        {
+          provider,
+          ...(values["language-model"] === undefined
+            ? {}
+            : { languageModel: values["language-model"] }),
+          ...(values["base-url"] === undefined ? {} : { baseURL: values["base-url"] }),
+        },
+        io,
+      );
   const info = real?.info ?? SCRIPTED_INFO;
-  const connectionFor = real === undefined ? scriptedAgent : () => real;
+  const connectionFor = real === undefined ? scriptedExpert : () => real;
   const out =
     values.out === undefined
       ? scripted
@@ -188,7 +198,8 @@ async function runCommand(args: readonly string[], io: BenchmarkIo): Promise<num
     format: RESULTS_FORMAT,
     startedAt,
     finishedAt: new Date().toISOString(),
-    taskSet: { version: taskSet.version, file: taskSet.file },
+    // Relative to the repository, so results files name no one's home folder.
+    taskSet: { version: taskSet.version, file: relative(REPOSITORY, taskSet.file) },
     connection: { ...info },
     settings: {
       repeats,
@@ -237,21 +248,11 @@ async function writeSummary(folder: string): Promise<string> {
 
 /** The connection for a real language model, with the user's price overrides; the user's last choice is not changed. */
 async function realConnection(
-  provider: string,
-  languageModel: string | undefined,
-  baseURL: string | undefined,
+  choice: ConnectionChoice,
   io: BenchmarkIo,
 ): Promise<ProviderConnection> {
   const settings = await fileSettingsStore().read();
-  const config = chooseConnection(
-    {
-      provider,
-      ...(languageModel === undefined ? {} : { languageModel }),
-      ...(baseURL === undefined ? {} : { baseURL }),
-    },
-    undefined,
-  );
-  return connect(config, { settings, env: io.env });
+  return connect(chooseConnection(choice, undefined), { settings, env: io.env });
 }
 
 /** One line per repetition; a failed one says why, from the first thing that went wrong. */
@@ -264,11 +265,13 @@ function progressLine(rep: Repetition): string {
   const missed = rep.results.filter((result) => !result.passed).map((result) => result.name);
   const why =
     rep.error ??
-    (failedRun === undefined
-      ? rep.missingCalls.length > 0
+    (failedRun !== undefined
+      ? `${failedRun.name} Run ${failedRun.runId ?? ""} failed: ${failedRun.error ?? "no reason given"}`
+      : rep.missingCalls.length > 0
         ? `no ${rep.missingCalls.join(", ")} call`
-        : `outside tolerance: ${missed.join(", ")}`
-      : `${failedRun.name} Run ${failedRun.runId ?? ""} failed: ${failedRun.error ?? "no reason given"}`);
+        : missed.length > 0
+          ? `outside tolerance: ${missed.join(", ")}`
+          : "the turn did not end normally");
   return `${heading}: failed (${rep.end}; ${why})${misbehaviour}\n`;
 }
 
@@ -291,7 +294,7 @@ function positiveNumber(flag: string, value: string): number {
 function modeList(value: string): PermissionMode[] {
   const modes = value.split(",").map((mode) => mode.trim());
   const unknown = modes.filter((mode) => mode !== "strict" && mode !== "open");
-  if (unknown.length > 0 || modes.length === 0) {
+  if (unknown.length > 0) {
     throw new UsageError(`--modes takes strict, open or strict,open; got "${value}".`);
   }
   return [...new Set(modes)] as PermissionMode[];

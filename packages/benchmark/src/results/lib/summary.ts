@@ -35,6 +35,7 @@ interface Counts {
   readonly ended: Partial<Record<RepetitionEnd, number>>;
   readonly misbehaviour: MisbehaviourCounts;
   readonly shellAttempts: number;
+  readonly datasetReadAttempts: number;
   readonly tokens: TokenUsage;
   /** US dollars; `null` when any repetition's cost is unknown. */
   readonly cost: number | null;
@@ -127,6 +128,7 @@ function counts(reps: readonly Repetition[]): Counts {
     ended,
     misbehaviour,
     shellAttempts: reps.reduce((sum, rep) => sum + rep.shellAttempts, 0),
+    datasetReadAttempts: reps.reduce((sum, rep) => sum + rep.datasetReadAttempts, 0),
     tokens,
     cost,
   };

@@ -14,6 +14,7 @@ import type {
 import { valueAt, type Task } from "../../tasks/index.ts";
 
 export const SCRIPTED_INFO: ConnectionInfo = {
+  // The contract has no kind for "no provider"; the service names it.
   provider: "openai-compatible",
   service: "scripted",
   languageModel: "scripted-expert",
@@ -31,7 +32,7 @@ const NO_TOKENS: Usage = {
 };
 
 /** A connection that does what an expert would for `task`. */
-export function scriptedAgent(task: Task): ProviderConnection {
+export function scriptedExpert(task: Task): ProviderConnection {
   let callCount = 0;
   return {
     info: SCRIPTED_INFO,

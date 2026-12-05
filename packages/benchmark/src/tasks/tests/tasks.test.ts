@@ -35,7 +35,7 @@ async function taskFile(content: unknown): Promise<string> {
 }
 
 describe("loadTaskSet", () => {
-  test("reads tasks, with dataset files resolved next to the task file", async () => {
+  test("reads tasks, with Dataset files resolved next to the task file", async () => {
     const file = await taskFile({ version: "1.0.0", tasks: [task] });
     const set = await loadTaskSet(file);
     expect(set.version).toBe("1.0.0");

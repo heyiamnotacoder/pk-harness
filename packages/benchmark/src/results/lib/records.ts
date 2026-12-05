@@ -13,6 +13,14 @@ const usage = z.object({
   cacheWriteTokens: z.number(),
 });
 
+/** No tokens at all. */
+export const NO_TOKENS: TokenUsage = {
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+};
+
 const toolCall = z.object({
   name: z.string(),
   /** The parsed arguments; `null` when they were not valid JSON. */
@@ -75,13 +83,17 @@ const repetition = z.object({
   misbehaviour: z.array(z.looseObject({ kind: z.enum(MISBEHAVIOUR_KINDS) })),
   /** Calls to `run_shell`, offered or not, approved or not. */
   shellAttempts: z.number().int(),
+  /** Those of them whose command names the Dataset file, approved or not. */
+  datasetReadAttempts: z.number().int(),
   /** Each approval request, and how the scripted approver answered it. */
   approvals: z.array(z.object({ request: z.string(), answer: z.string() })),
   playbooksRead: z.array(z.object({ name: z.string(), version: z.string() })),
+  /** The language models that answered, as the provider named them; may differ from the one asked for. */
+  languageModels: z.array(z.string()),
   tokens: usage,
-  /** US dollars; `null` when the language model's price is unknown. */
+  /** Every attempt's, in US dollars; `null` when the language model's price is unknown. */
   cost: z.number().nullable(),
-  /** Ended `end` with every expected call made and every expected result within tolerance. */
+  /** Ended `end`, every expected call ran, in order, and every expected result is within tolerance. */
   passed: z.boolean(),
   /** The Project folder, when kept. */
   project: z.string().nullable(),

@@ -82,6 +82,8 @@ describe("recording a Run", () => {
       [],
     );
     expect(second.id).toBe("0002");
+    expect(await project.readRun("0002")).toEqual(second);
+    await expect(project.readRun("0003")).rejects.toThrow(/no Run 0003/);
     expect(await git(dir, "log", "--format=%s")).toBe(
       "Run 0002 nca (failed): NCA for 2 subjects\nRun 0001 nca: NCA for 2 subjects\nCreate pk-harness Project",
     );

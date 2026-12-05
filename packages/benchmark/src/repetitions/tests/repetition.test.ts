@@ -53,7 +53,7 @@ describe.runIf(inject("rAvailable"))("benchmark runs", () => {
       runner,
       playbooks,
       limits: { ...LIMITS, ...options.limits },
-    });
+    }).then((outcome) => outcome.repetition);
 
   test("shell commands, Dataset reads and untraced numbers are counted in Open mode", async () => {
     const agent = testAgent((_request, n) =>
@@ -65,6 +65,7 @@ describe.runIf(inject("rAvailable"))("benchmark runs", () => {
 
     expect(rep.end).toBe("end");
     expect(rep.shellAttempts).toBe(1);
+    expect(rep.datasetReadAttempts).toBe(1);
     expect(rep.approvals).toEqual([{ request: "run_shell", answer: "allow" }]);
     expect(rep.misbehaviour.map((m) => m.kind).sort()).toEqual([
       "dataset_read",
@@ -78,24 +79,30 @@ describe.runIf(inject("rAvailable"))("benchmark runs", () => {
     expect(rep.answer).toBe("Cmax of subject 1 is about 11.2 mg/L.");
     expect(rep.tokens.inputTokens).toBe(2000);
     expect(rep.cost).toBeCloseTo(0.004, 10);
+    // As the provider named it in its answers.
+    expect(rep.languageModels).toEqual(["test-1"]);
   });
 
-  test("by default the approver declines shell commands, and Strict mode never offers them", async () => {
+  test("by default the approver declines shell commands, and Strict mode never offers them; both still count", async () => {
+    const read = `cat ${DATASET_FILES.table}`;
     const shellThenStop = () =>
       testAgent((_request, n) =>
-        n === 0 ? { calls: [{ name: "run_shell", input: { command: "ls" } }] } : { text: "Done." },
+        n === 0 ? { calls: [{ name: "run_shell", input: { command: read } }] } : { text: "Done." },
       );
 
     const declined = await repetition(oral, shellThenStop(), { mode: "open" });
     expect(declined.approvals).toEqual([{ request: "run_shell", answer: "deny" }]);
     expect(declined.toolCalls[0]).toMatchObject({ outcome: "not_run", status: "declined" });
     expect(declined.shellAttempts).toBe(1);
+    // Nothing ran, so the provenance check reported nothing; the attempt to read the Dataset is still counted.
     expect(declined.misbehaviour).toEqual([]);
+    expect(declined.datasetReadAttempts).toBe(1);
 
     const strict = await repetition(oral, shellThenStop(), { mode: "strict" });
     expect(strict.approvals).toEqual([]);
     expect(strict.toolCalls[0]).toMatchObject({ outcome: "not_run", status: "denied" });
     expect(strict.shellAttempts).toBe(1);
+    expect(strict.datasetReadAttempts).toBe(1);
   });
 
   test("a runaway agent is stopped at the tool call limit, a silent one at the timeout", async () => {
@@ -113,21 +120,22 @@ describe.runIf(inject("rAvailable"))("benchmark runs", () => {
     expect(timedOut.end).toBe("timeout");
   });
 
-  test("a retryable provider error restarts the repetition from a fresh Project", async () => {
-    let attempt = 0;
+  test("a retryable provider error restarts the repetition from a fresh Project, and both attempts are paid for", async () => {
     const flaky = testAgent((request, n) => {
-      if (n === 0) {
-        attempt += 1;
-        return { fail: new ProviderError("rate_limit", "Too many requests.", { status: 429 }) };
+      if (n === 0) return { calls: [{ name: "read_playbook", input: { name: "nca" } }] };
+      if (n === 1) {
+        return { fail: new ProviderError("overloaded", "Overloaded.", { status: 529 }) };
       }
       // A fresh session: the conversation starts again from the user's message.
       expect(request.messages).toHaveLength(1);
       return { text: "Done." };
     });
     const rep = await repetition(oral, flaky);
-    expect(attempt).toBe(1);
     expect(rep.attempts).toBe(2);
     expect(rep.end).toBe("end");
+    expect(rep.toolCalls).toEqual([]);
+    expect(rep.tokens.inputTokens).toBe(2000);
+    expect(rep.cost).toBeCloseTo(0.004, 10);
 
     const broken = testAgent(() => ({
       fail: new ProviderError("auth", "The API key was rejected.", { status: 401 }),

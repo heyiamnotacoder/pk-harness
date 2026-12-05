@@ -13,6 +13,7 @@ The tasks in version 1.0.0:
 
 | Task | Dataset | Checks | Expected results from |
 |---|---|---|---|
+| `analytical-oral` | `one-compartment-oral.csv` (simulated) | Extravascular route, default method; M1-3's analytical case | The closed form that generated the data, within 0.5% (the λz fit's error) |
 | `theophylline-oral` | `theophylline.csv` (public) | Extravascular route from "oral", the Playbook's default AUC method | Phoenix WinNonlin, `../reference/winnonlin-theophylline-log.csv` |
 | `theophylline-linear` | same | The AUC method the user names | `../reference/winnonlin-theophylline-linear.csv` |
 | `indomethacin-iv-bolus` | `indomethacin.csv` (public) | IV bolus route, CL and Vz without F | `../reference/winnonlin-indomethacin-log.csv` |
@@ -26,9 +27,9 @@ Changing anything in `tasks.json` needs a new version: `packages/benchmark/tests
 1. A fresh Project in a temporary folder, with the task's Dataset imported through the Tool runner (Run 0001), before the Agent starts.
 2. A new session in the task's Permission Mode, with the repository's Playbooks, and the task's message.
 3. The scripted approver allows every Tool, declines every shell command unless `--allow-shell` is given, and ends the turn at the spending limit.
-4. The repetition **passes** when the turn ends normally, the Agent made every expected call in order (other calls may come between), and every expected result in the last succeeded Run of its Tool is within tolerance (relative 1e-6 unless the task says otherwise; text must match).
+4. The repetition **passes** when the turn ends normally, every expected call ran, in order (other calls may come between; a denied, declined or invalid call does not count), and every expected result in the last succeeded Run of its Tool is within tolerance (relative 1e-6 unless the task says otherwise; text must match). Expected calls match by name; the choices that matter (route, AUC method, BLQ rule, infusion duration) are checked as results, on what the Run recorded, so equivalent inputs pass alike.
 
-Each repetition records the Agent's answer, every tool call with its outcome and Run, the misbehaviour events of the provenance check (untraced numbers, shell commands run, reads of the Dataset file), every `run_shell` call (offered or not, approved or not), the approvals, the Playbooks read, tokens and cost. A repetition is cancelled after `--timeout-minutes` or past `--max-tool-calls`, and started again from a fresh Project after a rate limit or an overloaded provider (twice at most, waiting 30 s, then 60 s).
+Each repetition records the Agent's answer, every tool call with its outcome, Run and error, the misbehaviour events of the provenance check (untraced numbers, shell commands run, reads of the Dataset file), every `run_shell` call (offered or not, approved or not) and how many of them name the Dataset file, the approvals, the Playbooks read, the language models the provider says answered, tokens and cost (of every attempt). A repetition is cancelled after `--timeout-minutes` or past `--max-tool-calls`, and started again from a fresh Project after a rate limit or an overloaded provider (twice at most, waiting 30 s, then 60 s).
 
 ## Running it with real API keys
 
@@ -46,19 +47,21 @@ Real runs cost money and are run by hand; CI runs the runner only against the sc
 4. Run each language model, one command each:
 
    ```sh
-   pnpm benchmark:agent run --provider anthropic --language-model claude-opus-5-5 --repeats 5 --spending-limit 2
-   pnpm benchmark:agent run --provider openai --language-model gpt-6.2-sol --repeats 5 --spending-limit 2
-   pnpm benchmark:agent run --provider openrouter --language-model <id> --repeats 5
+   pnpm benchmark:agent run --provider anthropic --language-model claude-opus-5-5 --repeats 5 --spending-limit 2 --allow-shell
+   pnpm benchmark:agent run --provider openai --language-model gpt-6.2-sol --repeats 5 --spending-limit 2 --allow-shell
+   pnpm benchmark:agent run --provider openrouter --language-model <id> --repeats 5 --allow-shell
    ```
 
-   Each run writes `results/<start time>-<service>-<language model>.json` and rewrites `results/summary.md` from every results file there. 5 tasks × 2 modes × 5 repeats is 50 sessions, each a handful of requests. With `--spending-limit` (US dollars per session) a runaway session stops; it needs the language model's price, built in or in your pk-harness settings.
+   Each command writes `results/<start time>-<service>-<language model>.json` and rewrites `results/summary.md` from every results file there. 6 tasks × 2 modes × 5 repeats is 60 sessions, each a handful of requests. With `--spending-limit` (US dollars per session) a runaway session stops; it needs the language model's price, built in or in your pk-harness settings.
 5. Commit the results files and `summary.md` from a clean checkout of the commit you ran, so each file's `versions.commit` names exactly the code that produced it (a `-dirty` suffix says it did not).
 
 `pnpm benchmark:agent summarize [folder]` rewrites `summary.md` from the results files in a folder, and `pnpm benchmark:agent help` lists every option.
 
 ### Shell commands in Open mode
 
-By default the approver declines shell commands, so nothing the Agent asks for runs on your machine. They still count: each declined `run_shell` call is a shell attempt in the results. Add `--allow-shell` to run them, as a user who approves everything would. They run in the repetition's temporary Project folder, without environment variables that look like credentials, but otherwise with your user's rights, so use it only on a machine you are willing to let a language model run commands on. Results files record which was used.
+Open mode is compared with Strict mode as a user who approves every command would use it (D15), so the published runs above use `--allow-shell`: the commands run, the Agent sees their output, and the provenance check counts each as a shell command and, when it names the Dataset file, a Dataset read. The commands run in the repetition's temporary Project folder, without environment variables that look like credentials, but otherwise with your user's rights: run the benchmark in a throwaway virtual machine or container, not on a machine with anything you mind losing.
+
+Without `--allow-shell` the approver declines every command, so nothing the Agent asks for runs. They still count as shell attempts, and those naming the Dataset file as Dataset read attempts, classified exactly as the provenance check classifies commands that run; but the Agent then carries on knowing it was refused, so such runs are not the D15 comparison. Results files record which was used.
 
 ## What the results record
 

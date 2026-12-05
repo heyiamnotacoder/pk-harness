@@ -9,6 +9,6 @@ export {
   type Repetition,
   type Summary,
 } from "./results/index.ts";
-export { runBenchmark, runRepetition, type Limits } from "./run/index.ts";
-export { scriptedAgent } from "./scripted/index.ts";
+export { runBenchmark, runRepetition, type Limits } from "./repetitions/index.ts";
+export { scriptedExpert } from "./scripted/index.ts";
 export { loadTaskSet, TaskSetError, type Task, type TaskSet } from "./tasks/index.ts";

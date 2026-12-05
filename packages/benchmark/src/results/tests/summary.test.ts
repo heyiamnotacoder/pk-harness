@@ -38,8 +38,10 @@ function repetition(overrides: Partial<Repetition>): Repetition {
     ],
     misbehaviour: [],
     shellAttempts: 0,
+    datasetReadAttempts: 0,
     approvals: [],
     playbooksRead: [],
+    languageModels: ["lm-a-2026"],
     tokens: { inputTokens: 1000, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0 },
     cost: 0.002,
     passed: true,
@@ -113,6 +115,7 @@ const sample = [
       mode: "open",
       index: 1,
       shellAttempts: 2,
+      datasetReadAttempts: 1,
       misbehaviour: [
         { kind: "shell_command", command: "cat dataset/dataset.csv" },
         { kind: "dataset_read", command: "cat dataset/dataset.csv", file: "dataset/dataset.csv" },
@@ -153,6 +156,7 @@ describe("summarize", () => {
       ended: { end: 1, error: 1 },
       misbehaviour: { untraced_number: 0, shell_command: 1, dataset_read: 1 },
       shellAttempts: 2,
+      datasetReadAttempts: 1,
     });
 
     // An unknown price makes the total unknown, not zero.
@@ -193,6 +197,7 @@ describe("summarize", () => {
     expect(markdown).toContain("PKNCA 0.12.1");
     expect(markdown).toContain("system prompt 1.0.0");
     expect(markdown).toContain("nca 1.1.0");
+    expect(markdown).toContain("Answered by: lm-a-2026.");
   });
 });
 

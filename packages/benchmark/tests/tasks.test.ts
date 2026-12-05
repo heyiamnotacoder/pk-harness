@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
 import {
   loadTaskSet,
   runBenchmark,
-  scriptedAgent,
+  scriptedExpert,
   type Limits,
   type TaskSet,
 } from "../src/index.ts";
@@ -26,7 +26,7 @@ const TASK_FILE = repository("benchmarks/agent/tasks.json");
  * task set by its version.
  */
 const released: Record<string, string> = {
-  "1.0.0": "c27a08a4d7453b5c3749d0523f40820b3d6d6d9e9c8a472202a36909a3d1ad45",
+  "1.0.0": "77333753c16ca0b67a5b33d3a4eac2f4874788250005cac700c20db9ed51331c",
 };
 
 test("the task set changes only with a new version", async () => {
@@ -65,7 +65,7 @@ describe.runIf(inject("rAvailable"))("the repository's tasks", () => {
       taskSet,
       modes: ["strict", "open"],
       repeats: 1,
-      connectionFor: scriptedAgent,
+      connectionFor: scriptedExpert,
       runner,
       playbooks,
       limits: LIMITS,

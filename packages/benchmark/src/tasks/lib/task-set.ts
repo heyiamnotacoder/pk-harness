@@ -13,7 +13,7 @@ const expectedCall = z
   .object({
     /** A Tool, or a harness action such as `read_playbook`. */
     name: z.string().min(1),
-    /** The input an expert would give; the scripted agent sends it as is. */
+    /** The input an expert would give; the scripted expert sends it as is. */
     input: z.record(z.string(), z.unknown()),
   })
   .strict();
@@ -68,7 +68,7 @@ const taskSet = z.object({ version: z.unknown(), tasks: z.array(z.unknown()).min
 
 export type ExpectedCall = z.output<typeof expectedCall>;
 export type ExpectedResult = z.output<typeof expectedResult>;
-/** One benchmark task. Its dataset file is an absolute path. */
+/** One benchmark task. Its Dataset file is an absolute path. */
 export type Task = z.output<typeof task>;
 
 export interface TaskSet {
@@ -132,7 +132,7 @@ export async function loadTaskSet(file: string): Promise<TaskSet> {
     try {
       await access(t.dataset.file);
     } catch {
-      problems.push(`${t.id}: the dataset file ${t.dataset.file} does not exist.`);
+      problems.push(`${t.id}: the Dataset file ${t.dataset.file} does not exist.`);
     }
     const calls = new Set(t.expected.calls.map((call) => call.name));
     for (const result of t.expected.results) {

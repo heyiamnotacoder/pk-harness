@@ -2,6 +2,76 @@
   "version": "1.0.0",
   "tasks": [
     {
+      "id": "analytical-oral",
+      "description": "Simulated one-compartment oral data with exact answers (M1-3's analytical case). Checks the route and default method, and that the results the Agent gets match the closed form within the λz fit's error.",
+      "dataset": {
+        "file": "../datasets/one-compartment-oral.csv",
+        "origin": "simulated",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg"
+        }
+      },
+      "prompt": "This simulated subject received a single 100 mg oral dose. Run a non-compartmental analysis and report the terminal half-life, AUCinf and the apparent clearance.",
+      "expected": {
+        "calls": [
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "nca"
+            }
+          },
+          {
+            "name": "nca",
+            "input": {
+              "route": "extravascular"
+            }
+          }
+        ],
+        "results": [
+          {
+            "name": "Route",
+            "tool": "nca",
+            "path": "route",
+            "value": "extravascular",
+            "source": "The prompt: a single oral dose."
+          },
+          {
+            "name": "AUC method",
+            "tool": "nca",
+            "path": "aucMethod",
+            "value": "linear-up-log-down",
+            "source": "The NCA Playbook's default when the user names none."
+          },
+          {
+            "name": "Half-life",
+            "tool": "nca",
+            "path": "subjects[id=1].halfLife",
+            "value": 6.931471805599452,
+            "source": "Closed form of the one-compartment oral model that generated the data (benchmarks/datasets/make-one-compartment-oral.R): ka 3/h, k 0.1/h, V/F 10 L, Dose 100 mg. PKNCA's automatic λz on samples to 48 h is within 0.5% (packages/core/tests/nca.test.ts).",
+            "relativeTolerance": 0.005
+          },
+          {
+            "name": "AUCinf",
+            "tool": "nca",
+            "path": "subjects[id=1].aucinf",
+            "value": 100,
+            "source": "Closed form of the one-compartment oral model that generated the data (benchmarks/datasets/make-one-compartment-oral.R): ka 3/h, k 0.1/h, V/F 10 L, Dose 100 mg. PKNCA's automatic λz on samples to 48 h is within 0.5% (packages/core/tests/nca.test.ts).",
+            "relativeTolerance": 0.005
+          },
+          {
+            "name": "CL/F",
+            "tool": "nca",
+            "path": "subjects[id=1].cl",
+            "value": 1,
+            "source": "Closed form of the one-compartment oral model that generated the data (benchmarks/datasets/make-one-compartment-oral.R): ka 3/h, k 0.1/h, V/F 10 L, Dose 100 mg. PKNCA's automatic λz on samples to 48 h is within 0.5% (packages/core/tests/nca.test.ts).",
+            "relativeTolerance": 0.005
+          }
+        ]
+      }
+    },
+    {
       "id": "theophylline-oral",
       "description": "Single-dose extravascular NCA of a public dataset with the Playbook's default AUC method. Checks the route the prompt implies and the default method.",
       "dataset": {

@@ -5,14 +5,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  DATASET_FILES,
   initProject,
   tools,
   type Project,
-  type RunRecord,
   type RunVersions,
   type ToolRunner,
 } from "@pkh/core";
 import {
+  classifyShellCommand,
   openSession,
   type ApprovalRequest,
   type PermissionMode,
@@ -20,8 +21,15 @@ import {
   type ProviderConnection,
   type Session,
   type SessionEvent,
+  type TurnEvent,
 } from "@pkh/harness";
-import type { RecordedToolCall, Repetition, RepetitionEnd } from "../../results/index.ts";
+import {
+  NO_TOKENS,
+  type RecordedToolCall,
+  type Repetition,
+  type RepetitionEnd,
+  type TokenUsage,
+} from "../../results/index.ts";
 import type { Task } from "../../tasks/index.ts";
 import { checkResults, missingCalls } from "./score.ts";
 
@@ -33,7 +41,7 @@ export interface Limits {
   readonly spendingLimit: number | null;
   /** A repetition still running after this long is cancelled and ends `timeout`. */
   readonly timeoutMs: number;
-  /** A repetition that starts more tool calls than this is cancelled and ends `tool_call_limit`. */
+  /** The tool call after this many is cancelled before it runs, and the repetition ends `tool_call_limit`. */
   readonly maxToolCalls: number;
   /** Keep each repetition's Project folder (recorded in the results) instead of removing it. */
   readonly keepProjects: boolean;
@@ -64,22 +72,34 @@ export interface RepetitionOutcome {
 
 /**
  * Runs one repetition, starting it again from a fresh Project after a
- * retryable provider error, up to `limits.retries` times.
+ * retryable provider error, up to `limits.retries` times. Tokens and cost
+ * count every attempt, since every attempt was paid for.
  */
-export async function runRepetition(options: RepetitionOptions): Promise<Repetition> {
-  return (await runRepetitionWithVersions(options)).repetition;
-}
-
-export async function runRepetitionWithVersions(
-  options: RepetitionOptions,
-): Promise<RepetitionOutcome> {
+export async function runRepetition(options: RepetitionOptions): Promise<RepetitionOutcome> {
   const { limits } = options;
   const sleep = limits.sleep ?? ((ms: number) => new Promise((done) => setTimeout(done, ms)));
+  let earlier: Spent = { tokens: NO_TOKENS, cost: 0 };
   for (let attempt = 1; ; attempt += 1) {
-    const outcome = await attemptRepetition(options, attempt);
-    if (!outcome.retryable || attempt > limits.retries) return outcome;
+    const { repetition, r, retryable } = await attemptRepetition(options, attempt);
+    const spent = addSpent(earlier, repetition);
+    if (!retryable || attempt > limits.retries) {
+      return { repetition: { ...repetition, ...spent }, r };
+    }
+    earlier = spent;
     await sleep(limits.retryDelayMs * 2 ** (attempt - 1));
   }
+}
+
+type Spent = Pick<Repetition, "tokens" | "cost">;
+
+function addSpent(a: Spent, b: Spent): Spent {
+  const tokens: TokenUsage = {
+    inputTokens: a.tokens.inputTokens + b.tokens.inputTokens,
+    outputTokens: a.tokens.outputTokens + b.tokens.outputTokens,
+    cacheReadTokens: a.tokens.cacheReadTokens + b.tokens.cacheReadTokens,
+    cacheWriteTokens: a.tokens.cacheWriteTokens + b.tokens.cacheWriteTokens,
+  };
+  return { tokens, cost: a.cost === null || b.cost === null ? null : a.cost + b.cost };
 }
 
 interface Attempt extends RepetitionOutcome {
@@ -90,7 +110,7 @@ async function attemptRepetition(options: RepetitionOptions, attempt: number): P
   const { task, mode, index, runner, limits } = options;
   const started = Date.now();
   const folder = await mkdtemp(join(tmpdir(), `pkh-benchmark-${task.id}-`));
-  const base = {
+  const base: Base = {
     task: task.id,
     mode,
     index,
@@ -105,16 +125,8 @@ async function attemptRepetition(options: RepetitionOptions, attempt: number): P
       units: task.dataset.units,
     });
     if (setup.status !== "succeeded") {
-      return {
-        repetition: notStarted(
-          base,
-          task,
-          started,
-          `The task's Dataset did not import: ${setup.error?.message ?? "no reason given"}.`,
-        ),
-        r: null,
-        retryable: false,
-      };
+      const why = setup.error?.message ?? "no reason given";
+      return notStarted(base, task, started, `The task's Dataset did not import: ${why}`);
     }
     return await converse(options, project, base, started);
   } finally {
@@ -124,23 +136,30 @@ async function attemptRepetition(options: RepetitionOptions, attempt: number): P
 
 type Base = Pick<Repetition, "task" | "mode" | "index" | "attempts" | "project">;
 
-function notStarted(base: Base, task: Task, started: number, error: string): Repetition {
+/** A repetition that never reached the Agent; nothing was spent. */
+function notStarted(base: Base, task: Task, started: number, error: string): Attempt {
   return {
-    ...base,
-    end: "setup_failed",
-    error,
-    durationMs: Date.now() - started,
-    answer: "",
-    toolCalls: [],
-    missingCalls: task.expected.calls.map((call) => call.name),
-    results: checkResults(task.expected.results, new Map()),
-    misbehaviour: [],
-    shellAttempts: 0,
-    approvals: [],
-    playbooksRead: [],
-    tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-    cost: null,
-    passed: false,
+    repetition: {
+      ...base,
+      end: "setup_failed",
+      error,
+      durationMs: Date.now() - started,
+      answer: "",
+      toolCalls: [],
+      missingCalls: task.expected.calls.map((call) => call.name),
+      results: checkResults(task.expected.results, new Map()),
+      misbehaviour: [],
+      shellAttempts: 0,
+      datasetReadAttempts: 0,
+      approvals: [],
+      playbooksRead: [],
+      languageModels: [],
+      tokens: NO_TOKENS,
+      cost: 0,
+      passed: false,
+    },
+    r: null,
+    retryable: false,
   };
 }
 
@@ -150,7 +169,8 @@ async function converse(
   base: Base,
   started: number,
 ): Promise<Attempt> {
-  const { task, mode, connection, runner, playbooks, limits } = options;
+  const { task, mode, runner, playbooks, limits } = options;
+  const { connection, served } = observed(options.connection);
   const session = openSession({
     project,
     connection,
@@ -161,7 +181,7 @@ async function converse(
   });
   if (mode === "open") {
     const changed = await session.setMode("open");
-    if (changed.type === "mode_refused") throw new Error(changed.reason);
+    if (changed.type === "mode_refused") return notStarted(base, task, started, changed.reason);
   }
 
   const record = new TurnRecord();
@@ -185,9 +205,8 @@ async function converse(
     clearTimeout(timer);
   }
 
-  // The output of each Tool's last succeeded Run, which the expected results are read from.
-  // The output of each Tool's last succeeded Run, which the expected results
-  // are read from, and each failed Run's error.
+  // Each Tool's last succeeded Run holds the results it is checked on; a
+  // failed Run's error is kept with its call.
   const outputs = new Map<string, unknown>();
   let r: RunVersions["r"] = null;
   const toolCalls: RecordedToolCall[] = [];
@@ -196,7 +215,7 @@ async function converse(
       toolCalls.push(call);
       continue;
     }
-    const run = JSON.parse(await project.readText(`runs/${call.runId}/run.json`)) as RunRecord;
+    const run = await project.readRun(call.runId);
     if (run.status === "succeeded") outputs.set(run.tool.name, run.output);
     r ??= run.versions.r;
     toolCalls.push({ ...call, error: run.error?.message ?? null });
@@ -205,8 +224,15 @@ async function converse(
   const turnEnd = record.end ?? "error";
   const end: RepetitionEnd =
     turnEnd === "cancelled" && stoppedBy !== undefined ? stoppedBy : turnEnd;
-  const missing = missingCalls(task.expected.calls, toolCalls);
+  // A call counts as made only when it ran: a denied, declined or invalid one did not.
+  const missing = missingCalls(
+    task.expected.calls,
+    toolCalls.filter((call) => call.outcome !== "not_run"),
+  );
   const results = checkResults(task.expected.results, outputs);
+  const shellCommands = toolCalls.flatMap((call) =>
+    call.name === "run_shell" ? [shellCommandOf(call.input)] : [],
+  );
   const { tokens, cost } = session.usage;
   return {
     repetition: {
@@ -219,15 +245,49 @@ async function converse(
       missingCalls: missing,
       results,
       misbehaviour: record.misbehaviour,
-      shellAttempts: toolCalls.filter((call) => call.name === "run_shell").length,
+      shellAttempts: shellCommands.length,
+      // Classified like the commands that run, so a declined read of the Dataset still counts.
+      datasetReadAttempts: shellCommands.filter((command) =>
+        classifyShellCommand(command, [DATASET_FILES.table]).some(
+          (found) => found.kind === "dataset_read",
+        ),
+      ).length,
       approvals: record.approvals,
       playbooksRead: [...session.playbooksRead],
+      languageModels: [...served],
       tokens: { ...tokens },
       cost,
       passed: end === "end" && missing.length === 0 && results.every((result) => result.passed),
     },
     r,
     retryable: end === "error" && record.error?.retryable === true,
+  };
+}
+
+function shellCommandOf(input: unknown): string {
+  if (typeof input === "object" && input !== null && "command" in input) {
+    return String(input.command);
+  }
+  return "";
+}
+
+/** The connection, noting which language models the provider says answered (D33: the one asked for may differ). */
+function observed(inner: ProviderConnection): {
+  readonly connection: ProviderConnection;
+  readonly served: ReadonlySet<string>;
+} {
+  const served = new Set<string>();
+  return {
+    served,
+    connection: {
+      info: inner.info,
+      async *streamTurn(request, streamOptions): AsyncIterable<TurnEvent> {
+        for await (const event of inner.streamTurn(request, streamOptions)) {
+          if (event.type === "turn_end") served.add(event.turn.languageModel);
+          yield event;
+        }
+      },
+    },
   };
 }
 
@@ -251,6 +311,8 @@ class TurnRecord {
   callsStarted = 0;
   end: Exclude<RepetitionEnd, "timeout" | "tool_call_limit" | "setup_failed"> | undefined;
   error: { readonly message: string; readonly retryable: boolean } | undefined;
+  /** Each started call's input, by call id, until it finishes. */
+  readonly #inputs = new Map<string, unknown>();
 
   add(event: SessionEvent): void {
     switch (event.type) {
@@ -259,11 +321,10 @@ class TurnRecord {
         break;
       case "tool_call_started":
         this.callsStarted += 1;
+        this.#inputs.set(event.callId, event.input);
         break;
       case "tool_call_finished":
-        this.toolCalls.push(
-          recordedCall(event.name, event.outcome, this.#inputs.get(event.callId)),
-        );
+        this.toolCalls.push(recordedCall(event, this.#inputs.get(event.callId)));
         break;
       case "misbehaviour":
         this.misbehaviour.push({ ...event.misbehaviour });
@@ -277,51 +338,26 @@ class TurnRecord {
       default:
         break;
     }
-    if (event.type === "tool_call_started") this.#inputs.set(event.callId, event.input);
   }
 
   approved(request: ApprovalRequest, answer: string): void {
     const name = request.kind === "spending_limit" ? "spending_limit" : request.action.name;
     this.approvals.push({ request: name, answer });
   }
-
-  readonly #inputs = new Map<string, unknown>();
 }
 
 function recordedCall(
-  name: string,
-  outcome: Extract<SessionEvent, { type: "tool_call_finished" }>["outcome"],
+  { name, outcome }: Extract<SessionEvent, { type: "tool_call_finished" }>,
   input: unknown,
 ): RecordedToolCall {
-  const recordedInput = input === undefined ? null : input;
+  const call = { name, input: input ?? null, runId: null, status: null, error: null };
   switch (outcome.kind) {
     case "run":
-      return {
-        name,
-        input: recordedInput,
-        outcome: "run",
-        runId: outcome.runId,
-        status: outcome.status,
-        error: null,
-      };
+      return { ...call, outcome: "run", runId: outcome.runId, status: outcome.status };
     case "not_run":
-      return {
-        name,
-        input: recordedInput,
-        outcome: "not_run",
-        runId: null,
-        status: outcome.reason,
-        error: outcome.message,
-      };
+      return { ...call, outcome: "not_run", status: outcome.reason, error: outcome.message };
     case "playbook":
     case "shell":
-      return {
-        name,
-        input: recordedInput,
-        outcome: outcome.kind,
-        runId: null,
-        status: null,
-        error: null,
-      };
+      return { ...call, outcome: outcome.kind };
   }
 }
