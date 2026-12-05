@@ -1,6 +1,6 @@
-// The data boundary (ADR-0002) on a failed import: the Agent is sent the
-// failed Run's error message, and Tools must not quote the file in it. Checked
-// on the requests the provider connection received.
+// The data boundary (ADR-0002) on an import that cannot run: its preview shows
+// what stops it, and the Agent is sent those reasons and the preview, which must
+// not quote the file. Checked on the requests the provider connection received.
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,7 +45,7 @@ const files = {
 };
 
 test.each(Object.entries(files))(
-  "a failed import of a file with %s does not send the Identifier to the provider",
+  "an import of a file with %s, blocked by its preview, does not send the Identifier to the provider",
   async (_case, csv) => {
     const file = join(await mkdtemp(join(tmpdir(), "pkh-boundary-src-")), "levels.csv");
     await writeFile(file, csv);
@@ -72,11 +72,13 @@ test.each(Object.entries(files))(
       playbooks: createPlaybooks([]),
     });
 
-    // Importing replaces the Project's Dataset, so the user confirms it.
+    // Importing replaces the Project's Dataset, so the user would confirm it;
+    // a call its preview blocks never reaches them.
     const events = await drain(session, "Import my file.", answering(session, "allow"));
 
+    expect(events.filter((event) => event.type === "approval_requested")).toEqual([]);
     const finished = events.find((event) => event.type === "tool_call_finished");
-    expect(finished?.outcome).toMatchObject({ kind: "run", status: "failed" });
+    expect(finished?.outcome).toMatchObject({ kind: "not_run", reason: "blocked" });
     const result = connection.requests[1]?.messages.at(-1);
     expect(result?.role === "tool_results" && result.results[0]?.isError).toBe(true);
     expect(JSON.stringify(connection.requests)).not.toContain("4815162342");

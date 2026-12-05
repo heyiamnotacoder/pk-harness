@@ -108,7 +108,7 @@ function readings(
 }
 
 /** The header's unit, if it is one the standard column accepts. */
-function headerUnit(standard: StandardColumn, text: string | null): string | null {
+function acceptedUnit(standard: StandardColumn, text: string | null): string | null {
   const expect = STANDARD_UNITS[standard];
   if (text === null || expect === undefined) return null;
   try {
@@ -141,7 +141,7 @@ export function suggestMapping(
       readings(column).flatMap(({ name, unit, suffix }) =>
         open.flatMap((standard) => {
           const rank = NAMES[standard].indexOf(normalise(name));
-          if (rank < 0 || (suffix && headerUnit(standard, unit) === null)) return [];
+          if (rank < 0 || (suffix && acceptedUnit(standard, unit) === null)) return [];
           return [{ standard, column, rank, unitText: unit }];
         }),
       ),
@@ -152,11 +152,37 @@ export function suggestMapping(
   const used = new Set<string>();
   for (const { standard, column, unitText } of candidates) {
     if (chosen.has(standard) || used.has(column)) continue;
-    chosen.set(standard, { standard, column, unit: headerUnit(standard, unitText) });
+    chosen.set(standard, { standard, column, unit: acceptedUnit(standard, unitText) });
     used.add(column);
   }
   return STANDARD_COLUMNS.flatMap((standard) => {
     const suggestion = chosen.get(standard);
     return suggestion === undefined ? [] : [suggestion];
   });
+}
+
+/**
+ * The unit written in a column's header, such as "ng/mL" in "Conc (ng/mL)",
+ * "mg" in "Dose_mg" or "h" in "Time h", when pk-harness reads it as a unit of
+ * any kind. Null when the header holds none.
+ */
+export function headerUnit(column: string): string | null {
+  for (const { unit } of readings(column)) {
+    if (unit === null) continue;
+    try {
+      return parseUnit(unit).symbol;
+    } catch (error) {
+      if (!(error instanceof UnitError)) throw error;
+    }
+  }
+  return null;
+}
+
+/** The standard column a column's name suggests on its own, such as ID for "Subject". */
+export function standardColumnNamed(column: string): StandardColumn | null {
+  for (const { name } of readings(column)) {
+    const standard = STANDARD_COLUMNS.find((s) => NAMES[s].includes(normalise(name)));
+    if (standard !== undefined) return standard;
+  }
+  return null;
 }
