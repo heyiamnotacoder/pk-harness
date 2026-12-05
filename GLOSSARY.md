@@ -49,7 +49,7 @@ The view of a Dataset that the Agent may see: structure, units, counts, summary 
 _Avoid_: data summary, metadata
 
 **Pre-import Profile**:
-The view of an original file that the Agent may see before it is imported, to propose the column mapping: per column its name, kind, header unit, missing values and, for number columns that cannot hold Identifiers, summary statistics. Columns that may hold Identifiers show their name and kind only.
+The view of an original file that the Agent may see before it is imported, to propose the column mapping: per column its name, kind, header unit, missing values and, for number columns that cannot hold Identifiers, summary statistics. Columns that may hold Identifiers show their name, kind, header unit and count of missing values, never a value or a statistic.
 _Avoid_: file summary, preview
 
 ### Work records

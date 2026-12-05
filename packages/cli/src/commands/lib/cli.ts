@@ -184,7 +184,6 @@ async function init(args: readonly string[], io: CliIo): Promise<number> {
   return 0;
 }
 
-/** A command without options or arguments: the Tool's input is empty. */
 /** `pkh profile [file]`: the original file to profile before import, as an absolute path. */
 function parseProfileFile(args: readonly string[], cwd: string): string | undefined {
   const { positionals } = parseArgs({ args: [...args], options: {}, allowPositionals: true });

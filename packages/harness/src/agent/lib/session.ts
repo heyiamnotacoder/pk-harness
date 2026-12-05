@@ -359,10 +359,7 @@ class AgentSession implements Session {
   }
 
   async *#runCall(call: ToolCall, signal: AbortSignal): AsyncGenerator<SessionEvent, CallResult> {
-    const notRun = (reason: NotRunReason, message: string): CallResult => ({
-      result: { callId: call.id, content: message, isError: true },
-      outcome: { kind: "not_run", reason, message },
-    });
+    const notRun = (reason: NotRunReason, message: string) => notRunResult(call, reason, message);
     if (isCancelled(signal)) return notRun("cancelled", CANCELLED_BEFORE_RUN);
     if (call.input === undefined) {
       return notRun(
@@ -380,10 +377,12 @@ class AgentSession implements Session {
         `Call ${RUN_SHELL} with a JSON object holding one non-empty string, "command".`,
       );
     }
+    let previewed: { readonly preview: unknown } | undefined;
     if (decision.outcome === "ask") {
       // The user confirms what the Tool would do, not only its name and input.
-      const previewed = action.kind === "tool" ? await this.#preview(call, signal) : undefined;
-      if (previewed !== undefined && "result" in previewed) return previewed;
+      const previewing = action.kind === "tool" ? await this.#preview(call, signal) : undefined;
+      if (previewing !== undefined && "result" in previewing) return previewing;
+      previewed = previewing;
       const answer = yield* this.#ask(
         {
           kind: "action",
@@ -408,12 +407,15 @@ class AgentSession implements Session {
     const { runner, project, tools } = this.#options;
     let run: RunRecord;
     try {
-      // The runner validates the input and records nothing when it is invalid.
-      run = await runner.run(project, call.name, call.input, { signal });
+      // The runner validates the input and records nothing when it is invalid,
+      // nor when the Tool would now do something other than the user confirmed.
+      run = await runner.run(project, call.name, call.input, {
+        signal,
+        ...(previewed === undefined ? {} : { previewed: previewed.preview }),
+      });
     } catch (error) {
-      if (error instanceof ToolInputError || error instanceof UnknownToolError) {
-        return notRun("invalid", error.message);
-      }
+      const invalid = invalidCall(call, error);
+      if (invalid !== undefined) return invalid;
       throw error;
     }
     return {
@@ -440,25 +442,20 @@ class AgentSession implements Session {
     const { runner, project, tools } = this.#options;
     const tool = tools.get(call.name);
     if (tool === undefined || !tool.hasPreview) return undefined;
-    const notRun = (reason: NotRunReason, message: string, content = message): CallResult => ({
-      result: { callId: call.id, content, isError: true },
-      outcome: { kind: "not_run", reason, message },
-    });
     let preview: unknown;
     try {
       // Nothing is written or recorded, and R does not start.
       preview = await runner.preview(project, call.name, call.input, { signal });
     } catch (error) {
-      if (error instanceof ToolInputError) return notRun("invalid", error.message);
-      if (error instanceof ToolPreviewError) {
-        return notRun("invalid", `The preview of this call failed: ${error.message}`);
-      }
+      const invalid = invalidCall(call, error);
+      if (invalid !== undefined) return invalid;
       throw error;
     }
     const blockers = tool.previewBlockers(preview);
     if (blockers.length === 0) return { preview };
     // A preview holds no more than the Tool's agentView would (see the Tool contract).
-    return notRun(
+    return notRunResult(
+      call,
       "blocked",
       blockers.join(" "),
       JSON.stringify({ status: "blocked", blockers, preview }),
@@ -576,6 +573,34 @@ class AgentSession implements Session {
     ];
     this.#messages.push({ role: "tool_results", results });
   }
+}
+
+/** A call that did not run: `content` goes to the Agent, `message` to the user. */
+function notRunResult(
+  call: ToolCall,
+  reason: NotRunReason,
+  message: string,
+  content = message,
+): CallResult {
+  return {
+    result: { callId: call.id, content, isError: true },
+    outcome: { kind: "not_run", reason, message },
+  };
+}
+
+/**
+ * A call the runner refused before running or recording anything, which the
+ * Agent can correct: invalid input, an unknown Tool, or a preview that failed
+ * or no longer matches what the user confirmed. Undefined for any other error.
+ */
+function invalidCall(call: ToolCall, error: unknown): CallResult | undefined {
+  if (error instanceof ToolInputError || error instanceof UnknownToolError) {
+    return notRunResult(call, "invalid", error.message);
+  }
+  if (error instanceof ToolPreviewError) {
+    return notRunResult(call, "invalid", `The preview of this call failed: ${error.message}`);
+  }
+  return undefined;
 }
 
 /** The turn as a message of the conversation, without its usage and stop reason. */

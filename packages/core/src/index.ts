@@ -61,6 +61,7 @@ export type {
   RerunReport,
   RunDifference,
   RunOptions,
+  RunToolOptions,
   Tool,
   ToolContext,
   ToolDefinition,

@@ -159,6 +159,37 @@ describe.runIf(inject("rAvailable"))("the pre-import Profile of an original file
   });
 });
 
+test.runIf(inject("rAvailable"))(
+  "treats long whole numbers and years as Identifiers whatever the column's name",
+  async () => {
+    const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-file-profile-num-")));
+    const file = join(await mkdtemp(join(tmpdir(), "pkh-file-profile-num-src-")), "levels.csv");
+    // Five-digit hospital numbers, spreadsheet serial dates and years of birth
+    // under names that say nothing, and a serial date in a TIME column.
+    await writeFile(
+      file,
+      "Reg,Sampled On,YOB,TIME,Conc,Dose,CRCL\n" +
+        "48213,45367,1961,45367,12000,250,88.5\n" +
+        "48214,45368,1975,45368,15500,0,102.25\n",
+    );
+    const run = await runner.run(project, "profile-file", { file });
+    expect(run.status, run.error?.message).toBe("succeeded");
+    const profile = run.output as FileProfile;
+    const byName = new Map(profile.columns.map((c) => [c.name, c]));
+    for (const name of ["Reg", "Sampled On", "YOB", "TIME"]) {
+      expect(byName.get(name)?.identifier, name).toEqual(expect.any(String));
+      expect(byName.get(name)?.statistics, name).toBeNull();
+    }
+    // Large concentrations and amounts are measurements; other covariates are summarised.
+    for (const name of ["Conc", "Dose", "CRCL"]) {
+      expect(byName.get(name)?.identifier, name).toBeNull();
+      expect(byName.get(name)?.statistics?.n, name).toBe(2);
+    }
+    const shown = JSON.stringify(profile).replace(/sha256:[0-9a-f]{64}/, "");
+    for (const value of ["48213", "45367", "1961", "1975"]) expect(shown).not.toContain(value);
+  },
+);
+
 test("refuses a relative path without recording a Run", async () => {
   const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-file-profile-rel-")));
   await expect(runner.run(project, "profile-file", { file: "data.csv" })).rejects.toThrow(

@@ -9,6 +9,7 @@ import { readClock } from "./calendar.ts";
 import { readBlqMarker } from "./blq.ts";
 import { isPlainNumber } from "./identifiers.ts";
 import { classify, isMissing, readDates } from "./plan.ts";
+import type { StandardColumn } from "./dataset.ts";
 import { headerUnit, standardColumnNamed } from "./suggest.ts";
 import type { Table } from "./table.ts";
 
@@ -42,6 +43,29 @@ function kindOf(present: readonly string[], blq: number): ColumnKind {
   if (readDates(present).unread.length === 0) return "date";
   if (present.every((value) => readClock(value) !== undefined)) return "clock-time";
   return "text";
+}
+
+/** Whole numbers this long are more often hospital numbers or encoded dates than measurements. */
+const LONG_WHOLE_NUMBER = /^\d{5,}$/;
+/** Standard columns whose large whole numbers are measurements: concentrations and amounts. */
+const MEASURED: readonly (StandardColumn | null)[] = ["DV", "AMT", "LLOQ"];
+
+/**
+ * Before mapping, a number column's statistics would show its minimum and
+ * maximum, so the pre-import Profile is more cautious than import (where the
+ * user decides every flagged column): five-digit whole numbers anywhere but
+ * in concentrations and amounts, and a covariate of nothing but years.
+ */
+function numberIdentifier(present: readonly string[], named: StandardColumn | null): string | null {
+  if (!MEASURED.includes(named) && present.some((value) => LONG_WHOLE_NUMBER.test(value))) {
+    return "it holds whole numbers of five or more digits, such as hospital numbers or encoded dates";
+  }
+  const isYear = (value: string) =>
+    /^\d{4}$/.test(value) && Number(value) >= 1900 && Number(value) <= 2100;
+  if (named === null && present.length > 0 && present.every(isYear)) {
+    return "it holds four-digit whole numbers that may be years, such as years of birth";
+  }
+  return null;
 }
 
 /** Describe one column, from its header and its values. */
@@ -86,6 +110,7 @@ function describeColumn(name: string, cells: readonly string[]): ColumnDescripti
     default:
       identifier = named === "ID" ? "its name suggests subject or patient IDs" : null;
   }
+  identifier ??= kind === "number" ? numberIdentifier(present, named) : null;
   return {
     name,
     kind,

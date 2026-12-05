@@ -3,7 +3,7 @@
 // proposes a mapping, the user corrects it, and the import runs with the
 // corrected mapping only once the user has seen its de-identification preview
 // and confirmed it. Nothing is written before that.
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,7 +76,7 @@ function nothingImported(): boolean {
   );
 }
 
-async function runTools(): Promise<string[]> {
+async function recordedToolNames(): Promise<string[]> {
   const runs = await readdir(join(project.root, "runs")).catch(() => []);
   const names: string[] = [];
   for (const id of runs.sort()) {
@@ -151,7 +151,7 @@ describe.runIf(inject("rAvailable"))("an import conversation", () => {
     const saved = parseImportMapping(await project.readText(DATASET_FILES.mapping));
     expect(saved.mapping).toEqual(CORRECTED);
     expect(saved.identifiers).toEqual({ "Hosp No": "drop", "Nominal Time (h)": "drop" });
-    expect(await runTools()).toEqual(["profile-file", "import-dataset"]);
+    expect(await recordedToolNames()).toEqual(["profile-file", "import-dataset"]);
   });
 });
 
@@ -172,7 +172,7 @@ describe("before the user confirms an import", () => {
     expect(result?.content).toContain("Identifier");
     expect(result?.content).not.toContain("4829173");
     expect(nothingImported()).toBe(true);
-    expect(await runTools()).toEqual([]);
+    expect(await recordedToolNames()).toEqual([]);
   });
 
   test("a declined import writes nothing, and the Agent is told the user declined it", async () => {
@@ -196,7 +196,26 @@ describe("before the user confirms an import", () => {
     });
     expect(lastResults(connection.requests[1]).results[0]?.content).toContain("declined");
     expect(nothingImported()).toBe(true);
-    expect(await runTools()).toEqual([]);
+    expect(await recordedToolNames()).toEqual([]);
+  });
+
+  test("an import whose file changed after the user saw its preview does not run", async () => {
+    const { session } = await open([
+      { toolCalls: [importCall(PROPOSED, { "Hosp No": "drop", "Actual Time (h)": "drop" })] },
+      { text: "The file changed: nothing was imported." },
+    ]);
+    const events = await drain(session, `Import ${file}.`, (event) => {
+      if (event.type !== "approval_requested") return;
+      // The file changes while the user reads the preview.
+      writeFileSync(file, CSV.replace("5.2", "52"));
+      session.answer(event.id, { type: "allow" });
+    });
+
+    expect(events.find((event) => event.type === "tool_call_finished")).toMatchObject({
+      outcome: { kind: "not_run", reason: "invalid" },
+    });
+    expect(nothingImported()).toBe(true);
+    expect(await recordedToolNames()).toEqual([]);
   });
 
   test("a preview that fails goes back to the Agent as an error, without asking the user", async () => {
@@ -219,6 +238,6 @@ describe("before the user confirms an import", () => {
         message: expect.stringContaining("ENOENT") as string,
       },
     });
-    expect(await runTools()).toEqual([]);
+    expect(await recordedToolNames()).toEqual([]);
   });
 });

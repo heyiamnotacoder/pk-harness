@@ -152,7 +152,7 @@ export const importDataset = defineTool<Input, ImportDatasetOutput, ImportDatase
   name: "import-dataset",
   description:
     "Import a Dataset into the Project from a CSV or TSV file, with a column mapping and a unit for every value column. De-identifies it first: drops name and free-text columns, replaces patient IDs with sequential numbers, turns calendar dates into time since first dose and date of birth into age, and refuses to run until every column that looks like an Identifier has a decision. Checks consistency (a subject and time on every record, times not decreasing within a subject, a dose for every subject, numbers where numbers belong). Recognises values below the limit of quantification from markers in the concentration column or a BLQ flag column. Completes a time–concentration table without dose records from a dose amount and time. Its preview suggests a column mapping from the column names, for the user to confirm. Writes the Project's Dataset and the mapping used; the original file is fingerprinted, never copied.",
-  version: "0.3.0",
+  version: "0.4.0",
   input,
   output,
   // It replaces the Project's Dataset, and the Origin it records decides the
