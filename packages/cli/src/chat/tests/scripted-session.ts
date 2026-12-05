@@ -36,6 +36,7 @@ export const INFO: ConnectionInfo = {
   toolUse: "strong",
   credential: "api_key",
   price: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  contextWindow: 1_000_000,
 };
 
 export class ScriptedSession implements Session {
@@ -46,6 +47,7 @@ export class ScriptedSession implements Session {
   spendingLimit: number | undefined;
   readonly systemPromptVersion = "0.0.0-scripted";
   readonly playbooksRead: readonly PlaybookRead[] = [];
+  readonly transcriptId = "20261205-110000-abcd";
   mode: PermissionMode = "strict";
   /** When set, the Project is locked to Strict mode for this reason. */
   lockReason: string | undefined;
@@ -55,6 +57,10 @@ export class ScriptedSession implements Session {
   constructor(turns: readonly ScriptedTurn[], spendingLimit?: number) {
     this.#turns = [...turns];
     this.spendingLimit = spendingLimit;
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve();
   }
 
   send(text: string): AsyncIterable<SessionEvent> {

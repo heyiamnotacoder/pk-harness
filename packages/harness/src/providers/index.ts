@@ -6,3 +6,4 @@ export { chooseConnection, PROVIDER_NAMES, type ConnectionChoice } from "./lib/c
 export { COMPATIBLE_SERVICES, type CompatibleServiceId } from "./lib/services.ts";
 export type { Transport } from "./lib/transport.ts";
 export { BUILT_IN_PRICES, costOf, type PriceTable } from "./lib/prices.ts";
+export { BUILT_IN_CONTEXT_WINDOWS, type ContextWindowTable } from "./lib/context-windows.ts";

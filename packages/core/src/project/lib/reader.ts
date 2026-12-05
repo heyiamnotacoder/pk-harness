@@ -6,6 +6,8 @@ export interface ProjectReader {
   /** Read a Project file by Project-relative path. */
   readText(path: string): Promise<string>;
   exists(path: string): Promise<boolean>;
+  /** The names of the entries of a Project folder, sorted; empty when there is no such folder. */
+  listFiles(folder: string): Promise<string[]>;
   /** Every Run, oldest first. */
   listRuns(): Promise<RunRecord[]>;
   /** One Run, by its id with or without leading zeros ("0003" or "3"). */
@@ -48,6 +50,9 @@ export function createReader(source: FileSource): ProjectReader {
       return text;
     },
     exists: (path) => source.exists(path),
+    async listFiles(folder) {
+      return (await source.list(folder)).sort();
+    },
     async listRuns() {
       const ids = (await runIds(source)).sort((a, b) => Number(a) - Number(b));
       return Promise.all(ids.map((id) => reader.readRun(id)));

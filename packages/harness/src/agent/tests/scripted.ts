@@ -11,6 +11,7 @@ import { z } from "zod";
 import {
   ProviderError,
   type AssistantTurn,
+  type NativeContent,
   type ConnectionInfo,
   type ProviderConnection,
   type StopReason,
@@ -32,6 +33,8 @@ export interface ScriptedTurn {
   readonly usage?: Usage | null;
   /** Stream nothing until the request is cancelled. */
   readonly hang?: boolean;
+  /** The provider's own record of the turn, which must be replayed unchanged. */
+  readonly native?: NativeContent;
 }
 
 /** 1000 input and 100 output tokens: $0.002 at the scripted price. */
@@ -49,6 +52,7 @@ export const SCRIPTED_INFO: ConnectionInfo = {
   toolUse: "strong",
   credential: "api_key",
   price: { input: 1, output: 10, cacheRead: 0.1, cacheWrite: 1.25 },
+  contextWindow: 1_000_000,
 };
 
 export interface ScriptedConnection extends ProviderConnection {
@@ -108,6 +112,7 @@ export function scriptedConnection(
         providerStopReason: "scripted",
         usage: step.usage === undefined ? REQUEST_USAGE : step.usage,
         languageModel: "scripted-1",
+        ...(step.native === undefined ? {} : { native: step.native }),
       };
       yield { type: "turn_end", turn };
     },
