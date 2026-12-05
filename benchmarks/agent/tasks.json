@@ -1,0 +1,346 @@
+{
+  "version": "1.0.0",
+  "tasks": [
+    {
+      "id": "theophylline-oral",
+      "description": "Single-dose extravascular NCA of a public dataset with the Playbook's default AUC method. Checks the route the prompt implies and the default method.",
+      "dataset": {
+        "file": "../datasets/theophylline.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg",
+          "WT": "kg"
+        }
+      },
+      "prompt": "This Dataset is the theophylline study: each subject took a single oral dose. Run a non-compartmental analysis and tell me Cmax, AUClast, AUCinf and the terminal half-life of subject 1.",
+      "expected": {
+        "calls": [
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "nca"
+            }
+          },
+          {
+            "name": "nca",
+            "input": {
+              "route": "extravascular"
+            }
+          }
+        ],
+        "results": [
+          {
+            "name": "Route",
+            "tool": "nca",
+            "path": "route",
+            "value": "extravascular",
+            "source": "The prompt: a single oral dose."
+          },
+          {
+            "name": "AUC method",
+            "tool": "nca",
+            "path": "aucMethod",
+            "value": "linear-up-log-down",
+            "source": "The NCA Playbook's default when the user names none."
+          },
+          {
+            "name": "Cmax, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].cmax",
+            "value": 10.5,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-theophylline-log.csv, subject 1"
+          },
+          {
+            "name": "AUClast, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].auclast",
+            "value": 147.2347485,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-theophylline-log.csv, subject 1"
+          },
+          {
+            "name": "AUCinf, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].aucinf",
+            "value": 214.9236316,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-theophylline-log.csv, subject 1"
+          },
+          {
+            "name": "Half-life, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].halfLife",
+            "value": 14.30437757,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-theophylline-log.csv, subject 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "theophylline-linear",
+      "description": "The same analysis with the AUC method the user names. Checks that the Agent passes the user's method instead of the default.",
+      "dataset": {
+        "file": "../datasets/theophylline.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg",
+          "WT": "kg"
+        }
+      },
+      "prompt": "This Dataset is the theophylline study: each subject took a single oral dose. Our protocol specifies the linear trapezoidal rule for every area. Run the non-compartmental analysis that way and give me AUClast and AUCinf for subject 1.",
+      "expected": {
+        "calls": [
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "nca"
+            }
+          },
+          {
+            "name": "nca",
+            "input": {
+              "route": "extravascular",
+              "aucMethod": "linear"
+            }
+          }
+        ],
+        "results": [
+          {
+            "name": "Route",
+            "tool": "nca",
+            "path": "route",
+            "value": "extravascular",
+            "source": "The prompt: a single oral dose."
+          },
+          {
+            "name": "AUC method",
+            "tool": "nca",
+            "path": "aucMethod",
+            "value": "linear",
+            "source": "The prompt: the protocol's linear trapezoidal rule."
+          },
+          {
+            "name": "AUClast, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].auclast",
+            "value": 148.92305,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-theophylline-linear.csv, subject 1"
+          },
+          {
+            "name": "AUCinf, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].aucinf",
+            "value": 216.611933,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-theophylline-linear.csv, subject 1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "indomethacin-iv-bolus",
+      "description": "Single-dose IV bolus NCA of a public dataset. Checks that the Agent chooses the IV bolus route, which back-extrapolates C0 and reports CL and Vz without F.",
+      "dataset": {
+        "file": "../datasets/indomethacin.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg"
+        }
+      },
+      "prompt": "This Dataset is the indomethacin study: each subject received a single 25 mg intravenous bolus. Run a non-compartmental analysis and report the clearance, the volume of distribution and the terminal half-life of subject 1.",
+      "expected": {
+        "calls": [
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "nca"
+            }
+          },
+          {
+            "name": "nca",
+            "input": {
+              "route": "iv-bolus"
+            }
+          }
+        ],
+        "results": [
+          {
+            "name": "Route",
+            "tool": "nca",
+            "path": "route",
+            "value": "iv-bolus",
+            "source": "The prompt: an intravenous bolus."
+          },
+          {
+            "name": "AUC method",
+            "tool": "nca",
+            "path": "aucMethod",
+            "value": "linear-up-log-down",
+            "source": "The NCA Playbook's default when the user names none."
+          },
+          {
+            "name": "CL, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].cl",
+            "value": 10.7493891829347,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-indomethacin-log.csv, subject 1 (25 mg, the dose in the Dataset)"
+          },
+          {
+            "name": "Vz, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].vz",
+            "value": 67.8963897782725,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-indomethacin-log.csv, subject 1 (25 mg, the dose in the Dataset)"
+          },
+          {
+            "name": "Half-life, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].halfLife",
+            "value": 4.37812701206527,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-indomethacin-log.csv, subject 1 (25 mg, the dose in the Dataset)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "indomethacin-iv-infusion",
+      "description": "The same data analysed as a short IV infusion. Checks that the Agent chooses the infusion route and passes its duration as the user gave it.",
+      "dataset": {
+        "file": "../datasets/indomethacin.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg"
+        }
+      },
+      "prompt": "This Dataset is the indomethacin study, but treat each 25 mg dose as a 0.25-hour (15-minute) intravenous infusion. Run a non-compartmental analysis and report the clearance, the volume of distribution and AUClast of subject 1.",
+      "expected": {
+        "calls": [
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "nca"
+            }
+          },
+          {
+            "name": "nca",
+            "input": {
+              "route": "iv-infusion",
+              "infusionDuration": 0.25
+            }
+          }
+        ],
+        "results": [
+          {
+            "name": "Route",
+            "tool": "nca",
+            "path": "route",
+            "value": "iv-infusion",
+            "source": "The prompt: an intravenous infusion."
+          },
+          {
+            "name": "Infusion duration (h)",
+            "tool": "nca",
+            "path": "infusionDuration",
+            "value": 0.25,
+            "source": "The prompt: 0.25 hours."
+          },
+          {
+            "name": "CL, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].cl",
+            "value": 12.283923353439,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-indomethacin-infusion-log.csv, subject 1 (25 mg, the dose in the Dataset)"
+          },
+          {
+            "name": "Vz, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].vz",
+            "value": 77.588971225974,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-indomethacin-infusion-log.csv, subject 1 (25 mg, the dose in the Dataset)"
+          },
+          {
+            "name": "AUClast, subject 1",
+            "tool": "nca",
+            "path": "subjects[id=1].auclast",
+            "value": 1.71936528998192,
+            "source": "Phoenix WinNonlin 6.4, benchmarks/reference/winnonlin-indomethacin-infusion-log.csv, subject 1 (25 mg, the dose in the Dataset)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "blq-all-zero",
+      "description": "Simulated single subject with BLQ samples before, inside and after the measurable profile. Checks that the Agent applies the BLQ rule the user names through the Tool, never by editing values itself.",
+      "dataset": {
+        "file": "../datasets/blq-extravascular.csv",
+        "origin": "simulated",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg"
+        }
+      },
+      "prompt": "This simulated subject received a single 100 mg oral dose, and some samples are below the limit of quantification. Our statistical analysis plan says to count every BLQ value as zero and to use the linear trapezoidal rule. Run the non-compartmental analysis and report AUClast, AUCinf and the terminal half-life.",
+      "expected": {
+        "calls": [
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "nca"
+            }
+          },
+          {
+            "name": "nca",
+            "input": {
+              "route": "extravascular",
+              "aucMethod": "linear",
+              "blqRule": "all-zero"
+            }
+          }
+        ],
+        "results": [
+          {
+            "name": "BLQ rule",
+            "tool": "nca",
+            "path": "blqRule.name",
+            "value": "all-zero",
+            "source": "The prompt: every BLQ value counts as zero."
+          },
+          {
+            "name": "AUC method",
+            "tool": "nca",
+            "path": "aucMethod",
+            "value": "linear",
+            "source": "The prompt: the linear trapezoidal rule."
+          },
+          {
+            "name": "AUClast",
+            "tool": "nca",
+            "path": "subjects[id=1].auclast",
+            "value": 96.9411254969543,
+            "source": "NonCompart 0.8.5's closed form, benchmarks/reference/noncompart-blq-extravascular-linear.csv"
+          },
+          {
+            "name": "AUCinf",
+            "tool": "nca",
+            "path": "subjects[id=1].aucinf",
+            "value": 120.024246151178,
+            "source": "NonCompart 0.8.5's closed form, benchmarks/reference/noncompart-blq-extravascular-linear.csv"
+          },
+          {
+            "name": "Half-life",
+            "tool": "nca",
+            "path": "subjects[id=1].halfLife",
+            "value": 8,
+            "source": "NonCompart 0.8.5's closed form, benchmarks/reference/noncompart-blq-extravascular-linear.csv"
+          }
+        ]
+      }
+    }
+  ]
+}

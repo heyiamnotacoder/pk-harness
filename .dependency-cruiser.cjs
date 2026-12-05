@@ -22,6 +22,7 @@ const LAYERS = {
   core: [],
   harness: ["core"],
   cli: ["core", "harness"],
+  benchmark: ["core", "harness"],
 };
 
 /**
@@ -52,6 +53,13 @@ const MODULE_LAYERS = {
   cli: {
     commands: ["chat"],
     chat: [],
+  },
+  benchmark: {
+    tasks: [],
+    results: [],
+    scripted: ["tasks"],
+    run: ["tasks", "results"],
+    commands: ["tasks", "results", "scripted", "run"],
   },
 };
 
