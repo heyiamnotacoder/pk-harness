@@ -235,6 +235,15 @@ export const importDataset = defineTool<Input, ImportDatasetOutput, ImportDatase
         dataset: describe(prepared.dataset),
       };
     },
+    // An import waits for the user's decision on every suspected Identifier,
+    // and for its problems to be fixed: neither is the user's to confirm away.
+    blockers: (preview) => [
+      ...preview.suspected.map(
+        ({ column, reason }) =>
+          `Column ${column} looks like an Identifier (${reason}): ask the user whether to drop or keep it, and pass their decision in identifiers.`,
+      ),
+      ...preview.problems,
+    ],
   },
   // The original file's path may hold an Identifier, so the Run records only its
   // fingerprint (D22, in the output and datasetFingerprint), never the path.

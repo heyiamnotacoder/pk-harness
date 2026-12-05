@@ -147,3 +147,10 @@ plot_individuals <- function(observations, units) {
     sprintf("Each line is one subject (%d subjects); BLQ records left out.", length(ids))
   )
 }
+
+# The pre-import Profile's statistics: summarise_values (nca.R) over each array
+# of `params$columns`. pk-harness chooses the arrays: number columns of the
+# original file that are not suspected to hold Identifiers, BLQ markers left out.
+column_statistics <- function(params) {
+  lapply(params$columns, function(values) summarise_values(as_numbers(values)))
+}

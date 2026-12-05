@@ -3,7 +3,7 @@
 // session from `agent`, the screen from the chat module.
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { createRunner, openProject, tools } from "@pkh/core";
+import { createRunner, openProject, tools, type ImportDatasetPreview } from "@pkh/core";
 import {
   chooseConnection,
   connect,
@@ -14,6 +14,7 @@ import {
   type Settings,
 } from "@pkh/harness";
 import { runChat } from "../../chat/index.ts";
+import { formatImportPreview } from "./format.ts";
 import type { CliIo } from "./io.ts";
 import { UsageError } from "./usage.ts";
 
@@ -82,11 +83,25 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
       playbooks,
       ...(spendingLimit === undefined ? {} : { spendingLimit }),
     });
-    await runChat({ session, connection: connection.info, projectRoot: project.root }, io.terminal);
+    await runChat(
+      { session, connection: connection.info, projectRoot: project.root, describePreview },
+      io.terminal,
+    );
   } finally {
     await runner.close();
   }
   return 0;
+}
+
+/**
+ * A Tool's preview as the user reads it before confirming the Agent's call:
+ * an import's de-identification preview as `pkh import` shows it (D36).
+ */
+function describePreview(tool: string, preview: unknown): string | undefined {
+  // The session validated the preview against the Tool's own preview schema.
+  return tool === "import-dataset"
+    ? formatImportPreview(preview as ImportDatasetPreview).trimEnd()
+    : undefined;
 }
 
 function parseSpendingLimit(value: string | undefined): number | undefined {

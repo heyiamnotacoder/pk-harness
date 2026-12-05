@@ -1,5 +1,6 @@
 import type {
   DatasetProfile,
+  FileProfile,
   ImportDatasetOutput,
   ImportDatasetPreview,
   NcaOutput,
@@ -290,6 +291,40 @@ function formatProfile(profile: DatasetProfile): string {
   return `${[overview, columns, notes, `Plots: ${profile.plots.mean}, ${profile.plots.individual}`].join("\n\n")}\n`;
 }
 
+/** The pre-import Profile of an original file: never a value of a column that may hold Identifiers. */
+function formatFileProfile(profile: FileProfile): string {
+  const columns = table(
+    ["Column", "Kind", "Unit", "Missing", "BLQ", "n", "Mean", "SD", "Median", "Min", "Max", "Note"],
+    profile.columns.map((c) => {
+      const stats = c.statistics;
+      return [
+        c.name,
+        c.kind,
+        c.unit ?? "–",
+        String(c.missing),
+        String(c.blq),
+        ...(stats === null
+          ? ["", "", "", "", "", ""]
+          : [
+              String(stats.n),
+              ...[stats.mean, stats.sd, stats.median, stats.min, stats.max].map(show),
+            ]),
+        c.identifier === null ? "" : `Identifier: ${c.identifier}`,
+      ];
+    }),
+  );
+  const suggested = profile.suggestions
+    .map((s) => `${s.standard}=${s.column}${s.unit === null ? "" : ` in ${s.unit}`}`)
+    .join(", ");
+  const parts = [
+    `Rows: ${String(profile.rows)}. Nothing has been imported.`,
+    columns,
+    "Columns that may hold Identifiers show no statistics. BLQ counts markers such as BLQ or <0.5.",
+  ];
+  if (suggested !== "") parts.push(`Suggested mapping: ${suggested}`);
+  return `${parts.join("\n\n")}\n`;
+}
+
 /** How a successful Run is shown on the command line. Outputs were validated by the runner. */
 export function formatRun(run: RunRecord): string {
   const heading = `Run ${run.id} ${run.tool.name}: ${run.summary}\n\n`;
@@ -298,6 +333,8 @@ export function formatRun(run: RunRecord): string {
       return heading + formatImport(run.output as ImportDatasetOutput);
     case "profile-dataset":
       return heading + formatProfile(run.output as DatasetProfile);
+    case "profile-file":
+      return heading + formatFileProfile(run.output as FileProfile);
     case "nca":
       return heading + formatNca(run.output as NcaOutput);
     case "report": {

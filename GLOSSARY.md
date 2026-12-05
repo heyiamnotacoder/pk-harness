@@ -48,6 +48,10 @@ _Avoid_: PII, personal data, PHI
 The view of a Dataset that the Agent may see: structure, units, counts, summary statistics and plots, never row-level records.
 _Avoid_: data summary, metadata
 
+**Pre-import Profile**:
+The view of an original file that the Agent may see before it is imported, to propose the column mapping: per column its name, kind, header unit, missing values and, for number columns that cannot hold Identifiers, summary statistics. Columns that may hold Identifiers show their name and kind only.
+_Avoid_: file summary, preview
+
 ### Work records
 
 **Project**:

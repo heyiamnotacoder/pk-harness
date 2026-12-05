@@ -59,6 +59,13 @@ export interface ToolDefinition<Input, Output, Preview = never> {
   readonly preview?: {
     readonly output: z.ZodType<Preview>;
     build(input: Input, context: PreviewContext): Promise<Preview>;
+    /**
+     * What in this preview stops the Tool from running, as sentences for
+     * people and the Agent that quote no value: empty when it would run. The
+     * harness asks the user to confirm only a call that nothing blocks, and
+     * sends a blocked one back to the Agent with its preview. Default: nothing.
+     */
+    blockers?(preview: Preview): readonly string[];
   };
   /**
    * What of the input is written to the Run, when that must differ from the
@@ -90,12 +97,16 @@ export interface Tool {
   readonly version: string;
   /** Whether the Tool changes or removes earlier work (see ToolDefinition.destructive). */
   readonly destructive: boolean;
+  /** Whether the Tool shows what it would do before it runs (see ToolDefinition.preview). */
+  readonly hasPreview: boolean;
   /** JSON Schemas of the input and output, for provider tool calling (D19) and MCP. */
   readonly jsonSchema: { readonly input: unknown; readonly output: unknown };
   /** Validate raw input. Throws ToolInputError; invalid input never reaches execution. */
   prepare(rawInput: unknown): PreparedCall;
   /** Validate an output and return what the Agent may see of it. */
   agentView(output: unknown): unknown;
+  /** Validate a preview and return what in it stops the Tool from running; empty when nothing does. */
+  previewBlockers(preview: unknown): readonly string[];
 }
 
 /** The input did not match the Tool's input schema. */
@@ -128,6 +139,7 @@ export function defineTool<Input, Output, Preview = never>(
     description: definition.description,
     version: definition.version,
     destructive: definition.destructive ?? false,
+    hasPreview: definition.preview !== undefined,
     jsonSchema: {
       input: z.toJSONSchema(definition.input, { io: "input" }),
       output: z.toJSONSchema(definition.output, { io: "output" }),
@@ -157,6 +169,12 @@ export function defineTool<Input, Output, Preview = never>(
     },
     agentView(output) {
       return definition.agentView(parseOutput(output));
+    },
+    previewBlockers(preview) {
+      const { preview: previewing } = definition;
+      if (previewing === undefined) return [];
+      const parsed = validate(previewing.output, "an invalid preview", preview);
+      return previewing.blockers?.(parsed) ?? [];
     },
   };
 }

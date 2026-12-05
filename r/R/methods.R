@@ -4,6 +4,7 @@ engine_methods <- list(
   versions = function(params) engine_versions(),
   nca = function(params) nca(params),
   profile = function(params) profile(params),
+  column_statistics = function(params) column_statistics(params),
   concentration_plots = function(params) concentration_plots(params)
 )
 

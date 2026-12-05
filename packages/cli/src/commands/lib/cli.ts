@@ -60,9 +60,12 @@ Commands:
       --keep <column>      Keep a column flagged as a suspected Identifier.
       --date-order <dmy|mdy>  Day or month first, for dates like 02/03/2024.
       -y, --yes            Import without asking once nothing is left to decide.
-  profile                Profile the Dataset: counts, units, missing values, sampling times and
+  profile [file]         Profile the Dataset: counts, units, missing values, sampling times and
                          summary statistics per column (aggregates only), with mean and
                          individual concentration–time plots saved in profile/.
+                         With a file: profile that original CSV or TSV file before import, per
+                         column its kind, header unit, missing values and statistics, never
+                         describing columns that may hold Identifiers; and suggest a mapping.
   nca                    NCA per subject with PKNCA, then summary statistics. Single dose:
                          Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, half-life, λz, CL, Vz.
                          Steady state (--tau): Cmax, Tmax, Cmin, Cτ, AUCτ, Cavg, fluctuation,
@@ -121,8 +124,13 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await login(rest, io);
       case "logout":
         return await logout(rest, io);
-      case "profile":
-        return await runTool("profile-dataset", parseNoOptions(rest), io);
+      case "profile": {
+        // With a file: the pre-import Profile of that file; without: the Dataset's.
+        const file = parseProfileFile(rest, io.cwd);
+        return file === undefined
+          ? await runTool("profile-dataset", {}, io)
+          : await runTool("profile-file", { file }, io);
+      }
       case "nca":
         return await runTool("nca", parseNcaOptions(rest), io);
       case "report":
@@ -162,9 +170,14 @@ async function init(args: readonly string[], io: CliIo): Promise<number> {
 }
 
 /** A command without options or arguments: the Tool's input is empty. */
-function parseNoOptions(args: readonly string[]): Record<string, never> {
-  parseArgs({ args: [...args], options: {} });
-  return {};
+/** `pkh profile [file]`: the original file to profile before import, as an absolute path. */
+function parseProfileFile(args: readonly string[], cwd: string): string | undefined {
+  const { positionals } = parseArgs({ args: [...args], options: {}, allowPositionals: true });
+  const [file, ...extra] = positionals;
+  if (extra.length > 0) {
+    throw new UsageError("pkh profile takes at most one file: the original file to profile.");
+  }
+  return file === undefined ? undefined : resolve(cwd, file);
 }
 
 /** `pkh report <run>`: the nca Run to report. */

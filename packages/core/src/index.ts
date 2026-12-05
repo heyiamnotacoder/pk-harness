@@ -81,6 +81,7 @@ export type { DatasetOrigin, DoseRoute, StandardColumn } from "./dataset/index.t
 export { parseImportMapping } from "./tools/index.ts";
 export type {
   DatasetProfile,
+  FileProfile,
   ImportDatasetOutput,
   ImportDatasetPreview,
   ImportMapping,

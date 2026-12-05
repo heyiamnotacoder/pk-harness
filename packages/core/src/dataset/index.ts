@@ -39,3 +39,5 @@ export { BLQ_MARKERS } from "./lib/blq.ts";
 export type { BlqOptions } from "./lib/blq.ts";
 export { suggestMapping } from "./lib/suggest.ts";
 export type { MappingSuggestion } from "./lib/suggest.ts";
+export { COLUMN_KINDS, describeColumns } from "./lib/columns.ts";
+export type { ColumnDescription, ColumnKind } from "./lib/columns.ts";
