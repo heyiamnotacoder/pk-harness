@@ -2,7 +2,7 @@
 // benchmark read. Plain data, so any interface can render or record it.
 import type { Usage } from "../providers/index.ts";
 import type { PlaybookRead } from "../playbooks/index.ts";
-import type { RequestedAction } from "../policy/index.ts";
+import type { PermissionMode, RequestedAction } from "../policy/index.ts";
 
 /** The session's tokens so far, and their cost in US dollars (`null` when the price is unknown). */
 export interface SessionUsage {
@@ -10,7 +10,7 @@ export interface SessionUsage {
   readonly cost: number | null;
 }
 
-/** What became of one tool call: a call to a Tool or to a harness action. */
+/** What became of one tool call. */
 export type ToolCallOutcome =
   /** The call ran through the Tool runner and was recorded as a Run. */
   | {
@@ -24,6 +24,18 @@ export type ToolCallOutcome =
    * and version, which the transcript records (D33). Not a Run.
    */
   | ({ readonly kind: "playbook" } & PlaybookRead)
+  /**
+   * The run_shell harness action ran the command in the Project folder (Open
+   * mode, approved by the user). No Run is recorded. `exitCode` is `null` when
+   * the command was killed, as on cancel. The output is what the Agent was sent.
+   */
+  | {
+      readonly kind: "shell";
+      readonly command: string;
+      readonly exitCode: number | null;
+      readonly stdout: string;
+      readonly stderr: string;
+    }
   /**
    * The call did not run and nothing was recorded: its arguments were not valid
    * JSON, it named no Tool or failed the Tool's input schema (`invalid`), policy
@@ -79,8 +91,26 @@ export type TurnEndReason =
 
 export type WarningCode = "spending_limit_unenforceable" | "invalid_tool_call";
 
+/**
+ * A change of Permission Mode, or a refused one. `Session.setMode` returns
+ * the user's changes; a lock to Strict appears in the turn that caused it.
+ */
+export type ModeEvent =
+  /** The user switched modes. */
+  | { readonly type: "mode_changed"; readonly mode: PermissionMode; readonly cause: "user" }
+  /** The Project's Dataset became patient-derived during an Open session, which locks it to Strict (D30). */
+  | {
+      readonly type: "mode_changed";
+      readonly mode: "strict";
+      readonly cause: "dataset_lock";
+      readonly reason: string;
+    }
+  /** The user asked for a mode the Project does not allow; the reason says why. */
+  | { readonly type: "mode_refused"; readonly requested: PermissionMode; readonly reason: string };
+
 /** The events of one turn, ending with exactly one `turn_end`. */
 export type SessionEvent =
+  | ModeEvent
   | { readonly type: "warning"; readonly code: WarningCode; readonly message: string }
   | { readonly type: "text"; readonly text: string }
   | {

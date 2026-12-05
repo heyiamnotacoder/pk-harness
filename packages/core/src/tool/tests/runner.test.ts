@@ -180,6 +180,21 @@ describe("a Tool definition", () => {
     expect(() => double.agentView({ doubled: "4" })).toThrow(/invalid output/);
   });
 
+  test("is not destructive unless it says so", () => {
+    expect(double.destructive).toBe(false);
+    const forget = defineTool({
+      name: "forget",
+      description: "Removes earlier work.",
+      version: "1.0.0",
+      input: z.object({}),
+      output: z.object({}),
+      destructive: true,
+      execute: () => Promise.resolve({ output: {}, summary: "Forgot" }),
+      agentView: (output) => output,
+    });
+    expect(forget.destructive).toBe(true);
+  });
+
   test("registry refuses two Tools with one name", () => {
     expect(() => createToolRegistry([double, double])).toThrow(/Two Tools are named "double"/);
   });

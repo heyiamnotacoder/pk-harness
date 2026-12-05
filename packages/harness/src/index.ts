@@ -11,4 +11,5 @@ export {
   type Playbooks,
 } from "./playbooks/index.ts";
 export { SYSTEM_PROMPT_VERSION } from "./conversation/index.ts";
+export type { PermissionMode, RequestedAction } from "./policy/index.ts";
 export * from "./providers/login.ts";

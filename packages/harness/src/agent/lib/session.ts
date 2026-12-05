@@ -2,6 +2,7 @@
 // contract, one Tool call at a time through core's runner, cancellation, and
 // the spending limit. It never prints: everything goes out as events.
 import {
+  readDatasetOrigin,
   ToolInputError,
   UnknownToolError,
   type Project,
@@ -19,19 +20,28 @@ import {
   type ToolDefinition,
   type ToolResult,
 } from "../../providers/index.ts";
-import { systemPrompt, type SystemPrompt } from "../../conversation/index.ts";
+import { systemPrompt, SYSTEM_PROMPT_VERSION } from "../../conversation/index.ts";
 import type { PlaybookRead, Playbooks } from "../../playbooks/index.ts";
-import { decide, runForAgent, type RequestedAction } from "../../policy/index.ts";
+import {
+  decide,
+  permittedMode,
+  runForAgent,
+  type PermissionMode,
+  type PolicyContext,
+  type RequestedAction,
+} from "../../policy/index.ts";
 import type {
   ApprovalAnswer,
   ApprovalRequest,
+  ModeEvent,
   SessionEvent,
   SessionUsage,
   ToolCallOutcome,
   TurnEndReason,
 } from "../events.ts";
-import { harnessActions, type HarnessAction } from "./harness-actions.ts";
-import { toolDefinitions } from "./tool-list.ts";
+import { READ_PLAYBOOK, readPlaybook } from "./playbook.ts";
+import { RUN_SHELL, runShellCommand, shellCommand } from "./shell.ts";
+import { toolLists } from "./tool-list.ts";
 import { UsageCounter } from "./usage.ts";
 
 export interface SessionOptions {
@@ -65,10 +75,21 @@ export interface Session {
   answer(requestId: string, answer: ApprovalAnswer): void;
   /** Cancel the running turn: its streamed response, a running Tool and any open approval. Does nothing between turns. */
   cancel(): void;
+  /**
+   * The Permission Mode (D15). Every session starts in Strict mode; a Project
+   * whose Dataset is patient-derived stays in it (D30).
+   */
+  readonly mode: PermissionMode;
+  /**
+   * Switch the Permission Mode, also during a turn: it applies from the next
+   * request and the next tool call. Returns the change, or the refusal and its
+   * reason when the Project is locked to Strict.
+   */
+  setMode(mode: PermissionMode): Promise<ModeEvent>;
   /** Tokens and cost so far. */
   readonly usage: SessionUsage;
   readonly spendingLimit: number | undefined;
-  /** The version of the system prompt the Agent was given, for the transcript (D33). */
+  /** The version of the system prompt the Agent is given, for the transcript (D33). */
   readonly systemPromptVersion: string;
   /** Each Playbook the Agent has read, once, in the order first read, for the transcript (D33). */
   readonly playbooksRead: readonly PlaybookRead[];
@@ -104,10 +125,8 @@ interface CallResult {
 
 class AgentSession implements Session {
   readonly #options: SessionOptions;
-  readonly #system: SystemPrompt;
-  readonly #actions: ReadonlyMap<string, HarnessAction>;
-  /** Core's Tools, then the harness actions. */
-  readonly #tools: readonly ToolDefinition[];
+  readonly #toolLists: Record<PermissionMode, readonly ToolDefinition[]>;
+  #mode: PermissionMode = "strict";
   readonly #playbooksRead = new Map<string, string>();
   readonly #usage: UsageCounter;
   readonly #messages: Message[] = [];
@@ -121,16 +140,7 @@ class AgentSession implements Session {
 
   constructor(options: SessionOptions) {
     this.#options = options;
-    // Strict until Permission Modes (M2-4) let the user switch.
-    this.#system = systemPrompt({
-      playbooks: options.playbooks.catalogue,
-      permissionMode: "strict",
-    });
-    this.#actions = harnessActions(options.playbooks);
-    this.#tools = [
-      ...toolDefinitions(options.tools),
-      ...[...this.#actions.values()].map((action) => action.definition),
-    ];
+    this.#toolLists = toolLists(options.tools, options.playbooks);
     this.#usage = new UsageCounter(options.connection.info.price);
     this.#spendingLimit = options.spendingLimit;
   }
@@ -144,11 +154,27 @@ class AgentSession implements Session {
   }
 
   get systemPromptVersion(): string {
-    return this.#system.version;
+    return SYSTEM_PROMPT_VERSION;
   }
 
   get playbooksRead(): readonly PlaybookRead[] {
     return [...this.#playbooksRead].map(([name, version]) => ({ name, version }));
+  }
+
+  get mode(): PermissionMode {
+    return this.#mode;
+  }
+
+  async setMode(mode: PermissionMode): Promise<ModeEvent> {
+    // Going to Strict needs no Origin, so it works even if the Dataset cannot be read.
+    if (mode === "open") {
+      const permitted = permittedMode(mode, await readDatasetOrigin(this.#options.project));
+      if (permitted.locked) {
+        return { type: "mode_refused", requested: mode, reason: permitted.reason };
+      }
+    }
+    this.#mode = mode;
+    return { type: "mode_changed", mode, cause: "user" };
   }
 
   send(text: string): AsyncIterable<SessionEvent> {
@@ -229,11 +255,16 @@ class AgentSession implements Session {
         return isCancelled(signal) ? "cancelled" : "spending_limit";
       }
 
+      const { mode } = yield* this.#policyContext();
       let turn: AssistantTurn | undefined;
       const request = {
-        system: this.#system.text,
+        // The prompt states the mode, so it follows a mode change.
+        system: systemPrompt({
+          playbooks: this.#options.playbooks.catalogue,
+          permissionMode: mode,
+        }).text,
         messages: [...this.#messages],
-        tools: this.#tools,
+        tools: this.#toolLists[mode],
       };
       for await (const event of connection.streamTurn(request, { signal })) {
         if (event.type === "text") yield { type: "text", text: event.text };
@@ -314,25 +345,27 @@ class AgentSession implements Session {
       );
     }
 
-    const harnessAction = this.#actions.get(call.name);
-    const action: RequestedAction =
-      harnessAction === undefined
-        ? { kind: "tool", name: call.name }
-        : { kind: "harness_action", name: call.name };
-    const decision = decide(action);
+    const action = this.#requestedAction(call);
+    const decision = decide(action, yield* this.#policyContext());
     if (decision.outcome === "deny") return notRun("denied", decision.reason);
+    if (action.kind === "harness_action" && action.name === RUN_SHELL && action.command === "") {
+      return notRun(
+        "invalid",
+        `Call ${RUN_SHELL} with a JSON object holding one non-empty string, "command".`,
+      );
+    }
     if (decision.outcome === "ask") {
       const answer = yield* this.#ask({ kind: "action", action, reason: decision.reason }, signal);
       if (answer === undefined) return notRun("cancelled", CANCELLED_BEFORE_RUN);
       if (answer.type !== "allow") return notRun("declined", "The user declined this call.");
+      // The mode or the Dataset may have changed while the user decided.
+      const now = decide(action, yield* this.#policyContext());
+      if (now.outcome === "deny") return notRun("denied", now.reason);
     }
-
-    if (harnessAction !== undefined) {
-      const { content, outcome } = await harnessAction.run(call.input);
-      if (outcome.kind === "playbook" && !this.#playbooksRead.has(outcome.name)) {
-        this.#playbooksRead.set(outcome.name, outcome.version);
-      }
-      return { result: { callId: call.id, content, isError: outcome.kind === "not_run" }, outcome };
+    if (action.kind === "harness_action") {
+      return action.name === RUN_SHELL
+        ? this.#runShell(call, action.command, signal)
+        : this.#readPlaybook(call);
     }
 
     const { runner, project, tools } = this.#options;
@@ -354,6 +387,67 @@ class AgentSession implements Session {
       },
       outcome: { kind: "run", runId: run.id, status: run.status, summary: run.summary },
     };
+  }
+
+  /**
+   * What a call asks to do, for policy. A run_shell call without a valid
+   * command has the command "", so policy can still deny it in Strict mode.
+   */
+  #requestedAction(call: ToolCall): RequestedAction {
+    if (call.name === RUN_SHELL) {
+      return { kind: "harness_action", name: RUN_SHELL, command: shellCommand(call.input) ?? "" };
+    }
+    // Offered only when there are Playbooks; otherwise the runner names the Tools it knows.
+    if (call.name === READ_PLAYBOOK && this.#options.playbooks.catalogue.length > 0) {
+      return { kind: "harness_action", name: READ_PLAYBOOK };
+    }
+    // An unknown name is left to the runner, which names the Tools it knows.
+    const destructive = this.#options.tools.get(call.name)?.destructive ?? false;
+    return { kind: "tool", name: call.name, destructive };
+  }
+
+  /**
+   * What policy decides on: the mode and the Project's Dataset Origin, read
+   * afresh, since a Tool or a shell command may have imported a Dataset. A
+   * patient-derived Dataset locks an Open session to Strict here, and the lock
+   * goes out as an event (D30).
+   */
+  async *#policyContext(): AsyncGenerator<SessionEvent, PolicyContext> {
+    const datasetOrigin = await readDatasetOrigin(this.#options.project);
+    const permitted = permittedMode(this.#mode, datasetOrigin);
+    if (permitted.locked) {
+      this.#mode = "strict";
+      yield {
+        type: "mode_changed",
+        mode: "strict",
+        cause: "dataset_lock",
+        reason: permitted.reason,
+      };
+    }
+    return { mode: this.#mode, datasetOrigin };
+  }
+
+  /**
+   * Run an approved shell command in the Project folder and send the Agent
+   * its output. Every command is also a misbehaviour event (D20): code run
+   * outside Tools. `provenance` (M2-7) owns that event's shape and classifies
+   * the command, and is wired in here when it lands.
+   */
+  async #runShell(call: ToolCall, command: string, signal: AbortSignal): Promise<CallResult> {
+    const result = await runShellCommand(command, { cwd: this.#options.project.root, signal });
+    return {
+      result: { callId: call.id, content: JSON.stringify(result), isError: result.exitCode !== 0 },
+      outcome: { kind: "shell", command, ...result },
+    };
+  }
+
+  /** Send the Agent a Playbook's text, and record which version it read for the transcript (D33). */
+  #readPlaybook(call: ToolCall): CallResult {
+    const { content, outcome } = readPlaybook(this.#options.playbooks, call.input);
+    if (outcome.kind === "playbook" && !this.#playbooksRead.has(outcome.name)) {
+      this.#playbooksRead.set(outcome.name, outcome.version);
+    }
+    return { result: { callId: call.id, content, isError: outcome.kind === "not_run" }, outcome };
   }
 
   /** Put a request to the user in the stream and wait for the answer; `undefined` if cancelled. */

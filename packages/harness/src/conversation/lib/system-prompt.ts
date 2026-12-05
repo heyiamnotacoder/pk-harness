@@ -55,7 +55,7 @@ const MODES: Record<PermissionMode, string> = {
 The Permission Mode is Strict: you may call Tools and read Playbooks, nothing else. You cannot run shell commands or code.`,
   open: `# Permission Mode
 
-The Permission Mode is Open: besides calling Tools and reading Playbooks, you may ask to run a shell command with run_shell. The user sees each command and it runs only if they approve it. Use shell commands to look at and organise files, never to produce numbers: reported numbers still come only from Runs, and every shell command is logged.`,
+The Permission Mode is Open: besides calling Tools and reading Playbooks, you may ask to run a shell command with run_shell. The user sees each command and it runs only if they approve it. Use shell commands to look at and organise files, never to produce numbers: reported numbers still come only from Runs. Prefer a Tool whenever one does the job.`,
 };
 
 function playbookSection(playbooks: readonly PlaybookEntry[]): string {

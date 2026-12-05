@@ -2,7 +2,7 @@
 // Written with createElement rather than JSX, so Node runs the source as is.
 import { createElement as h, type ReactElement } from "react";
 import { Box, Text } from "ink";
-import type { ConnectionInfo, SessionUsage } from "@pkh/harness";
+import type { ConnectionInfo, PermissionMode, SessionUsage } from "@pkh/harness";
 import type { Entry, OpenApproval } from "./state.ts";
 
 export function Header({
@@ -39,7 +39,11 @@ export function Header({
           `The price of ${languageModel} is unknown, so only tokens are counted. Add it to your pk-harness settings to see costs.`,
         )
       : null,
-    h(Text, { dimColor: true }, "Enter sends · Esc cancels a turn · /exit or Ctrl+C leaves"),
+    h(
+      Text,
+      { dimColor: true },
+      "Enter sends · Esc cancels a turn · Tab switches Strict and Open mode · /exit or Ctrl+C leaves",
+    ),
   );
 }
 
@@ -86,7 +90,27 @@ function outcomeLine(entry: Extract<Entry, { kind: "tool" }>): ReactElement {
   if (outcome.kind === "playbook") {
     return h(Text, { dimColor: true }, `└ Read Playbook ${outcome.name} ${outcome.version}`);
   }
+  if (outcome.kind === "shell") {
+    const output = lastLines(`${outcome.stdout}${outcome.stderr}`, SHELL_OUTPUT_LINES);
+    return h(
+      Box,
+      { flexDirection: "column" },
+      h(
+        Text,
+        { color: outcome.exitCode === 0 ? "green" : "red" },
+        outcome.exitCode === null ? "└ Stopped" : `└ Exit code ${String(outcome.exitCode)}`,
+      ),
+      output === "" ? null : h(Box, { marginLeft: 2 }, h(Text, { dimColor: true }, output)),
+    );
+  }
   return h(Text, { color: "yellow" }, `└ Not run (${outcome.reason}): ${outcome.message}`);
+}
+
+/** How much of a shell command's output the chat shows; the Agent gets more. */
+const SHELL_OUTPUT_LINES = 5;
+
+function lastLines(text: string, count: number): string {
+  return text.trimEnd().split("\n").slice(-count).join("\n");
 }
 
 const MAX_INPUT_LENGTH = 160;
@@ -113,12 +137,20 @@ export function ApprovalPrompt({
     paddingX: 1,
   } as const;
   if (request.kind === "action") {
+    const { action } = request;
     const what =
-      request.action.kind === "tool" ? `the Tool ${request.action.name}` : request.action.name;
+      action.kind === "tool"
+        ? `Allow the Tool ${action.name}?`
+        : action.name === "run_shell"
+          ? "Run this shell command?"
+          : `Allow ${action.name}?`;
     return h(
       Box,
       box,
-      h(Text, { bold: true }, `Allow ${what}?`),
+      h(Text, { bold: true }, what),
+      action.kind === "harness_action" && action.name === "run_shell"
+        ? h(Text, { color: "cyan" }, `$ ${action.command}`)
+        : null,
       h(Text, null, request.reason),
       h(Text, { dimColor: true }, "y allows · n denies · Esc cancels the turn"),
     );
@@ -156,13 +188,16 @@ export function StatusLine({
   usage,
   spendingLimit,
   priced,
+  mode,
 }: {
   readonly usage: SessionUsage;
   readonly spendingLimit: number | undefined;
   readonly priced: boolean;
+  readonly mode: PermissionMode;
 }): ReactElement {
   const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = usage.tokens;
   const parts = [
+    mode === "strict" ? "Strict mode" : "Open mode",
     `${count(inputTokens + cacheReadTokens + cacheWriteTokens)} in · ${count(outputTokens)} out`,
     usage.cost === null || !priced ? "cost unknown" : dollars(usage.cost),
   ];

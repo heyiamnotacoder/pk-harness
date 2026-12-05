@@ -10,7 +10,7 @@ import { createRunner, initProject, tools, type RunRecord, type ToolRunner } fro
 import { afterAll, describe, expect, inject, test } from "vitest";
 import { loadPlaybooks } from "../../playbooks/index.ts";
 import { openSession, type SessionEvent } from "../index.ts";
-import { drain, scriptedConnection } from "./scripted.ts";
+import { answering, drain, scriptedConnection } from "./scripted.ts";
 
 const playbookFolder = fileURLToPath(new URL("../../../../../playbooks/", import.meta.url));
 
@@ -48,7 +48,12 @@ describe.runIf(inject("rAvailable"))("an NCA conversation", () => {
     const playbooks = await loadPlaybooks(playbookFolder);
     const session = openSession({ project, connection, runner, tools, playbooks });
 
-    const events = await drain(session, "Import theophylline.csv and run an NCA.");
+    // The user confirms the import, which replaces the Project's Dataset.
+    const events = await drain(
+      session,
+      "Import theophylline.csv and run an NCA.",
+      answering(session, "allow"),
+    );
     expect(events.at(-1)).toEqual({ type: "turn_end", reason: "end" });
 
     // The system prompt lists the NCA Playbook; its text arrives only when read.

@@ -155,6 +155,9 @@ export const importDataset = defineTool<Input, ImportDatasetOutput, ImportDatase
   version: "0.3.0",
   input,
   output,
+  // It replaces the Project's Dataset, and the Origin it records decides the
+  // lock to Strict mode (D30): the user confirms an import the Agent asks for.
+  destructive: true,
   async execute(input) {
     const sourceFingerprint = await fingerprintFile(input.file);
     if (
