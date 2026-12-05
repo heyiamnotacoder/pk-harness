@@ -31,7 +31,7 @@ const SUMMARY_FILE = "summary.md";
 const HELP = `NCA response-time benchmark (issue #12, D25). See benchmarks/response-time/README.md.
 
 pnpm benchmark:response-time [options]
-  Times cold and warm NCA on each Dataset and saves the results and summary.
+  Times cold, background and warm NCA on each Dataset and saves the results and summary.
   --repeats <n>        Timed samples per Dataset and mode (default 10).
   --datasets <list>    ${BENCHMARK_DATASETS.map((d) => d.name).join(", ")} (default: all), comma-separated.
   --out <folder>       Default: benchmarks/response-time/results.
@@ -66,7 +66,7 @@ async function run(args: readonly string[], io: BenchmarkIo): Promise<number> {
   const out = values.out === undefined ? DEFAULT_RESULTS : resolve(io.cwd, values.out);
 
   io.stdout(
-    `NCA response times: ${String(repeats)} cold and ${String(repeats)} warm samples on ${datasets.map((d) => d.name).join(", ")}.\n`,
+    `NCA response times: ${String(repeats)} cold, background and warm samples each on ${datasets.map((d) => d.name).join(", ")}.\n`,
   );
   const startedAt = new Date().toISOString();
   const workspace = await mkdtemp(join(tmpdir(), "pkh-response-time-"));
@@ -77,7 +77,7 @@ async function run(args: readonly string[], io: BenchmarkIo): Promise<number> {
       repeats,
       root: REPOSITORY,
       workspace,
-      createRunner: () => createRunner(),
+      createRunner: (kind) => createRunner({ r: { warm: kind === "warm" } }),
       onSample: (dataset, mode, ms) => {
         io.stdout(`${dataset} ${mode}: ${(ms / 1000).toFixed(2)} s\n`);
       },

@@ -78,7 +78,8 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
   // Remembered outside every Project, so the next `pkh` opens the same one.
   await store.write({ ...settings, connection: config });
 
-  const runner = createRunner();
+  // Warm R (D25): it starts now, with its packages, while the user types.
+  const runner = createRunner({ r: { warm: true } });
   try {
     const session = openSession({
       project,

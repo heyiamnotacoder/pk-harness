@@ -4,7 +4,7 @@ The R package that performs every pharmacometric calculation for pk-harness (ADR
 
 ## How pk-harness uses it
 
-pk-harness starts `Rscript -e "pkharness::serve()"` and exchanges one JSON object per line over stdin and stdout. The protocol is documented at the top of `R/serve.R`; the methods Node may call are listed in `R/methods.R`:
+pk-harness starts `Rscript -e "pkharness::serve()"` and exchanges one JSON object per line over stdin and stdout. For a chat it starts `pkharness::serve(warm = TRUE)` in the background, which loads the packages the methods use before saying it is ready, so the first request does not wait for them (D25). The protocol is documented at the top of `R/serve.R`; the methods Node may call are listed in `R/methods.R`:
 
 | Method | What it computes |
 |---|---|

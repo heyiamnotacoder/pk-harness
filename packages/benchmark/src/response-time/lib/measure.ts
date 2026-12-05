@@ -1,7 +1,10 @@
 // The timing protocol. Each Dataset gets a Project of its own, imported once
 // (untimed). A cold sample is one NCA through a new runner, so R starts and
-// loads its packages inside the timed call; a warm sample is one NCA through
-// a runner whose R is already running, after one untimed warm-up NCA. Every
+// loads its packages inside the timed call. A background sample is the first
+// NCA through a new warm runner, as the chat opens one (D25), taken after an
+// untimed pause standing for the user typing and the Agent answering, while R
+// starts in the background. A warm sample is one NCA through a warm runner
+// whose R is already running, after one untimed warm-up NCA. Every
 // sample is a whole `runner.run`, as the user waits for it: R's work, the
 // standalone script and the Run's commit. Closing R is never timed. Node's
 // own start-up (for `pkh nca`) is not included.
@@ -18,6 +21,9 @@ import { z } from "zod";
 import type { BenchmarkDataset } from "./datasets.ts";
 import type { Measurement, ResponseTimeResults } from "./results.ts";
 
+/** cold: R starts on the runner's first call, as in `pkh nca`; warm: R starts with the runner, as in the chat (D25). */
+export type RunnerKind = "cold" | "warm";
+
 export interface MeasureOptions {
   readonly datasets: readonly BenchmarkDataset[];
   /** Timed samples per Dataset and mode. */
@@ -26,10 +32,12 @@ export interface MeasureOptions {
   readonly root: string;
   /** Where the benchmark's Projects are created, one subfolder each. */
   readonly workspace: string;
-  /** A new Tool runner; each starts its own R on first use. */
-  readonly createRunner: () => ToolRunner;
+  /** A new Tool runner with its own R. */
+  readonly createRunner: (kind: RunnerKind) => ToolRunner;
   /** Milliseconds from a fixed point; default `performance.now`. */
   readonly now?: () => number;
+  /** Waits that many milliseconds; default a timer. */
+  readonly wait?: (ms: number) => Promise<void>;
   /** Called after each timed sample, for progress. */
   readonly onSample?: (dataset: string, mode: Measurement["mode"], ms: number) => void;
 }
@@ -44,8 +52,30 @@ export interface Measured {
 
 const NCA_INPUT = {};
 
+/**
+ * Between opening a chat and the Agent's first Tool call the user types a
+ * request and the Agent answers it: a few seconds, taken as 5 s, in which a
+ * warm runner's R starts in the background.
+ */
+export const BACKGROUND_PAUSE_MS = 5000;
+
 export async function measureResponseTimes(options: MeasureOptions): Promise<Measured> {
   const now = options.now ?? (() => performance.now());
+  const wait =
+    options.wait ??
+    ((ms: number) =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, ms);
+      }));
+  /** Use a new runner of that kind, then close it. */
+  async function withRunner<T>(kind: RunnerKind, use: (runner: ToolRunner) => Promise<T>) {
+    const runner = options.createRunner(kind);
+    try {
+      return await use(runner);
+    } finally {
+      await runner.close();
+    }
+  }
   const datasets: Measured["datasets"][number][] = [];
   const measurements: Measurement[] = [];
   let r: REngineVersions | null = null;
@@ -62,7 +92,7 @@ export async function measureResponseTimes(options: MeasureOptions): Promise<Mea
 
   for (const dataset of options.datasets) {
     const project = await initProject(await mkdtemp(join(options.workspace, `${dataset.name}-`)));
-    await withRunner(options.createRunner, async (runner) => {
+    await withRunner("cold", async (runner) => {
       const run = await runner.run(project, "import-dataset", {
         ...dataset.import,
         file: resolve(options.root, dataset.file),
@@ -73,16 +103,25 @@ export async function measureResponseTimes(options: MeasureOptions): Promise<Mea
 
     const cold: number[] = [];
     for (let i = 0; i < options.repeats; i++) {
-      const ms = await withRunner(options.createRunner, (runner) =>
-        timedNca(runner, project, dataset.name),
-      );
+      const ms = await withRunner("cold", (runner) => timedNca(runner, project, dataset.name));
       cold.push(ms);
       options.onSample?.(dataset.name, "cold", ms);
     }
     measurements.push({ dataset: dataset.name, mode: "cold", samplesMs: cold });
 
+    const background: number[] = [];
+    for (let i = 0; i < options.repeats; i++) {
+      const ms = await withRunner("warm", async (runner) => {
+        await wait(BACKGROUND_PAUSE_MS);
+        return timedNca(runner, project, dataset.name);
+      });
+      background.push(ms);
+      options.onSample?.(dataset.name, "background", ms);
+    }
+    measurements.push({ dataset: dataset.name, mode: "background", samplesMs: background });
+
     const warm: number[] = [];
-    await withRunner(options.createRunner, async (runner) => {
+    await withRunner("warm", async (runner) => {
       await timedNca(runner, project, dataset.name); // warm-up: starts R
       for (let i = 0; i < options.repeats; i++) {
         const ms = await timedNca(runner, project, dataset.name);
@@ -93,18 +132,6 @@ export async function measureResponseTimes(options: MeasureOptions): Promise<Mea
     measurements.push({ dataset: dataset.name, mode: "warm", samplesMs: warm });
   }
   return { datasets, measurements, r };
-}
-
-async function withRunner<T>(
-  createRunner: () => ToolRunner,
-  use: (runner: ToolRunner) => Promise<T>,
-): Promise<T> {
-  const runner = createRunner();
-  try {
-    return await use(runner);
-  } finally {
-    await runner.close();
-  }
 }
 
 function succeeded(run: RunRecord, what: string): void {

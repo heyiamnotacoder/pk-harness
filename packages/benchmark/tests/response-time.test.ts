@@ -1,4 +1,4 @@
-// `pnpm benchmark:response-time` end to end with real R: one cold and one warm
+// `pnpm benchmark:response-time` end to end with real R: one cold, one background and one warm
 // NCA on theophylline are saved with the machine and the R and package
 // versions, and the summary next to them judges them against the target.
 import { mkdtemp, readFile } from "node:fs/promises";
@@ -37,6 +37,7 @@ describe.runIf(inject("rAvailable"))("pnpm benchmark:response-time", () => {
     ]);
     expect(results?.measurements.map((m) => [m.mode, m.samplesMs.length])).toEqual([
       ["cold", 1],
+      ["background", 1],
       ["warm", 1],
     ]);
     expect(results?.measurements.every((m) => m.samplesMs.every((ms) => ms > 0))).toBe(true);
@@ -45,5 +46,6 @@ describe.runIf(inject("rAvailable"))("pnpm benchmark:response-time", () => {
 
     const summary = await readFile(join(out, "summary.md"), "utf8");
     expect(summary).toContain("| theophylline | 12 | cold | 1 |");
+    expect(summary).toContain("| theophylline | 12 | background | 1 |");
   }, 120_000);
 });

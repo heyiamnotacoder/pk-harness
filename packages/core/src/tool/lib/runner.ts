@@ -10,8 +10,13 @@ export interface ToolRunnerOptions {
   readonly tools: ToolRegistry;
   /** The pk-harness version recorded in every Run. */
   readonly pkhVersion: string;
-  /** Creates the R session. Called at most once, when a Tool first calls R. */
+  /** Creates the R session: when a Tool first calls R, or with the runner when `startR` is "now". */
   readonly rSession: () => RSession;
+  /**
+   * "now" creates the R session with the runner, for a warm session, which
+   * starts R as it is created (D25). Default: "on-first-use".
+   */
+  readonly startR?: "now" | "on-first-use";
 }
 
 export interface RunOptions {
@@ -134,7 +139,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const scriptSchema = z.string();
 
 export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
-  let session: RSession | undefined;
+  let session: RSession | undefined = options.startR === "now" ? options.rSession() : undefined;
   let engineVersions: REngineVersions | undefined;
 
   async function callR(method: string, params: unknown, callOptions?: RCallOptions) {

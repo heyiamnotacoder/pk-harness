@@ -18,16 +18,22 @@ export const pkhVersion: string = packageJson.version;
 export const tools: ToolRegistry = createToolRegistry(builtinTools);
 
 export interface CreateRunnerOptions {
-  /** How to start R. Default: `Rscript -e "pkharness::serve()"` with the current environment. */
+  /**
+   * How to start R. Default: `Rscript -e "pkharness::serve()"` with the
+   * current environment. With `warm`, as for a chat, R starts now, in the
+   * background, rather than on first use (D25).
+   */
   readonly r?: RSessionOptions;
 }
 
-/** A Tool runner over the built-in Tools, starting R on first use. Close it when done. */
+/** A Tool runner over the built-in Tools, starting R on first use or, when warm, now. Close it when done. */
 export function createRunner(options: CreateRunnerOptions = {}): ToolRunner {
   return createToolRunner({
     tools,
     pkhVersion,
     rSession: () => createRSession(options.r),
+    // A warm session starts R as it is created, so it is created with the runner.
+    startR: options.r?.warm === true ? "now" : "on-first-use",
   });
 }
 

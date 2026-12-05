@@ -1,6 +1,9 @@
-import { delimiter } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   createRSession,
   REngineError,
@@ -58,9 +61,10 @@ describe("an R session", () => {
 
   test("reports a crash with R's last words, then restarts", async () => {
     const session = fake();
-    await expect(session.call("crash", {})).rejects.toThrow(
-      /stopped unexpectedly.*Segmentation fault/s,
-    );
+    const crashed = session.call("crash", {});
+    await expect(crashed).rejects.toThrow(/stopped unexpectedly.*Segmentation fault/s);
+    // Only a warm session starts a new R at once.
+    await expect(crashed).rejects.not.toThrow(/new R/);
     expect(await session.call("echo", 1)).toBe(1);
   });
 
@@ -85,6 +89,94 @@ describe("an R session", () => {
     const session = fake({ command: "pkh-no-such-rscript" });
     await expect(session.call("echo", 1)).rejects.toThrow(RNotFoundError);
     await expect(session.call("echo", 1)).rejects.toThrow(/R was not found.*pkh doctor/s);
+  });
+});
+
+/** Whether a process is running. */
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+describe("a warm R session", () => {
+  /** A warm session on the fake engine, and the process ids of the engines it started. */
+  async function warm(options: Partial<RSessionOptions> = {}, env: NodeJS.ProcessEnv = {}) {
+    const starts = join(await mkdtemp(join(tmpdir(), "pkh-warm-")), "starts");
+    const session = fake({
+      warm: true,
+      env: { ...process.env, ...env, FAKE_ENGINE_STARTS: starts },
+      ...options,
+    });
+    const started = () =>
+      existsSync(starts) ? readFileSync(starts, "utf8").trim().split("\n").map(Number) : [];
+    return { session, started };
+  }
+
+  test("starts R in the background, before the first call, and keeps using it", async () => {
+    const { session, started } = await warm();
+    await vi.waitFor(() => {
+      expect(started()).toHaveLength(1);
+    });
+    expect(await session.call("pid", {})).toBe(started()[0]);
+    expect(await session.call("pid", {})).toBe(started()[0]);
+    expect(started()).toHaveLength(1);
+  });
+
+  test.each([
+    ["crashes", "crash", {}],
+    ["hangs", "hang", { callTimeoutMs: 300 }],
+  ])(
+    "when R %s, fails the call saying so, and starts the next R at once",
+    async (_, method, options) => {
+      const { session, started } = await warm(options);
+      const first = await session.call("pid", {});
+      await expect(session.call(method, {})).rejects.toThrow(
+        /a new R is starting for the next call/,
+      );
+      await vi.waitFor(() => {
+        expect(started()).toHaveLength(2);
+      });
+      const next = await session.call("pid", {});
+      expect(next).not.toBe(first);
+      expect(next).toBe(started()[1]);
+    },
+  );
+
+  test("starts no new R once closed", async () => {
+    const { session, started } = await warm({ callTimeoutMs: 300 });
+    await session.call("pid", {});
+    const hung = session.call("hang", {});
+    const closed = session.close();
+    await expect(hung).rejects.toThrow(RTimeoutError);
+    await expect(hung).rejects.not.toThrow(/new R/);
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(started()).toHaveLength(1);
+  });
+
+  test("stops an R that is still starting when closed, rather than waiting for it", async () => {
+    const { session, started } = await warm({}, { FAKE_ENGINE_START: "slow" });
+    await vi.waitFor(() => {
+      expect(started()).toHaveLength(1);
+    });
+    const before = Date.now();
+    await session.close();
+    expect(Date.now() - before).toBeLessThan(2000);
+    await vi.waitFor(() => {
+      expect(running(started()[0] ?? 0)).toBe(false);
+    });
+  });
+
+  test("does not start again by itself when R cannot start", async () => {
+    const { session, started } = await warm({}, { FAKE_ENGINE_START: "fail" });
+    await expect(session.call("echo", 1)).rejects.toThrow(REngineError);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // The background start, then the call's own attempt; nothing after.
+    expect(started()).toHaveLength(2);
   });
 });
 
