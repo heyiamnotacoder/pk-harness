@@ -81,6 +81,9 @@ Commands:
       --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
                            the (last) dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.
+  report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
+                         and as one self-contained HTML file with its plots, under reports/.
+                         Every number in it is filled in from the Run.
   runs                   List the Project's Runs, oldest first.
   show <run>             Show one Run: its input, software versions, files, standalone R
                          script, and its results or error.
@@ -130,6 +133,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await runTool("profile-dataset", parseNoOptions(rest), io);
       case "nca":
         return await runTool("nca", parseNcaOptions(rest), io);
+      case "report":
+        return await runTool("report", parseReportOptions(rest), io);
       case "runs":
         return await listRuns(rest, io);
       case "show":
@@ -175,6 +180,18 @@ async function init(args: readonly string[], io: CliIo): Promise<number> {
 function parseNoOptions(args: readonly string[]): Record<string, never> {
   parseArgs({ args: [...args], options: {} });
   return {};
+}
+
+/** `pkh report <run>`: the nca Run to report. */
+function parseReportOptions(args: readonly string[]): { run: string } {
+  const { positionals } = parseArgs({ args: [...args], options: {}, allowPositionals: true });
+  const [run, ...extra] = positionals;
+  if (run === undefined || extra.length > 0) {
+    throw new UsageError(
+      "pkh report takes the id of the nca Run to report, such as `pkh report 0002`; `pkh nca` prints it.",
+    );
+  }
+  return { run };
 }
 
 async function runTool(toolName: string, input: unknown, io: CliIo): Promise<number> {

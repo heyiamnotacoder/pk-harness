@@ -8,6 +8,8 @@ export const PROJECT_LAYOUT = {
   runs: "runs",
   /** The latest Dataset Profile's plots. */
   profile: "profile",
+  /** Reports, one per reported Run, with their figures. */
+  reports: "reports",
 } as const;
 
 export class ProjectError extends Error {
