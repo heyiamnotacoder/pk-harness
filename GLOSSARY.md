@@ -66,6 +66,10 @@ _Avoid_: job, execution, call
 The tree of Runs that shows how each Model in a Project was derived from earlier ones.
 _Avoid_: run log, lineage, versions
 
+**Current Model**:
+The Model the user or Agent has chosen as the Project's best so far, recorded by a Run. Choosing an earlier one is how a Model History is rolled back; nothing is deleted.
+_Avoid_: best model, final model, active model
+
 **Provenance check**:
 After each Agent answer, the check that every number in it traces to something the Agent was shown: a Tool's result or summary, a Playbook, its own Tool call inputs, the user's messages or its instructions. Shell output does not count: only Tools produce numbers. It marks untraced numbers and never blocks them.
 _Avoid_: fact check, validation
@@ -89,6 +93,10 @@ A Model whose between-subject variability is estimated from a Dataset of many in
 **Model Specification**:
 A structured description of a Model: compartments, absorption, elimination, error model, variability terms and covariates.
 _Avoid_: model code, model file
+
+**Candidate Model**:
+One of several Models fitted side by side in a single Run, to be compared before one is chosen.
+_Avoid_: variant, trial model
 
 **Custom Model**:
 A Model written directly in the engine's own model language because its structure falls outside what a Model Specification can express. Always flagged in reports.

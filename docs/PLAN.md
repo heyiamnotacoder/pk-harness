@@ -14,7 +14,7 @@ How version 1 gets built: the work units, what each one covers, and what it wait
 
 ## Tracking
 
-M1-0 is pull request #13. The other milestone 1 units are GitHub issues (#3–#12, and #37 split from #6), and milestone 2's are #14 and #18–#28; a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). Each ticket's blockers are GitHub issue dependencies. A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
+M1-0 is pull request #13. The other milestone 1 units are GitHub issues (#3–#12, and #37 split from #6), milestone 2's are #14 and #18–#28, and milestone 3's are #54–#62; a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). Each ticket's blockers are GitHub issue dependencies. A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
 
 ## Milestone 1: PK core from the command line
 
@@ -56,17 +56,19 @@ Spec: issue #18, which confirms the `harness` modules in ARCHITECTURE.md. Ticket
 
 ## Milestone 3: Population PK Model fitting
 
-| Unit | Scope | Waits for |
-|---|---|---|
-| **M3-0** Milestone 3 spec | Spec issue and tickets; Model Specification format. | Milestone 1 |
-| **M3-1** Model Specification and fitting | The Model Specification schema, its translation to nlmixr2 in R, the `fit-model` Tool (estimates, objective function, RSE) (D16), and compiled Models cached on disk between sessions (D25). | M3-0 |
-| **M3-2** Diagnostics | Goodness-of-fit and VPC plots for the user, numeric Diagnostic Summary for the Agent (D34). | M3-1 |
-| **M3-3** Model History | The Run tree, compare two Runs, roll back with confirmation (D14). | M3-1, M1-8 |
-| **M3-4** Custom Model | Raw nlmixr2 model block, always flagged in reports (D16). | M3-1 |
-| **M3-5** Parallel candidate fits | One Tool that fits several candidate Models in parallel inside R (D32). | M3-1 |
-| **M3-6** PopPK report and Playbook | Report by reference; the model-building Playbook. | M3-2, M2-6 |
-| **M3-7** Validation arm 2 | Population PK estimates against reference results on public datasets. | M3-2 |
-| **M3-8** Agent reliability on Model building | Repeat Population PK tasks through the Agent and compare its final Models with an expert's (validation arm 3, second part). | M3-6, M2-10 |
+Spec: issue #54, which adds the core module `model` to ARCHITECTURE.md and the Custom Model language rule (ADR-0007). Tickets exist for every unit.
+
+| Unit | Issue | Scope | Waits for |
+|---|---|---|---|
+| **M3-0** Milestone 3 spec | #54 | Spec issue and tickets; Model Specification format; the `model` module. | Milestone 1 |
+| **M3-1** Model Specification and fitting | #55 | The `model` module and the Model Specification (format 1), its translation to nlmixr2 in R with initial values derived in R when left out, the `fit-model` Tool (estimates with SE, RSE and CI, variability and shrinkage, objective function, convergence, individual parameters) (D16), BLQ handling by a stated choice, a `DUR` column for infusions, and compiled Models cached on disk between sessions (D25). | M3-0 |
+| **M3-2** Diagnostics | #56 | `diagnose-model`: goodness-of-fit, individual-fit and VPC plots for the user, the numeric Diagnostic Summary for the Agent, plot images too for public and simulated Datasets through `agentImages` and images in `providers`' tool results (D34). | M3-1 |
+| **M3-3** Model History | #57 | The Model History tree from Run records, `compare-models` (with a likelihood-ratio test when nested by covariate effects), `select-model` to choose the current Model and roll back with confirmation, and the current Model in the Project State summary (D14, D31, D32). | M3-1, M1-8 |
+| **M3-4** Custom Model | #58 | `fit-custom-model`: an nlmixr2 model parsed and checked against an allow-list, never run as R (ADR-0007), always flagged (D16). | M3-1 |
+| **M3-5** Parallel candidate fits | #59 | `fit-models`: several candidate Models fitted in parallel inside R, one Run (D32). | M3-1 |
+| **M3-6** PopPK report and Playbook | #60 | Report by reference with Agent narrative; the model-building Playbook. | M3-2, M2-6 |
+| **M3-7** Validation arm 2 | #61 | Population PK estimates against reference results on public datasets. | M3-2 |
+| **M3-8** Agent reliability on Model building | #62 | Repeat Population PK tasks through the Agent and compare its final Models with an expert's (validation arm 3, second part). | M3-6, M2-10 |
 
 ## Milestone 4: Regimen Simulation
 

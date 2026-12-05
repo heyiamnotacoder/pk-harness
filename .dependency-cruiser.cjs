@@ -39,7 +39,8 @@ const MODULE_LAYERS = {
     units: [],
     dataset: ["units"],
     report: ["project"],
-    tools: ["tool", "dataset", "units", "report", "project"],
+    model: ["units", "project"],
+    tools: ["tool", "dataset", "units", "report", "project", "model"],
     doctor: ["rbridge"],
   },
   harness: {
