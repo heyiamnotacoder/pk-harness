@@ -79,6 +79,24 @@ const writeNote = defineTool({
   agentView: (output) => output,
 });
 
+/** Keeps a copy of a note in its Run's own folder, without R. */
+const keepNote = defineTool({
+  name: "keep-note",
+  description: "Keeps a note with its Run.",
+  version: "1.0.0",
+  input: z.object({ text: z.string(), fail: z.boolean().optional() }),
+  output: z.object({}),
+  execute: (input) =>
+    input.fail === true
+      ? Promise.reject(new Error("Could not keep it"))
+      : Promise.resolve({
+          output: {},
+          summary: "Kept a note",
+          runFiles: [{ name: "note.txt", content: `${input.text} ${String(factor)}` }],
+        }),
+  agentView: (output) => output,
+});
+
 /** Reads the note back, without R. */
 const readNote = defineTool({
   name: "read-note",
@@ -134,7 +152,7 @@ function fakeSession(): RSession {
 
 function newRunner(): ToolRunner {
   return createToolRunner({
-    tools: createToolRegistry([double, broken, writeNote, readNote, secretive]),
+    tools: createToolRegistry([double, broken, writeNote, keepNote, readNote, secretive]),
     pkhVersion: "9.9.9",
     rSession: fakeSession,
   });
@@ -251,6 +269,26 @@ describe("a Run's standalone R script", () => {
     expect(run).toMatchObject({ status: "failed", script: null, files: [] });
     expect(run.error?.message).toMatch(/standalone R script.*The engine cannot write scripts/s);
     expect(await project.exists("results/doubled.txt")).toBe(false);
+  });
+});
+
+describe("a Run's own files", () => {
+  test("are kept in the Run's folder when the Tool succeeds, and never when it fails", async () => {
+    const kept = await runner.run(project, "keep-note", { text: "hello" });
+    expect(kept.runFiles).toEqual(["runs/0001/note.txt"]);
+    expect(await project.readText("runs/0001/note.txt")).toBe("hello 2");
+    const failed = await runner.run(project, "keep-note", { text: "hello", fail: true });
+    expect(failed.runFiles).toEqual([]);
+    expect(await project.exists("runs/0002/note.txt")).toBe(false);
+  });
+
+  test("are compared when the Run is rerun", async () => {
+    await runner.run(project, "keep-note", { text: "hello" });
+    expect((await runner.rerun(project, "1")).matches).toBe(true);
+    factor = 3;
+    expect((await runner.rerun(project, "1")).differences).toEqual([
+      { path: 'runFiles["note.txt"]', recorded: "hello 2", rerun: "hello 3" },
+    ]);
   });
 });
 

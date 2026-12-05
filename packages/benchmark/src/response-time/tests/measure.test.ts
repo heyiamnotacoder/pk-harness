@@ -26,6 +26,7 @@ function record(project: Project, tool: string, output: unknown): RunRecord {
     datasetFingerprint: null,
     files: [],
     script: null,
+    runFiles: [],
   };
 }
 

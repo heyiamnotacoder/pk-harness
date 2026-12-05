@@ -10,7 +10,18 @@ export type BaseDimension =
  * A base dimension, a product of two for derived units such as AUC, or a
  * reciprocal for rate constants such as λz.
  */
-export type Dimension = BaseDimension | `${BaseDimension}*${BaseDimension}` | `1/${BaseDimension}`;
+export type Dimension =
+  BaseDimension | `${BaseDimension}*${BaseDimension}` | `1/${BaseDimension}` | RateDimension;
+
+/**
+ * Rates a unit can be written as directly, beside the base dimensions: rate
+ * constants such as "1/h" (a Model's absorption rate constant) and dose rates
+ * such as "mg/h" (a Model's maximum elimination rate).
+ */
+export type RateDimension = "1/time" | "mass/time" | "amount/time";
+
+/** The dimensions a unit written by the user can have. */
+export type WrittenDimension = BaseDimension | RateDimension;
 
 export interface Unit {
   /** Canonical symbol, such as "mg/L" or "h". */
@@ -19,8 +30,11 @@ export interface Unit {
 }
 
 export interface ParseUnitOptions {
-  /** The dimensions acceptable for the column being described. */
-  readonly expect?: readonly BaseDimension[];
+  /**
+   * The dimensions acceptable for the column or parameter being described.
+   * Default: the dimensions of Dataset columns (BASE_DIMENSIONS), never a rate.
+   */
+  readonly expect?: readonly WrittenDimension[];
 }
 
 export class UnitError extends Error {
@@ -97,7 +111,7 @@ const DIMENSIONLESS: Readonly<Record<string, string>> = {
 };
 
 /** Example symbols per dimension, for error messages. */
-const EXAMPLES: Readonly<Record<BaseDimension, string>> = {
+const EXAMPLES: Readonly<Record<WrittenDimension, string>> = {
   time: "h, min, d",
   mass: "mg, ug, ng, kg",
   amount: "mmol, umol, nmol",
@@ -106,9 +120,23 @@ const EXAMPLES: Readonly<Record<BaseDimension, string>> = {
   concentration: "mg/L, ug/mL, ng/mL, umol/L",
   flow: "mL/min, L/h",
   dimensionless: "1, %",
+  "1/time": "1/h, 1/min, 1/d",
+  "mass/time": "mg/h, ug/min",
+  "amount/time": "umol/h, nmol/min",
 };
 
-const ARTICLE: Readonly<Record<BaseDimension, string>> = {
+/** How a dimension is named for people, where its own name would read badly. */
+const NAMES: Readonly<Partial<Record<WrittenDimension, string>>> = {
+  "1/time": "rate constant",
+  "mass/time": "dose rate",
+  "amount/time": "molar dose rate",
+};
+
+function nameOf(dimension: WrittenDimension): string {
+  return NAMES[dimension] ?? dimension;
+}
+
+const ARTICLE: Readonly<Record<WrittenDimension, string>> = {
   time: "a",
   mass: "a",
   amount: "an",
@@ -117,7 +145,22 @@ const ARTICLE: Readonly<Record<BaseDimension, string>> = {
   concentration: "a",
   flow: "a",
   dimensionless: "a",
+  "1/time": "a",
+  "mass/time": "a",
+  "amount/time": "a",
 };
+
+/** The dimensions of Dataset columns: what parseUnit accepts when nothing else is expected. */
+export const BASE_DIMENSIONS: readonly BaseDimension[] = [
+  "time",
+  "mass",
+  "amount",
+  "volume",
+  "length",
+  "concentration",
+  "flow",
+  "dimensionless",
+];
 
 function lookupBase(text: string): Unit | undefined {
   const tables: readonly [Readonly<Record<string, string>>, BaseDimension][] = [
@@ -160,16 +203,29 @@ function lookupRatio(text: string): Unit | undefined {
   ) {
     return { symbol, dimension: "concentration" };
   }
-  if (numerator.dimension === "volume" && denominator.dimension === "time") {
-    return { symbol, dimension: "flow" };
+  if (denominator.dimension === "time") {
+    if (numerator.dimension === "volume") return { symbol, dimension: "flow" };
+    if (numerator.dimension === "mass") return { symbol, dimension: "mass/time" };
+    if (numerator.dimension === "amount") return { symbol, dimension: "amount/time" };
   }
   return undefined;
 }
 
+/** A rate constant such as "1/h", or undefined if text is not one. */
+function lookupRateConstant(text: string): Unit | undefined {
+  const match = /^1\s*\/\s*(.+)$/.exec(text);
+  const time = match?.[1] === undefined ? undefined : lookupBase(match[1].trim());
+  if (time?.dimension !== "time") return undefined;
+  return { symbol: `1/${time.symbol}`, dimension: "1/time" };
+}
+
 /** Describe acceptable units for people, such as "a time unit such as h, min, d". */
-export function describeUnits(dimensions: readonly BaseDimension[]): string {
+export function describeUnits(dimensions: readonly WrittenDimension[]): string {
   return dimensions
-    .map((dimension) => `${ARTICLE[dimension]} ${dimension} unit such as ${EXAMPLES[dimension]}`)
+    .map(
+      (dimension) =>
+        `${ARTICLE[dimension]} ${nameOf(dimension)} unit such as ${EXAMPLES[dimension]}`,
+    )
     .join(" or ");
 }
 
@@ -181,18 +237,37 @@ export function describeUnits(dimensions: readonly BaseDimension[]): string {
 export function parseUnit(text: string, options: ParseUnitOptions = {}): Unit {
   const trimmed = text.trim();
   if (trimmed === "") throw new UnitError("A unit is required but was empty.");
-  const unit = lookupBase(trimmed) ?? lookupRatio(trimmed);
-  const expected = options.expect;
+  const unit = lookupRateConstant(trimmed) ?? lookupBase(trimmed) ?? lookupRatio(trimmed);
+  const expected = options.expect ?? BASE_DIMENSIONS;
   if (unit === undefined) {
-    const accepted = expected ?? (Object.keys(EXAMPLES) as BaseDimension[]);
-    throw new UnitError(`Unrecognised unit "${trimmed}". Use ${describeUnits(accepted)}.`);
+    throw new UnitError(`Unrecognised unit "${trimmed}". Use ${describeUnits(expected)}.`);
   }
-  if (expected !== undefined && !(expected as readonly string[]).includes(unit.dimension)) {
+  if (!(expected as readonly string[]).includes(unit.dimension)) {
     throw new UnitError(
-      `"${trimmed}" is ${ARTICLE[unit.dimension as BaseDimension]} ${unit.dimension} unit; expected ${describeUnits(expected)}.`,
+      `"${trimmed}" is ${ARTICLE[unit.dimension as WrittenDimension]} ${nameOf(unit.dimension as WrittenDimension)} unit; expected ${describeUnits(expected)}.`,
     );
   }
   return unit;
+}
+
+/**
+ * Whether a dose, dose rate or concentration counts mass or moles; null for
+ * units that count neither. Converting between the two needs a molecular
+ * weight, which pk-harness does not apply.
+ */
+export function substanceOf(unit: Unit): "mass" | "amount" | null {
+  switch (unit.dimension) {
+    case "mass":
+    case "mass/time":
+      return "mass";
+    case "amount":
+    case "amount/time":
+      return "amount";
+    case "concentration":
+      return substanceOf(splitConcentration(unit).quantity);
+    default:
+      return null;
+  }
 }
 
 /** The unit of a product of two quantities, such as concentration × time for an AUC. */

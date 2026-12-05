@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ProjectFile, ProjectReader } from "../../project/index.ts";
+import type { ProjectFile, ProjectReader, RunFile } from "../../project/index.ts";
 import type { RCallOptions } from "../../rbridge/index.ts";
 
 /** What a Tool may use while it runs. */
@@ -31,6 +31,12 @@ export interface ToolResult<Output> {
   readonly summary: string;
   /** Files to write into the Project. Written only if the Tool succeeds. */
   readonly files?: readonly ProjectFile[];
+  /**
+   * Files kept in the Run's own folder (runs/<id>/<name>), such as a fitted
+   * Model's engine object: what later Tools read of this Run besides its
+   * output. Written only if the Tool succeeds.
+   */
+  readonly runFiles?: readonly RunFile[];
   /** Fingerprint of the Dataset the Tool read or created. */
   readonly datasetFingerprint?: string | null;
 }

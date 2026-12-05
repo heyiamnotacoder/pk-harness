@@ -115,6 +115,53 @@ describe("a Run's standalone R script", () => {
   });
 });
 
+describe("a Run's own files", () => {
+  test("are saved in the Run's folder, listed in its record, in the same commit", async () => {
+    const project = await initProject(dir);
+    const run = await project.recordRun(draft, [], {
+      runFiles: [
+        { name: "fit.rds", content: "A\n" },
+        { name: "predictions.csv", content: "ID,PRED\n" },
+      ],
+    });
+    expect(run.runFiles).toEqual(["runs/0001/fit.rds", "runs/0001/predictions.csv"]);
+    expect(await project.readText("runs/0001/fit.rds")).toBe("A\n");
+    expect(await git(dir, "show", "--name-only", "--format=", "HEAD")).toBe(
+      "runs/0001/fit.rds\nruns/0001/predictions.csv\nruns/0001/run.json",
+    );
+  });
+
+  test("have plain names that are not the record's or the script's", async () => {
+    const project = await initProject(dir);
+    for (const name of ["run.json", "Run.JSON", "REPRODUCE.r", "../x", "a/b", "", ".hidden"]) {
+      await expect(
+        project.recordRun(draft, [], { runFiles: [{ name, content: "" }] }),
+      ).rejects.toThrow(ProjectError);
+    }
+    expect(await project.listRuns()).toEqual([]);
+  });
+
+  test("have names that differ in more than case", async () => {
+    const project = await initProject(dir);
+    const runFiles = [
+      { name: "fit.rds", content: "A\n" },
+      { name: "FIT.rds", content: "B\n" },
+    ];
+    await expect(project.recordRun(draft, [], { runFiles })).rejects.toThrow(
+      /"FIT.rds" is given twice/,
+    );
+    expect(await project.listRuns()).toEqual([]);
+  });
+
+  test("are none in records written before Runs had them", async () => {
+    const project = await initProject(dir);
+    const recorded = await project.recordRun(draft, []);
+    const old = Object.fromEntries(Object.entries(recorded).filter(([key]) => key !== "runFiles"));
+    await writeFile(join(dir, "runs", "0001", "run.json"), JSON.stringify(old));
+    expect((await project.readRun("1")).runFiles).toEqual([]);
+  });
+});
+
 describe("reading Runs back", () => {
   test("lists them in order and reads one by its id, with or without leading zeros", async () => {
     const project = await initProject(dir);

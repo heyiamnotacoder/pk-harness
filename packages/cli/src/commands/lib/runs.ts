@@ -61,6 +61,7 @@ export async function showRun(args: readonly string[], io: CliIo): Promise<numbe
     `Software: ${software(run)}.`,
     `Dataset fingerprint: ${run.datasetFingerprint ?? "none"}`,
     `Files written: ${run.files.length === 0 ? "none" : run.files.join(", ")}`,
+    ...(run.runFiles.length === 0 ? [] : [`The Run's own files: ${run.runFiles.join(", ")}`]),
     run.script === null
       ? "Standalone R script: none"
       : `Standalone R script: ${run.script} (run it with Rscript to reproduce the R results without pk-harness)`,

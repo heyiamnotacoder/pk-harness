@@ -269,9 +269,14 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
         versions: { pkh: options.pkhVersion, r: rVersions },
       };
       const draft: RunDraft = { ...common, ...recordedFields(outcome) };
-      const files = outcome.status === "succeeded" ? (outcome.result.files ?? []) : [];
+      const succeeded = outcome.status === "succeeded" ? outcome.result : undefined;
+      const files = succeeded?.files ?? [];
+      const runFiles = succeeded?.runFiles ?? [];
       // Outside any try: failing to record a Run is the caller's error, not the Tool's.
-      return project.recordRun(draft, files, script === undefined ? {} : { script });
+      return project.recordRun(draft, files, {
+        ...(script === undefined ? {} : { script }),
+        ...(runFiles.length === 0 ? {} : { runFiles }),
+      });
     },
 
     async rerun(project, runId, runOptions = {}) {
@@ -300,9 +305,15 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
       const { outcome, rCalls } = await attempt(call, before, runOptions.signal);
       const recordedFiles: Record<string, string> = {};
       for (const path of run.files) recordedFiles[path] = await after.readText(path);
+      const recordedRunFiles: Record<string, string> = {};
+      for (const path of run.runFiles) {
+        recordedRunFiles[path.slice(path.lastIndexOf("/") + 1)] = await after.readText(path);
+      }
       const rerunFiles: Record<string, string> = {};
+      const rerunRunFiles: Record<string, string> = {};
       if (outcome.status === "succeeded") {
         for (const file of outcome.result.files ?? []) rerunFiles[file.path] = file.content;
+        for (const file of outcome.result.runFiles ?? []) rerunRunFiles[file.name] = file.content;
       }
       const differences = compareOutcomes(
         {
@@ -312,8 +323,9 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
           ...(run.error === undefined ? {} : { error: run.error }),
           datasetFingerprint: run.datasetFingerprint,
           files: recordedFiles,
+          runFiles: recordedRunFiles,
         },
-        { ...recordedFields(outcome), files: rerunFiles },
+        { ...recordedFields(outcome), files: rerunFiles, runFiles: rerunRunFiles },
       );
       return {
         run,
