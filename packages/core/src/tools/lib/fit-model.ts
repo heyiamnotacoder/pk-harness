@@ -3,11 +3,12 @@
  * Project's Dataset with nlmixr2. The Specification is checked against the
  * Dataset here, before R fits anything; R derives the initial values it
  * leaves out, builds the nlmixr2 model, fits it and returns aggregates and
- * per-subject parameters. The fitted Model as code and the record-level
- * predictions are kept as the Run's own files, never in the Agent's view.
+ * per-subject parameters. The fitted Model as code, the covariance matrix of
+ * its estimates and the record-level predictions are kept as the Run's own
+ * files, never in the Agent's view.
  */
 import { z } from "zod";
-import { STANDARD_COLUMNS, type Dataset } from "../../dataset/index.ts";
+import { covariateColumns, datasetUnits, type Dataset } from "../../dataset/index.ts";
 import {
   BLQ_HANDLING,
   checkAgainstDataset,
@@ -20,10 +21,13 @@ import {
   modelSpecification,
   modelUnits,
   MODEL_PARAMETERS,
+  type BlqHandling,
+  type ModelParameter,
   type ModelSpecification,
 } from "../../model/index.ts";
+import type { RunFile } from "../../project/index.ts";
 import { defineTool } from "../../tool/index.ts";
-import { pkParameterUnits, type Unit } from "../../units/index.ts";
+import { pkParameterUnits } from "../../units/index.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /** SAEM's seed when the input gives none, recorded with the fit. */
@@ -31,7 +35,7 @@ const DEFAULT_SEED = 1;
 
 const input = z
   .object({
-    specification: modelSpecification.describe(
+    model: modelSpecification.describe(
       "The Model to fit, as a Model Specification (format 1). Initial values left out are derived from the Dataset in R and recorded with the fit.",
     ),
     estimation: z
@@ -56,8 +60,8 @@ const input = z
       .number()
       .positive()
       .max(24 * 60)
-      .default(30)
-      .describe("Stop the fit if it runs longer than this. Default: 30 minutes."),
+      .default(60)
+      .describe("Stop the fit if it runs longer than this. Default: 60 minutes."),
   })
   .strict()
   .refine((value) => value.seed === undefined || value.estimation === "saem", {
@@ -65,7 +69,8 @@ const input = z
     error: "A seed applies to saem only.",
   });
 
-const maybe = z.number().nullable();
+/** A number the fit may not give, such as an SE when the covariance step failed. */
+const optionalNumber = z.number().nullable();
 
 /** An initial value, and how it was derived when the Specification left it out. */
 const derivedBy = z.string().nullable();
@@ -75,6 +80,11 @@ const engineResult = z.object({
     parameters: z.array(
       z.object({ name: z.enum(MODEL_PARAMETERS), value: z.number(), unit: z.string(), derivedBy }),
     ),
+    variability: z.array(
+      z.object({ parameter: z.enum(MODEL_PARAMETERS), cv: z.number(), derivedBy }),
+    ),
+    /** The correlation correlated random effects start from; null without correlations. */
+    correlation: optionalNumber,
     covariates: z.array(
       z.object({
         parameter: z.enum(MODEL_PARAMETERS),
@@ -95,14 +105,15 @@ const engineResult = z.object({
   parameters: z.array(
     z.object({
       name: z.enum(MODEL_PARAMETERS),
-      estimate: maybe,
+      estimate: optionalNumber,
       unit: z.string(),
       fixed: z.boolean(),
-      seLog: maybe,
-      rse: maybe,
-      ciLower: maybe,
-      ciUpper: maybe,
-      variability: z.object({ cv: maybe, shrinkage: maybe }).nullable(),
+      logEstimate: optionalNumber,
+      se: optionalNumber,
+      rse: optionalNumber,
+      ciLower: optionalNumber,
+      ciUpper: optionalNumber,
+      variability: z.object({ cv: optionalNumber, shrinkage: optionalNumber }).nullable(),
     }),
   ),
   covariateEffects: z.array(
@@ -111,29 +122,29 @@ const engineResult = z.object({
       column: z.string(),
       form: z.string(),
       reference: z.number(),
-      level: maybe,
-      estimate: maybe,
+      level: optionalNumber,
+      estimate: optionalNumber,
       fixed: z.boolean(),
-      se: maybe,
-      rse: maybe,
-      ciLower: maybe,
-      ciUpper: maybe,
+      se: optionalNumber,
+      rse: optionalNumber,
+      ciLower: optionalNumber,
+      ciUpper: optionalNumber,
     }),
   ),
   correlations: z.array(
     z.object({ parameters: z.tuple([z.string(), z.string()]), correlation: z.number() }),
   ),
   residualError: z.object({
-    additive: z.object({ estimate: z.number(), unit: z.string(), rse: maybe }).optional(),
-    proportional: z.object({ estimate: z.number(), rse: maybe }).optional(),
+    additive: z.object({ estimate: z.number(), unit: z.string(), rse: optionalNumber }).optional(),
+    proportional: z.object({ estimate: z.number(), rse: optionalNumber }).optional(),
   }),
-  objectiveFunction: maybe,
-  aic: maybe,
-  bic: maybe,
+  objectiveFunction: optionalNumber,
+  aic: optionalNumber,
+  bic: optionalNumber,
   estimatedParameters: z.number().int(),
   convergence: z.object({
     covarianceStep: z.enum(["succeeded", "failed"]),
-    conditionNumber: maybe,
+    conditionNumber: optionalNumber,
     warnings: z.array(z.string()),
   }),
   counts: z.object({
@@ -142,25 +153,39 @@ const engineResult = z.object({
     censored: z.number().int(),
     dropped: z.number().int(),
   }),
-  individual: z.array(z.object({ id: z.number(), values: z.record(z.string(), maybe) })),
+  individual: z.array(
+    z.object({
+      id: z.number(),
+      values: z.record(z.string(), optionalNumber),
+      randomEffects: z.record(z.string(), optionalNumber),
+    }),
+  ),
   modelCode: z.string(),
   predictions: z.string(),
+  covariance: z.string().nullable(),
 });
+
+type EngineResult = z.output<typeof engineResult>;
 
 const output = z.object({
   /** What every fitted Model carries, for diagnostics, comparison and the Model History. */
   fittedModel,
-  /** The Specification as given. */
+  /**
+   * The Specification as fitted: every initial value filled in (derived ones
+   * in the Model's units) and median references replaced by their value.
+   * `initialValues` marks which were derived, and how.
+   */
   specification: modelSpecification,
   /** Time, concentration and dose basis the Model was fitted in. */
   units: z.object({ time: z.string(), concentration: z.string(), amount: z.string() }),
-  /** Every initial value the fit started from, in the Model's units, with how each was derived when the Specification left it out. */
+  /** Every initial value the fit started from, in the Model's units, with how each was derived when the Specification left it out (derivedBy null when given). */
   initialValues: engineResult.shape.initialValues,
   /**
-   * Typical values back-transformed, in the unit the Specification gave the
-   * initial value in, else the Model's. seLog is the SE on the log scale on
-   * which they are estimated; rse (100 × seLog) approximates the %RSE of the
-   * back-transformed value. variability: CV% and shrinkage (SD-based, %).
+   * Typical values: `estimate` back-transformed, with its 95% CI, in the unit
+   * the Specification gave the initial value in, else the Model's;
+   * `logEstimate` and `se` on the log scale they are estimated on; `rse`
+   * (100 × se) approximates the %RSE of the back-transformed value.
+   * variability: CV% and shrinkage (SD-based, %).
    */
   parameters: engineResult.shape.parameters,
   /** θ of each covariate effect (one per category other than the reference, for categorical ones). */
@@ -171,43 +196,44 @@ const output = z.object({
   convergence: engineResult.shape.convergence,
   /** BLQ records censored or dropped. */
   counts: z.object({ censored: z.number().int(), dropped: z.number().int() }),
-  /** Each subject's individual parameters (pseudonymous IDs), in the units of `parameters`. */
+  /** Each subject's individual parameters (pseudonymous IDs), in the units of `parameters`, and random effects (η). */
   individualParameters: engineResult.shape.individual,
 });
 
 /** The output of the fit-model Tool. */
 export type FitModelOutput = z.output<typeof output>;
 
-/** The Dataset's covariate columns: every column that is not a standard one. */
-function covariateColumns(dataset: Dataset): string[] {
-  const standard: readonly string[] = STANDARD_COLUMNS;
-  return dataset.columns.map((c) => c.name).filter((name) => !standard.includes(name));
-}
-
-function unitOf(dataset: Dataset, name: string): Unit {
-  const unit = dataset.columns.find((c) => c.name === name)?.unit;
-  if (unit === undefined || unit === null)
-    throw new Error(`The Dataset's ${name} column has no unit.`);
-  return unit;
-}
-
 /** The columns each effect uses, in the order they first appear. */
 function usedColumns(spec: ModelSpecification): string[] {
   return [...new Set((spec.covariates ?? []).map((effect) => effect.column))];
 }
 
-/** Problems that only the Dataset's records show: missing covariate values and BLQ records. */
+/** Subjects with observations but no value of the column on any record. */
+function subjectsWithout(dataset: Dataset, column: string): number {
+  const ids = dataset.values.ID ?? [];
+  const evid = dataset.values.EVID ?? [];
+  const values = dataset.values[column] ?? [];
+  const observed = new Set<number | null>();
+  const known = new Set<number | null>();
+  ids.forEach((id, i) => {
+    if ((evid[i] ?? 0) === 0) observed.add(id);
+    if ((values[i] ?? null) !== null) known.add(id);
+  });
+  return [...observed].filter((id) => !known.has(id)).length;
+}
+
+/** Problems that only the Dataset's records show: missing covariates, BLQ records, infusions. */
 function recordProblems(
   dataset: Dataset,
   columns: readonly string[],
-  blq: string | undefined,
+  blq: BlqHandling | undefined,
 ): string[] {
   const problems: string[] = [];
   for (const column of columns) {
-    const missing = (dataset.values[column] ?? []).filter((value) => value === null).length;
+    const missing = subjectsWithout(dataset, column);
     if (missing > 0) {
       problems.push(
-        `${column} has no value on ${String(missing)} records: fill them in and import the Dataset again, or leave the effect out.`,
+        `${column} has no value for ${String(missing)} ${missing === 1 ? "subject" : "subjects"} with observations: fill them in and import the Dataset again, or leave the effect out.`,
       );
     }
   }
@@ -235,6 +261,54 @@ function recordProblems(
   return problems;
 }
 
+/** The Specification with the initial values and references R resolved filled in. */
+function asFitted(spec: ModelSpecification, initial: EngineResult["initialValues"]) {
+  const parameters = Object.fromEntries(
+    initial.parameters.map(({ name, value, unit }) => {
+      const given = spec.parameters[name] ?? {};
+      const cv = initial.variability.find((v) => v.parameter === name)?.cv;
+      return [
+        name,
+        {
+          ...given,
+          initial: given.initial ?? { value, unit },
+          ...(given.variability === undefined ? {} : { variability: { ...given.variability, cv } }),
+        },
+      ];
+    }),
+  );
+  const covariates = (spec.covariates ?? []).map((effect, index) => {
+    const resolved = initial.covariates[index];
+    return resolved === undefined
+      ? effect
+      : { ...effect, reference: resolved.reference, initial: resolved.initial };
+  });
+  const { additive, proportional } = initial.residualError;
+  return {
+    ...spec,
+    parameters,
+    ...(spec.covariates === undefined ? {} : { covariates }),
+    residualError: {
+      ...spec.residualError,
+      ...(additive === undefined
+        ? {}
+        : {
+            additive: spec.residualError.additive ?? { value: additive.value, unit: additive.unit },
+          }),
+      ...(proportional === undefined ? {} : { proportional: proportional.value }),
+    },
+  };
+}
+
+/** The Run's own files: the fitted Model as code, its covariance matrix and the predictions. */
+function fitFiles(result: EngineResult): RunFile[] {
+  return [
+    { name: "model.R", content: `${result.modelCode}\n` },
+    ...(result.covariance === null ? [] : [{ name: "covariance.csv", content: result.covariance }]),
+    { name: "predictions.csv", content: result.predictions },
+  ];
+}
+
 /** The records R fits: the standard columns it reads and the covariates the Model uses. */
 function fitRecords(dataset: Dataset, columns: readonly string[]) {
   const names = ["ID", "TIME", "DV", "AMT", "EVID", "MDV", "BLQ", "LLOQ", ...columns];
@@ -254,24 +328,19 @@ export const fitModel = defineTool({
   output,
   async execute(input, { project, r, signal }) {
     const { dataset, fingerprint } = await readProjectDataset(project);
-    const spec = input.specification;
-    const units = {
-      time: unitOf(dataset, "TIME"),
-      concentration: unitOf(dataset, "DV"),
-      dose: unitOf(dataset, "AMT"),
+    const spec = input.model;
+    const units = datasetUnits(dataset);
+    const symbols = {
+      time: units.time.symbol,
+      concentration: units.concentration.symbol,
+      dose: units.dose.symbol,
     };
     const columns = usedColumns(spec);
-    const problems = [
-      ...checkAgainstDataset(spec, {
-        route: dataset.route,
-        units: {
-          time: units.time.symbol,
-          concentration: units.concentration.symbol,
-          dose: units.dose.symbol,
-        },
-        covariates: covariateColumns(dataset),
-      }),
-    ];
+    const problems = checkAgainstDataset(spec, {
+      route: dataset.route,
+      units: symbols,
+      covariates: covariateColumns(dataset),
+    });
     if (problems.length === 0) problems.push(...recordProblems(dataset, columns, input.blq));
     if (problems.length > 0) {
       throw new Error(
@@ -282,11 +351,11 @@ export const fitModel = defineTool({
       );
     }
 
-    const derived = pkParameterUnits(units);
+    const derivedUnits = pkParameterUnits(units);
     const parameters = modelParameters(spec.structure);
-    const inModel = modelUnits(derived);
-    const pick = (unitFor: (name: (typeof parameters)[number]) => string) =>
-      Object.fromEntries(parameters.map((name) => [name, unitFor(name)]));
+    const inModel = modelUnits(derivedUnits);
+    const perParameter = (unitOf: (name: ModelParameter) => string) =>
+      Object.fromEntries(parameters.map((name) => [name, unitOf(name)]));
     const seed = input.estimation === "saem" ? (input.seed ?? DEFAULT_SEED) : null;
     const raw = await r.call(
       "fit_model",
@@ -295,14 +364,9 @@ export const fitModel = defineTool({
         specification: spec,
         parameters,
         covariateColumns: columns,
-        units: {
-          time: units.time.symbol,
-          concentration: units.concentration.symbol,
-          dose: units.dose.symbol,
-          doseBasis: derived.doseBasis.symbol,
-        },
-        modelUnits: pick((name) => inModel[name]),
-        reportUnits: pick((name) => spec.parameters[name]?.initial?.unit ?? inModel[name]),
+        units: { ...symbols, doseBasis: derivedUnits.doseBasis.symbol },
+        modelUnits: perParameter((name) => inModel[name]),
+        reportUnits: perParameter((name) => spec.parameters[name]?.initial?.unit ?? inModel[name]),
         blq: input.blq ?? null,
         estimation: { method: input.estimation, seed },
       },
@@ -310,32 +374,31 @@ export const fitModel = defineTool({
     );
     const result = engineResult.parse(raw);
     const blqRecords = (dataset.values.BLQ ?? []).some((flag) => flag === 1);
-    const description = describeModel(spec);
-    const fitted = {
-      label: spec.label ?? null,
-      description,
-      custom: false,
-      basedOn: input.basedOn ?? null,
-      datasetFingerprint: fingerprint,
-      estimation: { method: input.estimation, seed },
-      blq: blqRecords ? (input.blq ?? null) : null,
-      objectiveFunction: result.objectiveFunction,
-      aic: result.aic,
-      bic: result.bic,
-      estimatedParameters: result.estimatedParameters,
-      subjects: result.counts.subjects,
-      observations: result.counts.observations,
-    };
     const ofv =
       result.objectiveFunction === null ? "no OFV" : `OFV ${result.objectiveFunction.toFixed(2)}`;
+    const method = input.estimation === "saem" ? "SAEM" : "FOCEi";
     return {
       output: {
-        fittedModel: fitted,
-        specification: spec,
+        fittedModel: {
+          label: spec.label ?? null,
+          description: describeModel(spec),
+          custom: false,
+          basedOn: input.basedOn ?? null,
+          datasetFingerprint: fingerprint,
+          estimation: { method: input.estimation, seed },
+          blq: blqRecords ? (input.blq ?? null) : null,
+          objectiveFunction: result.objectiveFunction,
+          aic: result.aic,
+          bic: result.bic,
+          estimatedParameters: result.estimatedParameters,
+          subjects: result.counts.subjects,
+          observations: result.counts.observations,
+        },
+        specification: asFitted(spec, result.initialValues),
         units: {
-          time: units.time.symbol,
-          concentration: units.concentration.symbol,
-          amount: derived.doseBasis.symbol,
+          time: symbols.time,
+          concentration: symbols.concentration,
+          amount: derivedUnits.doseBasis.symbol,
         },
         initialValues: result.initialValues,
         parameters: result.parameters,
@@ -346,12 +409,9 @@ export const fitModel = defineTool({
         counts: { censored: result.counts.censored, dropped: result.counts.dropped },
         individualParameters: result.individual,
       },
-      summary: `${input.estimation === "saem" ? "SAEM" : "FOCEi"} fit of a ${describeStructure(spec.structure)} to ${String(result.counts.subjects)} subjects: ${ofv}`,
+      summary: `${method} fit of a ${describeStructure(spec.structure)} to ${String(result.counts.subjects)} subjects: ${ofv}`,
       datasetFingerprint: fingerprint,
-      runFiles: [
-        { name: "model.R", content: `${result.modelCode}\n` },
-        { name: "predictions.csv", content: result.predictions },
-      ],
+      runFiles: fitFiles(result),
     };
   },
   // Aggregates and per-subject parameters under the Dataset's pseudonymous

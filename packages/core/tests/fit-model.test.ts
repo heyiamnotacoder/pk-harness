@@ -78,11 +78,11 @@ describe.runIf(inject("rAvailable"))("refusing a Specification before R fits any
 
   test("with missing or extra parameters, or units of the wrong dimension", async () => {
     await expect(
-      fit(project, { specification: oralSpec({ parameters: { CL: {}, VC: {} } }) }),
+      fit(project, { model: oralSpec({ parameters: { CL: {}, VC: {} } }) }),
     ).rejects.toThrow(/needs KA/);
     await expect(
       fit(project, {
-        specification: oralSpec({
+        model: oralSpec({
           parameters: { CL: { initial: { value: 5, unit: "L" } }, VC: {}, KA: {} },
         }),
       }),
@@ -91,7 +91,7 @@ describe.runIf(inject("rAvailable"))("refusing a Specification before R fits any
 
   test("with absorption that contradicts the recorded route, or an unknown covariate", async () => {
     const run = await fit(project, {
-      specification: oralSpec({
+      model: oralSpec({
         structure: { compartments: 1, elimination: "linear" },
         parameters: { CL: {}, VC: {} },
         covariates: [{ parameter: "CL", column: "CRCL", form: "linear" }],
@@ -117,14 +117,14 @@ describe.runIf(inject("rAvailable"))("refusing a Specification before R fits any
     );
     await writeFile(file, blanked.join("\n"));
     const gaps = await importFile(file, "extravascular");
-    const run = await fit(gaps, { specification: oralSpec() });
+    const run = await fit(gaps, { model: oralSpec() });
     expect(run.status).toBe("failed");
-    expect(run.error?.message).toMatch(/WT has no value on 11 records/);
+    expect(run.error?.message).toMatch(/WT has no value for 1 subject with observations/);
   });
 
   test("of a Dataset with BLQ records, until blq says how to handle them", async () => {
     const blq = await oralProject({ ...ORAL, lloq: 0.5 });
-    const run = await fit(blq, { specification: oralSpec() });
+    const run = await fit(blq, { model: oralSpec() });
     expect(run.status).toBe("failed");
     expect(run.error?.message).toMatch(
       /The Dataset has \d+ BLQ records: say how the fit handles them with blq, drop or censored\./,
@@ -140,7 +140,7 @@ describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
 
   test("recovers a one-compartment oral Model with FOCEi, and records how it started", async () => {
     const { run, output } = await fitted(oral, {
-      specification: oralSpec({
+      model: oralSpec({
         parameters: {
           CL: { initial: { value: 80, unit: "mL/min" }, variability: {} },
           VC: { variability: {} },
@@ -175,7 +175,15 @@ describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
     expect(ka?.derivedBy).toMatch(/Tmax/);
     expect(output.convergence.covarianceStep).toBe("succeeded");
     expect(run.versions.r?.packages).toHaveProperty("nlmixr2est");
-    expect(run.runFiles).toEqual([`runs/${run.id}/model.R`, `runs/${run.id}/predictions.csv`]);
+    expect(run.runFiles).toEqual([
+      `runs/${run.id}/model.R`,
+      `runs/${run.id}/covariance.csv`,
+      `runs/${run.id}/predictions.csv`,
+    ]);
+    // The Specification as fitted can be fitted again: every initial value is filled in.
+    expect(output.specification.parameters.VC?.initial?.unit).toBe("L");
+    expect(typeof output.specification.covariates?.[0]?.reference).toBe("number");
+    expect(Object.keys(output.individualParameters[0]?.randomEffects ?? {})).toEqual(["CL", "VC"]);
     expect(await oral.readText(`runs/${run.id}/model.R`)).toMatch(/cov1 is the Dataset column WT/);
 
     // The Agent sees aggregates and per-subject parameters, never a record's value.
@@ -190,7 +198,7 @@ describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
   });
 
   test("repeats exactly on a rerun, which compiles nothing", async () => {
-    const { run } = await fitted(oral, { specification: oralSpec() });
+    const { run } = await fitted(oral, { model: oralSpec() });
     const compiled = await readdir(cache);
     expect(compiled.length).toBeGreaterThan(0);
     const report = await runner.rerun(oral, run.id);
@@ -201,7 +209,7 @@ describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
   test("recovers a two-compartment IV Model with FOCEi", async () => {
     const project = await importFile(await simulate(TWO_COMPARTMENT_IV), "iv-bolus");
     const { output } = await fitted(project, {
-      specification: {
+      model: {
         format: 1,
         structure: { compartments: 2, elimination: "linear" },
         parameters: { CL: { variability: {} }, VC: { variability: {} }, Q: {}, VP: {} },
@@ -218,23 +226,27 @@ describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
     }
   });
 
-  test("recovers a one-compartment oral Model with seeded SAEM", async () => {
-    const { output } = await fitted(oral, {
-      specification: oralSpec({ covariates: [] }),
+  test("recovers a one-compartment oral Model with seeded SAEM, which repeats exactly", async () => {
+    const { run, output } = await fitted(oral, {
+      model: oralSpec({ covariates: [] }),
       estimation: "saem",
       seed: 7,
     });
     expect(output.fittedModel.estimation).toEqual({ method: "saem", seed: 7 });
+    // Without the weight effect, CL's typical value is that of the median weight.
+    expect(relative(estimate(output, "CL"), 5)).toBeLessThan(0.25);
     expect(relative(estimate(output, "VC"), 50)).toBeLessThan(0.2);
     expect(relative(estimate(output, "KA"), 1.2)).toBeLessThan(0.2);
+    const report = await runner.rerun(oral, run.id);
+    expect(report.matches, JSON.stringify(report.differences)).toBe(true);
   });
 
   test("drops or censors BLQ records", async () => {
     const project = await oralProject({ ...ORAL, lloq: 0.4 });
-    const dropped = await fitted(project, { specification: oralSpec(), blq: "drop" });
+    const dropped = await fitted(project, { model: oralSpec(), blq: "drop" });
     expect(dropped.output.fittedModel.blq).toBe("drop");
     expect(dropped.output.counts.dropped).toBeGreaterThan(0);
-    const censored = await fitted(project, { specification: oralSpec(), blq: "censored" });
+    const censored = await fitted(project, { model: oralSpec(), blq: "censored" });
     expect(censored.output.counts.censored).toBe(dropped.output.counts.dropped);
     expect(censored.output.fittedModel.observations).toBe(240);
     expect(relative(estimate(censored.output, "CL"), 5)).toBeLessThan(0.2);
@@ -249,19 +261,30 @@ describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
     const cancelled = await runner.run(
       oral,
       "fit-model",
-      { specification: oralSpec(), estimation: "saem" },
+      { model: oralSpec(), estimation: "saem" },
       { signal: controller.signal },
     );
     expect(cancelled.status).toBe("failed");
     expect(cancelled.error?.message).toMatch(/cancel/i);
 
-    // Every subject weighs the reference weight, so there is no other category.
-    const failing = await fit(oral, {
-      specification: oralSpec({
-        covariates: [{ parameter: "CL", column: "WT", form: "categorical", reference: 1 }],
+    // Every observation is BLQ and dropped, so nlmixr2 itself fails; every
+    // initial value is given, so nothing is derived from the records first.
+    const empty = await oralProject({ ...ORAL, lloq: 1000 });
+    const failing = await fit(empty, {
+      blq: "drop",
+      model: oralSpec({
+        parameters: {
+          CL: { initial: { value: 5, unit: "L/h" } },
+          VC: { initial: { value: 50, unit: "L" } },
+          KA: { initial: { value: 1, unit: "1/h" } },
+        },
+        covariates: [],
+        residualError: { type: "proportional", proportional: 0.1 },
       }),
     });
     expect(failing.status).toBe("failed");
-    expect(failing.error?.message).not.toMatch(/\d\d/);
+    expect(failing.error?.message).toMatch(/nlmixr2 could not fit the Model: /);
+    // No number at all, beside the engine's name.
+    expect(failing.error?.message.replaceAll("nlmixr2", "")).not.toMatch(/\d/);
   });
 });

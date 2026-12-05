@@ -1,6 +1,28 @@
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
+/** pk-harness's own folder for data or for caches, by platform convention. */
+function userFolder(kind: "data" | "cache", env: NodeJS.ProcessEnv): string {
+  const home = homedir();
+  switch (process.platform) {
+    case "darwin":
+      return kind === "data"
+        ? join(home, "Library", "Application Support", "pk-harness")
+        : join(home, "Library", "Caches", "pk-harness");
+    case "win32":
+      // Windows keeps caches in the local application data folder too.
+      return join(
+        env.LOCALAPPDATA ?? join(home, "AppData", "Local"),
+        "pk-harness",
+        ...(kind === "cache" ? ["cache"] : []),
+      );
+    default:
+      return kind === "data"
+        ? join(env.XDG_DATA_HOME ?? join(home, ".local", "share"), "pk-harness")
+        : join(env.XDG_CACHE_HOME ?? join(home, ".cache"), "pk-harness");
+  }
+}
+
 /**
  * pk-harness keeps the R packages it pins in a library of its own, one folder
  * per R version (x.y), so that installing the pinned versions never changes
@@ -10,15 +32,7 @@ import { delimiter, join } from "node:path";
 export function pkhRLibrary(env: NodeJS.ProcessEnv = process.env): string {
   const chosen = env.PKH_R_LIBRARY;
   if (chosen !== undefined && chosen !== "") return chosen;
-  const home = homedir();
-  switch (process.platform) {
-    case "darwin":
-      return join(home, "Library", "Application Support", "pk-harness", "R");
-    case "win32":
-      return join(env.LOCALAPPDATA ?? join(home, "AppData", "Local"), "pk-harness", "R");
-    default:
-      return join(env.XDG_DATA_HOME ?? join(home, ".local", "share"), "pk-harness", "R");
-  }
+  return join(userFolder("data", env), "R");
 }
 
 /**
@@ -29,20 +43,7 @@ export function pkhRLibrary(env: NodeJS.ProcessEnv = process.env): string {
 export function pkhModelCache(env: NodeJS.ProcessEnv = process.env): string {
   const chosen = env.PKH_MODEL_CACHE;
   if (chosen !== undefined && chosen !== "") return chosen;
-  const home = homedir();
-  switch (process.platform) {
-    case "darwin":
-      return join(home, "Library", "Caches", "pk-harness", "models");
-    case "win32":
-      return join(
-        env.LOCALAPPDATA ?? join(home, "AppData", "Local"),
-        "pk-harness",
-        "cache",
-        "models",
-      );
-    default:
-      return join(env.XDG_CACHE_HOME ?? join(home, ".cache"), "pk-harness", "models");
-  }
+  return join(userFolder("cache", env), "models");
 }
 
 /**

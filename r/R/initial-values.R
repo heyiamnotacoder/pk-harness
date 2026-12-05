@@ -32,26 +32,26 @@ subject_summaries <- function(frame) {
     censored <- if (is.null(s$CENS)) rep(0, nrow(s)) else s$CENS
     o <- s[s$EVID == 0 & s$TIME >= start & s$TIME < end & !is.na(s$DV) & censored == 0, , drop = FALSE]
     o <- o[order(o$TIME), , drop = FALSE]
-    t <- o$TIME - start
-    c <- o$DV
-    positive <- c > 0
+    times <- o$TIME - start
+    conc <- o$DV
+    positive <- conc > 0
     if (sum(positive) < 1L) return(NULL)
-    auc <- if (length(t) > 1L) sum(diff(t) * (head(c, -1) + tail(c, -1)) / 2) else NA_real_
-    tail3 <- tail(which(positive), 3L)
+    auc <- if (length(times) > 1L) sum(diff(times) * (head(conc, -1) + tail(conc, -1)) / 2) else NA_real_
+    last3 <- tail(which(positive), 3L)
     lambda <- NA_real_
-    if (length(tail3) == 3L) {
-      slope <- stats::coef(stats::lm(log(c[tail3]) ~ t[tail3]))[[2]]
+    if (length(last3) == 3L) {
+      slope <- stats::coef(stats::lm(log(conc[last3]) ~ times[last3]))[[2]]
       if (is.finite(slope) && slope < 0) lambda <- -slope
     }
-    peak <- which.max(c)
+    peak <- which.max(conc)
     data.frame(
       dose = doses$AMT[doses$TIME == start][[1]],
       auc = auc,
-      clast = c[[max(which(positive))]],
-      cmax = c[[peak]],
-      tmax = t[[peak]],
+      clast = conc[[max(which(positive))]],
+      cmax = conc[[peak]],
+      tmax = times[[peak]],
       lambda = lambda,
-      first = t[[min(which(positive))]]
+      first = times[[min(which(positive))]]
     )
   })
   do.call(rbind, rows)
@@ -67,25 +67,30 @@ positive_median <- function(x, what) {
 
 #' Initial values of the parameters left out, in the Model's own units.
 #'
-#' @param parameters The parameters the structure needs.
+#' Each value is derived only when asked for, so a Specification that gives
+#' every initial value never depends on what the Dataset allows to derive.
+#'
+#' @param missing The parameters whose initial values are left out.
+#' @param needed Every parameter the structure needs.
 #' @param frame The fit's data (fit_data()).
-#' @return A named list: each derived parameter's value.
+#' @return A named list: each missing parameter's value.
 #' @noRd
-derive_parameters <- function(parameters, frame) {
+derive_parameters <- function(missing, needed, frame) {
+  if (length(missing) == 0L) return(list())
   s <- subject_summaries(frame)
   if (is.null(s) || nrow(s) == 0L) stop("No subject has a dose followed by a measurable concentration.")
-  lambda <- positive_median(s$lambda, "the terminal slope (lambda-z)")
-  auc_inf <- s$auc + s$clast / lambda
-  cl <- positive_median(s$dose / auc_inf, "CL")
-  compartments <- sum(c("VC", "VP", "VP2") %in% parameters)
-  volume <- cl / lambda / compartments
-  km <- positive_median(s$cmax, "KM")
-  tmax <- positive_median(s$tmax, "Tmax")
-  derived <- list(
-    CL = cl, VMAX = 2 * cl * km, KM = km, VC = volume, Q = cl, VP = volume, Q2 = cl, VP2 = volume,
-    KA = 3 / tmax, D1 = tmax, TLAG = positive_median(s$first, "the first measurable time") / 2
+  lambda <- function() positive_median(s$lambda, "the terminal slope (lambda-z)")
+  cl <- function() positive_median(s$dose / (s$auc + s$clast / lambda()), "CL")
+  km <- function() positive_median(s$cmax, "KM")
+  tmax <- function() positive_median(s$tmax, "Tmax")
+  # The structure's volumes share the total volume CL / lambda-z equally.
+  volume <- function() cl() / lambda() / sum(c("VC", "VP", "VP2") %in% needed)
+  derive <- list(
+    CL = cl, VMAX = function() 2 * cl() * km(), KM = km, VC = volume, Q = cl, VP = volume,
+    Q2 = cl, VP2 = volume, KA = function() 3 / tmax(), D1 = tmax,
+    TLAG = function() positive_median(s$first, "the first measurable time") / 2
   )
-  derived[parameters]
+  stats::setNames(lapply(missing, function(p) derive[[p]]()), missing)
 }
 
 # Initial SDs of the residual error parts left out: 10% for the proportional

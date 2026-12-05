@@ -59,7 +59,7 @@ fit_data <- function(params, structure) {
     frame$DV[below] <- NA_real_
   }
   for (index in seq_along(params$covariateColumns)) {
-    frame[[sprintf("cov%d", index)]] <- data[[params$covariateColumns[[index]]]]
+    frame[[sprintf("cov%d", index)]] <- fill_within_subject(data[[params$covariateColumns[[index]]]], frame$ID)
   }
   keep <- frame$EVID == 1 | !is.na(frame$DV)
   list(
@@ -67,6 +67,20 @@ fit_data <- function(params, structure) {
     dropped = if (identical(params$blq, "drop")) sum(below) else 0L,
     censored = if (identical(params$blq, "censored")) sum(below) else 0L
   )
+}
+
+# A covariate's records with no value take the subject's value before them, or
+# after them when there is none before (Node has refused subjects with none).
+fill_within_subject <- function(values, ids) {
+  fill <- function(x) {
+    known <- which(!is.na(x))
+    if (length(known) == 0L) return(x)
+    positions <- seq_along(x)
+    before <- findInterval(positions, known)
+    x[positions] <- x[known[pmax(before, 1L)]]
+    x
+  }
+  unsplit(lapply(split(values, ids), fill), ids)
 }
 
 # Each subject's covariate value: its first non-missing one.
@@ -82,7 +96,7 @@ resolve_model <- function(params, frame) {
   model_units <- params$modelUnits
   needed <- params$parameters
   given <- Filter(function(p) !is.null(spec$parameters[[p]]$initial), needed)
-  derived <- derive_parameters(setdiff(needed, given), frame)
+  derived <- derive_parameters(setdiff(needed, given), needed, frame)
   parameters <- list()
   record <- list()
   for (p in needed) {
@@ -95,10 +109,12 @@ resolve_model <- function(params, frame) {
     )
   }
   variability <- Filter(function(p) !is.null(spec$parameters[[p]]$variability), needed)
-  variances <- stats::setNames(
-    lapply(variability, function(p) variance_of_cv(spec$parameters[[p]]$variability$cv %||% 30)),
-    variability
-  )
+  cvs <- stats::setNames(lapply(variability, function(p) spec$parameters[[p]]$variability$cv %||% 30), variability)
+  variances <- lapply(cvs, variance_of_cv)
+  variability_record <- lapply(variability, function(p) list(
+    parameter = p, cv = cvs[[p]],
+    derivedBy = if (is.null(spec$parameters[[p]]$variability$cv)) "30% CV, the default" else NULL
+  ))
 
   covariates <- list()
   covariate_record <- list()
@@ -163,7 +179,11 @@ resolve_model <- function(params, frame) {
       structure = spec$structure, parameters = parameters, variances = variances,
       correlations = spec$correlations %||% list(), covariates = covariates, residual = residual
     ),
-    initialValues = list(parameters = record, covariates = covariate_record, residualError = residual_record)
+    initialValues = list(
+      parameters = record, variability = variability_record,
+      correlation = if (length(spec$correlations %||% list()) > 0L) 0.1 else NULL,
+      covariates = covariate_record, residualError = residual_record
+    )
   )
 }
 
@@ -171,6 +191,18 @@ resolve_model <- function(params, frame) {
 # through it.
 without_numbers <- function(message) {
   gsub("[-+]?[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?", "#", message)
+}
+
+# A failed fit in words: known failures by name, others with nlmixr2's message
+# without its numbers.
+fit_failure <- function(message) {
+  if (grepl("compil", message, ignore.case = TRUE)) {
+    return("The Model would not compile: rxode2 needs a working C compiler (run `pkh doctor`).")
+  }
+  if (grepl("converge", message, ignore.case = TRUE)) {
+    return("The fit did not converge: try other initial values, or a simpler Model.")
+  }
+  sprintf("nlmixr2 could not fit the Model: %s", without_numbers(message))
 }
 
 run_fit <- function(code, frame, estimation) {
@@ -182,9 +214,7 @@ run_fit <- function(code, frame, estimation) {
   }
   tryCatch(
     suppressMessages(nlmixr2est::nlmixr2(model, frame, est = estimation$method, control = control)),
-    error = function(e) {
-      stop(sprintf("nlmixr2 could not fit the Model: %s", without_numbers(conditionMessage(e))), call. = FALSE)
-    }
+    error = function(e) stop(fit_failure(conditionMessage(e)), call. = FALSE)
   )
 }
 
@@ -226,8 +256,10 @@ fit_results <- function(fit, resolved, params, counts) {
       estimate = to(r$back),
       unit = report_units[[p]],
       fixed = p %in% fixed_names,
-      # SE on the log scale; 100 x SE approximates the back-transformed %RSE.
-      seLog = finite_or_null(r$se),
+      # θ and its SE on the log scale it is estimated on; 100 x SE
+      # approximates the %RSE of the back-transformed estimate.
+      logEstimate = finite_or_null(r$estimate),
+      se = finite_or_null(r$se),
       rse = finite_or_null(100 * r$se),
       ciLower = to(r$lower),
       ciUpper = to(r$upper),
@@ -258,11 +290,13 @@ fit_results <- function(fit, resolved, params, counts) {
   residual <- list()
   if (!is.null(resolved$model$residual$additive)) {
     r <- row("add.sd")
-    residual$additive <- list(estimate = r$estimate, unit = params$units$concentration, rse = finite_or_null(r$rse))
+    residual$additive <- list(
+      estimate = finite_or_null(r$estimate), unit = params$units$concentration, rse = finite_or_null(abs(r$rse))
+    )
   }
   if (!is.null(resolved$model$residual$proportional)) {
     r <- row("prop.sd")
-    residual$proportional <- list(estimate = r$estimate, rse = finite_or_null(r$rse))
+    residual$proportional <- list(estimate = finite_or_null(r$estimate), rse = finite_or_null(abs(r$rse)))
   }
 
   omega <- fit$omega
@@ -282,10 +316,17 @@ fit_results <- function(fit, resolved, params, counts) {
   table <- as.data.frame(fit)
   table$ID <- as.numeric(as.character(table$ID))
   first <- !duplicated(table$ID)
+  at <- function(column, i) if (is.null(table[[column]])) NULL else finite_or_null(table[[column]][[i]])
+  with_variability <- names(resolved$model$variances)
   individual <- lapply(which(first), function(i) {
-    list(id = table$ID[[i]], values = stats::setNames(lapply(params$parameters, function(p) {
-      convert_unit(table[[value_names[[p]]]][[i]], model_units[[p]], report_units[[p]])
-    }), params$parameters))
+    list(
+      id = table$ID[[i]],
+      values = stats::setNames(lapply(params$parameters, function(p) {
+        value <- at(value_names[[p]], i)
+        if (is.null(value)) NULL else convert_unit(value, model_units[[p]], report_units[[p]])
+      }), params$parameters),
+      randomEffects = stats::setNames(lapply(with_variability, function(p) at(eta_name(p), i)), with_variability)
+    )
   })
 
   likelihood <- stats::logLik(fit)
@@ -312,8 +353,19 @@ fit_results <- function(fit, resolved, params, counts) {
     ),
     individual = individual,
     modelCode = fitted_code(fit, params),
-    predictions = predictions_csv(table)
+    predictions = predictions_csv(table),
+    covariance = if (succeeded) covariance_csv(covariance) else NULL
   )
+}
+
+# The covariance matrix of the estimated θ (on their estimation scale), for
+# the Run's own covariance.csv: what simulation with parameter uncertainty needs.
+covariance_csv <- function(covariance) {
+  out <- data.frame(parameter = rownames(covariance), signif(covariance, 8), check.names = FALSE)
+  connection <- textConnection("csv", "w", local = TRUE)
+  utils::write.csv(out, connection, row.names = FALSE)
+  close(connection)
+  paste0(paste(csv, collapse = "\n"), "\n")
 }
 
 # The fitted Model as nlmixr2 code with its final estimates, for the Run's own
