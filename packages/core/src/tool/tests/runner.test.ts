@@ -11,6 +11,7 @@ import {
   createToolRegistry,
   createToolRunner,
   defineTool,
+  RerunError,
   ToolInputError,
   ToolPreviewError,
   UnknownToolError,
@@ -62,27 +63,92 @@ const broken = defineTool({
   agentView: (output) => output,
 });
 
+/** Writes a note into the Project, without R. */
+const writeNote = defineTool({
+  name: "write-note",
+  description: "Writes notes.txt.",
+  version: "1.0.0",
+  input: z.object({ text: z.string() }),
+  output: z.object({}),
+  execute: (input) =>
+    Promise.resolve({
+      output: {},
+      summary: "Wrote a note",
+      files: [{ path: "notes.txt", content: input.text }],
+    }),
+  agentView: (output) => output,
+});
+
+/** Reads the note back, without R. */
+const readNote = defineTool({
+  name: "read-note",
+  description: "Reads notes.txt.",
+  version: "1.0.0",
+  input: z.object({}),
+  output: z.object({ text: z.string() }),
+  execute: async (_input, { project }) => ({
+    output: { text: await project.readText("notes.txt") },
+    summary: "Read a note",
+  }),
+  agentView: (output) => output,
+});
+
+/** Records less than its input, as import-dataset leaves out the original file's path. */
+const secretive = defineTool({
+  name: "secretive",
+  description: "Keeps part of its input out of the Run.",
+  version: "1.0.0",
+  input: z.object({ path: z.string() }),
+  output: z.object({}),
+  recordedInput: () => ({}),
+  execute: () => Promise.resolve({ output: {}, summary: "Done" }),
+  agentView: (output) => output,
+});
+
 let project: Project;
 let runner: ToolRunner;
 let sessionsStarted: number;
+/** What the fake engine multiplies by, and its R version: changed to make a rerun differ. */
+let factor: number;
+let rVersion: string;
+/** The params of every request for a standalone script. */
+let scriptRequests: unknown[];
+let scriptFails: boolean;
+let rFails: boolean;
 
 function fakeSession(): RSession {
   sessionsStarted++;
   return {
-    versions: () => Promise.resolve({ version: "4.4.1", packages: { PKNCA: "0.12.1" } }),
-    call: (_method, params) => Promise.resolve(Number(params) * 2),
+    versions: () => Promise.resolve({ version: rVersion, packages: { PKNCA: "0.12.1" } }),
+    call: (method, params) => {
+      if (rFails) return Promise.reject(new Error("R crashed"));
+      if (method !== "script") return Promise.resolve(Number(params) * factor);
+      scriptRequests.push(params);
+      return scriptFails
+        ? Promise.reject(new Error("The engine cannot write scripts"))
+        : Promise.resolve("# reproduces the Run\n");
+    },
     close: () => Promise.resolve(),
   };
+}
+
+function newRunner(): ToolRunner {
+  return createToolRunner({
+    tools: createToolRegistry([double, broken, writeNote, readNote, secretive]),
+    pkhVersion: "9.9.9",
+    rSession: fakeSession,
+  });
 }
 
 beforeEach(async () => {
   project = await initProject(await mkdtemp(join(tmpdir(), "pkh-runner-")));
   sessionsStarted = 0;
-  runner = createToolRunner({
-    tools: createToolRegistry([double, broken]),
-    pkhVersion: "9.9.9",
-    rSession: fakeSession,
-  });
+  factor = 2;
+  rVersion = "4.4.1";
+  scriptRequests = [];
+  scriptFails = false;
+  rFails = false;
+  runner = newRunner();
 });
 
 describe("the Tool runner", () => {
@@ -136,6 +202,95 @@ describe("the Tool runner", () => {
   test("names the Tools it knows when asked for one it does not", async () => {
     await expect(runner.run(project, "triple", {})).rejects.toThrow(UnknownToolError);
     await expect(runner.run(project, "triple", {})).rejects.toThrow(/Tools: double, broken/);
+  });
+});
+
+describe("a Run's standalone R script", () => {
+  test("is requested from R with the Tool's R calls and saved with the Run", async () => {
+    const run = await runner.run(project, "double", { x: 21 });
+    expect(run.script).toBe("runs/0001/reproduce.R");
+    expect(await project.readText("runs/0001/reproduce.R")).toBe("# reproduces the Run\n");
+    expect(scriptRequests).toEqual([
+      {
+        calls: [{ method: "double", params: "21" }],
+        header: [expect.stringMatching(/the double Tool 1\.0\.0.*pk-harness 9\.9\.9/) as string],
+      },
+    ]);
+  });
+
+  test("is not written for a Run that did not use R, or that failed", async () => {
+    expect((await runner.run(project, "write-note", { text: "a" })).script).toBeNull();
+    expect((await runner.run(project, "double", { x: 1, fail: true })).script).toBeNull();
+    expect(scriptRequests).toEqual([]);
+  });
+
+  test("that cannot be written makes the Run fail, with none of its files", async () => {
+    scriptFails = true;
+    const run = await runner.run(project, "double", { x: 21 });
+    expect(run).toMatchObject({ status: "failed", script: null, files: [] });
+    expect(run.error?.message).toMatch(/standalone R script.*The engine cannot write scripts/s);
+    expect(await project.exists("results/doubled.txt")).toBe(false);
+  });
+});
+
+describe("rerunning a Run", () => {
+  test("reports an exact match and changes nothing in the Project", async () => {
+    const run = await runner.run(project, "double", { x: 21 });
+    const history = await git(project.root, "log", "--format=%H");
+    expect(await runner.rerun(project, "1")).toEqual({
+      run,
+      matches: true,
+      differences: [],
+      versionChanges: [],
+    });
+    expect(await git(project.root, "log", "--format=%H")).toBe(history);
+    expect(await git(project.root, "status", "--porcelain")).toBe("");
+  });
+
+  test("reports each output and file that differs, and the software that changed", async () => {
+    await runner.run(project, "double", { x: 21 });
+    factor = 3;
+    rVersion = "4.5.0";
+    const report = await newRunner().rerun(project, "0001");
+    expect(report.matches).toBe(false);
+    expect(report.differences).toEqual([
+      { path: "output.doubled", recorded: 42, rerun: 63 },
+      { path: 'files["results/doubled.txt"]', recorded: "42\n", rerun: "63\n" },
+    ]);
+    expect(report.versionChanges).toEqual([{ software: "R", recorded: "4.4.1", now: "4.5.0" }]);
+  });
+
+  test("reads the Project as it was when the Run ran", async () => {
+    await runner.run(project, "write-note", { text: "first" });
+    await runner.run(project, "read-note", {});
+    await runner.run(project, "write-note", { text: "second" });
+    expect(await runner.rerun(project, "2")).toMatchObject({ matches: true });
+  });
+
+  test("compares a failed Run's error, and a change of status", async () => {
+    await runner.run(project, "read-note", {});
+    await runner.run(project, "write-note", { text: "now there is one" });
+    expect(await runner.rerun(project, "1")).toMatchObject({ matches: true });
+
+    await runner.run(project, "double", { x: 21 });
+    rFails = true;
+    const report = await runner.rerun(project, "3");
+    expect(report.differences).toContainEqual({
+      path: "status",
+      recorded: "succeeded",
+      rerun: "failed",
+    });
+    expect(report.differences).toContainEqual({
+      path: "error",
+      recorded: undefined,
+      rerun: { message: "R crashed" },
+    });
+  });
+
+  test("refuses a Run whose record leaves out part of its input", async () => {
+    await runner.run(project, "secretive", { path: "/home/someone/original.csv" });
+    await expect(runner.rerun(project, "1")).rejects.toThrow(RerunError);
+    await expect(runner.rerun(project, "1")).rejects.toThrow(/secretive Runs cannot be rerun/);
   });
 });
 

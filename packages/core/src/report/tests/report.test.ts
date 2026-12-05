@@ -28,6 +28,7 @@ function runWith(id: string, output: unknown): RunRecord {
     },
     datasetFingerprint: "sha256:ab12",
     files: [],
+    script: null,
   };
 }
 

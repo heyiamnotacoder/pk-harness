@@ -152,6 +152,26 @@ describe.runIf(inject("rAvailable"))("init, import and nca", () => {
       /^Run 0003 nca: Steady-state NCA \(tau 24 h, extravascular, linear-up-log-down\)/,
     );
     expect(steady.stdout).toMatch(/AUCτ \(h\*mg\/L\).*Accumulation index\s+CLss\/F \(L\/h\)/);
+
+    const runs = await pkh(dir, "runs");
+    expect(runs.stdout).toMatch(
+      /^Run\s+Tool\s+Status\s+Finished\s+Summary\n0001\s+import-dataset\s+succeeded\s/,
+    );
+    expect(runs.stdout).toMatch(/\n0003\s+nca\s+succeeded\s+\S+\s+Steady-state NCA/);
+
+    const shown = await pkh(dir, "show", "2");
+    expect(shown.stdout).toMatch(/^Run 0002 nca \S+, succeeded: Single-dose NCA/);
+    expect(shown.stdout).toMatch(/\nStandalone R script: runs\/0002\/reproduce\.R /);
+    expect(shown.stdout).toMatch(/"aucMethod": "linear"/);
+    expect(shown.stdout).toMatch(/\n1\s+10\.5\s+1\.12\s+148\.92\s/);
+
+    expect(await pkh(dir, "rerun", "2")).toMatchObject({
+      code: 0,
+      stdout: "Run 0002 nca reproduced exactly: the same status, output and files.\n",
+    });
+    const refused = await pkh(dir, "rerun", "1");
+    expect(refused).toMatchObject({ code: 1 });
+    expect(refused.stderr).toMatch(/^import-dataset Runs cannot be rerun/);
   });
 
   test("NCA on BLQ records takes a named rule and shows it", async () => {

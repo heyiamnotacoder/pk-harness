@@ -35,6 +35,7 @@ function run(overrides: Partial<RunRecord>): RunRecord {
     versions: { pkh: "0.0.0", r: null },
     datasetFingerprint: null,
     files: [],
+    script: null,
     ...overrides,
   };
 }

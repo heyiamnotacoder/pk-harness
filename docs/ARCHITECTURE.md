@@ -61,8 +61,8 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May dep
 
 | Module | Owns | May depend on |
 |---|---|---|
-| `tool` | The Tool contract (`defineTool`: name, description, version, input and output schemas convertible to JSON Schema, `execute`, `agentView`, an optional `preview` validated against its own schema, with the `blockers` that stop the Tool from running, and an optional `destructive` flag for Tools that change or remove earlier work, which makes the harness ask the user first in every Permission Mode), the Tool registry and the **Tool runner**: validate input, open an R session, execute, write outputs, record and commit the Run. `runner.preview` validates input and shows what a Tool would do without writing or recording anything, so every way in can show the user a change before confirming it (D36). The runner is the main test seam. | `project`, `rbridge` |
-| `project` | A Project on disk: `init`, `open`, its folder layout, its git repository, Run records (one commit per Run), and later the Model History tree. | none |
+| `tool` | The Tool contract (`defineTool`: name, description, version, input and output schemas convertible to JSON Schema, `execute`, `agentView`, an optional `preview` validated against its own schema, with the `blockers` that stop the Tool from running, and an optional `destructive` flag for Tools that change or remove earlier work, which makes the harness ask the user first in every Permission Mode), the Tool registry and the **Tool runner**: validate input, open an R session, execute, write outputs, record and commit the Run, with the standalone R script that reproduces it. `runner.rerun` repeats a recorded Run on the Project as it was before it and compares everything it produces exactly (M1-8). `runner.preview` validates input and shows what a Tool would do without writing or recording anything, so every way in can show the user a change before confirming it (D36). The runner is the main test seam. | `project`, `rbridge` |
+| `project` | A Project on disk: `init`, `open`, its folder layout, its git repository, Run records (one commit per Run, read back with `listRuns` and `readRun`), the Project as committed around a Run (`aroundRun`, from git), and later the Model History tree. | none |
 | `rbridge` | The R child process: JSON message protocol, timeouts, cancellation, restart on crash or hang, R and package version reporting, and the environment R runs in, with pk-harness's own R library (`withPkhRLibrary`, see `r/README.md`). One interface, whether the process lives for one command (milestone 1) or is kept warm per Project (milestone 2, D25). | none |
 | `units` | The unit vocabulary: parsing and validating units, and the units of derived parameters. Symbolic only; numeric conversion happens in R. | none |
 | `dataset` | The standard NONMEM-style layout (D35), reading CSV/TSV, column mapping and mapping suggestions from column names, consistency checks, BLQ recognition, completing single-dose tables from dose options, de-identification (D36) and the original file's fingerprint (D22). | `units` |
@@ -71,6 +71,13 @@ Planned for milestone 1; the tracer bullet (issue #3) creates them. The "May dep
 | `tools` | The concrete Tools: `profile-file`, `import-dataset`, `profile-dataset`, `nca`, `report`, and later `fit-model`, `simulate-regimen`, `individualize-dose`, `covariate-search`. Each is a thin definition that composes the modules above and calls R. Also where the Project keeps its Dataset, read by the Tools and by `readDatasetOrigin`. | `tool`, `dataset`, `units`, `report`, `project` |
 
 `@pkh/core`'s public entry points expose Project operations, the Tool runner, the Tool registry with each Tool's JSON Schema and `agentView`, the Run types, the Project's Dataset Origin (`readDatasetOrigin`, read from the Dataset's description without its rows, `null` before an import), and the setup check (`checkSetup`, `applyFix`). That is everything `harness`, `cli` and `mcp` need.
+
+### Run history and reproducibility (M1-8)
+
+- **Every Run that uses R saves `runs/<id>/reproduce.R`**, in the Run's commit, named by the record's `script`. The runner keeps the R calls a Tool makes and asks R for the script once the Tool succeeds; a script that cannot be written fails the Run. Runs that do not use R, and failed Runs, have none (`script: null`).
+- **A Tool reads the Project through `ProjectReader`** (files, `listRuns`, `readRun`), never the writable `Project`, so a rerun can give it the Project as it was before the Run (read from git), Runs included.
+- **`runner.rerun` records nothing.** It compares status, output or error, and the files written, exactly, and lists the software whose versions changed since the Run. Tools with a `recordedInput` cannot be rerun, since their record leaves part of the input out (D22).
+- **A failed Tool changes nothing but its own record**: a failed Run is committed with its error, no files and no script.
 
 ### The Dataset Profile
 
@@ -146,7 +153,7 @@ Each change is owned by one unit, named in its PLAN.md row: the Project's Datase
 
 ## The R package
 
-`r/` is the `pkharness` R package (GPL-3). It runs as a long-lived process (`Rscript -e "pkharness::serve()"`) that reads JSON requests on stdin and writes JSON responses on stdout, one method per Tool computation; the protocol is described in `r/R/serve.R`, and `rbridge` is its only client. Each method can also emit a standalone R script that reproduces its result without pk-harness (milestone 1, issue #10). Package versions are pinned in `r/renv.lock`, which `pkh doctor` checks and installs on request (D27); `r/README.md` says how to regenerate it.
+`r/` is the `pkharness` R package (GPL-3). It runs as a long-lived process (`Rscript -e "pkharness::serve()"`) that reads JSON requests on stdin and writes JSON responses on stdout, one method per Tool computation; the protocol is described in `r/R/serve.R`, and `rbridge` is its only client. The `script` method turns the calls a Run made into a standalone R script that reproduces their results without pk-harness or pkharness (M1-8, issue #10): it copies the engine's code from the loaded namespace, so the script holds exactly the code that ran, and embeds each call's params as the JSON text Node sent. Package versions are pinned in `r/renv.lock`, which `pkh doctor` checks and installs on request (D27); `r/README.md` says how to regenerate it.
 
 ## Checks
 

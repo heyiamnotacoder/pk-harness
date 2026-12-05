@@ -5,7 +5,9 @@ engine_methods <- list(
   nca = function(params) nca(params),
   profile = function(params) profile(params),
   column_statistics = function(params) column_statistics(params),
-  concentration_plots = function(params) concentration_plots(params)
+  concentration_plots = function(params) concentration_plots(params),
+  # The standalone R script that reproduces earlier calls (script.R).
+  script = function(params) standalone_script(params)
 )
 
 engine_versions <- function() {
