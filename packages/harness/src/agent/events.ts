@@ -3,6 +3,7 @@
 import type { Usage } from "../providers/index.ts";
 import type { PlaybookRead } from "../playbooks/index.ts";
 import type { PermissionMode, RequestedAction } from "../policy/index.ts";
+import type { Misbehaviour } from "../provenance/misbehaviour.ts";
 
 /** The session's tokens so far, and their cost in US dollars (`null` when the price is unknown). */
 export interface SessionUsage {
@@ -130,5 +131,13 @@ export type SessionEvent =
   | { readonly type: "approval_requested"; readonly id: string; readonly request: ApprovalRequest }
   /** After each request to the provider: its usage, and the session's total. */
   | { readonly type: "usage"; readonly request: Usage; readonly total: SessionUsage }
+  /**
+   * Something the Agent did that it must not (D20); `provenance` defines the
+   * shape. Untraced numbers come after the Agent's answer, just before
+   * `turn_end`, and their `start` and `end` are places in the turn's text: all
+   * its `text` events joined. Turns that end `cancelled` or with an `error`
+   * are not checked.
+   */
+  | { readonly type: "misbehaviour"; readonly misbehaviour: Misbehaviour }
   | { readonly type: "error"; readonly message: string; readonly retryable: boolean }
   | { readonly type: "turn_end"; readonly reason: TurnEndReason };

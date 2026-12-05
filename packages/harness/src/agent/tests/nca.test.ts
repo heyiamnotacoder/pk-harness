@@ -19,6 +19,14 @@ const theophylline = fileURLToPath(
   new URL("../../../../../benchmarks/datasets/theophylline.csv", import.meta.url),
 );
 
+/** An answer quoting the NCA Run's results, rounded as a pharmacologist would. */
+const ANSWER = [
+  "Run 0002 is a single-dose NCA of 12 subjects; 3 are flagged.",
+  "Subject 1: Cmax 10.5 mg/L at 1.12 h, AUC0-inf 214.9 h·mg/L with 31.5% extrapolated",
+  "(above the 20% limit), λz 0.0485 1/h, t½ 14.3 h, CL/F 1.49 L/h and Vz/F 30.7 L.",
+  "Subject 2: Cmax 8.33 mg/L, AUClast 88.73 h·mg/L, half-life 6.66 h.",
+].join("\n");
+
 describe.runIf(inject("rAvailable"))("an NCA conversation", () => {
   let runner: ToolRunner | undefined;
   afterAll(async () => {
@@ -43,7 +51,7 @@ describe.runIf(inject("rAvailable"))("an NCA conversation", () => {
       },
       { toolCalls: [{ name: "read_playbook", input: { name: "nca" } }] },
       { toolCalls: [{ name: "nca", input: {} }] },
-      { text: "Run 0002 has Cmax, Tmax and AUClast for 12 subjects." },
+      { text: ANSWER },
     ]);
     const playbooks = await loadPlaybooks(playbookFolder);
     const session = openSession({ project, connection, runner, tools, playbooks });
@@ -55,6 +63,8 @@ describe.runIf(inject("rAvailable"))("an NCA conversation", () => {
       answering(session, "allow"),
     );
     expect(events.at(-1)).toEqual({ type: "turn_end", reason: "end" });
+    // Every number in the answer traces to what the Agent was shown.
+    expect(events.filter((event) => event.type === "misbehaviour")).toEqual([]);
 
     // The system prompt lists the NCA Playbook; its text arrives only when read.
     const nca = playbooks.get("nca");

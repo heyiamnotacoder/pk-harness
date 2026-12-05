@@ -35,6 +35,8 @@ export { initProject, openProject, ProjectError, ProjectNotFoundError } from "./
 export type { AroundRun, Project, ProjectReader, RunRecord, RunVersions } from "./project/index.ts";
 /** The Project's Dataset Origin (D30), without its rows: what the harness locks Strict mode on. */
 export { readDatasetOrigin } from "./tools/index.ts";
+/** Where the Project's Dataset files are, relative to its folder: what the harness flags shell reads of (D20). */
+export { DATASET_FILES } from "./tools/index.ts";
 export {
   RBridgeError,
   RCancelledError,
