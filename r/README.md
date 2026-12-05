@@ -10,7 +10,8 @@ pk-harness starts `Rscript -e "pkharness::serve()"` and exchanges one JSON objec
 |---|---|
 | `versions` | R and package versions, also sent once at start-up. |
 | `nca` | NCA with PKNCA after a single dose (`R/nca.R`) or at steady state over the last dose (`R/nca-steady-state.R`): per-subject parameters, the λz fit and its flags, and summary statistics. |
-| `concentration_plots` | A report's concentration–time plots as SVG text (`R/report.R`): every subject, and the mean with SD bars, each on linear and logarithmic axes. |
+| `profile` | The Dataset Profile (`R/profile.R`): summary statistics of the values pk-harness selected per column, the range of sampling times and of times after dose, and mean and individual concentration–time plots as SVG text, written by `R/svg.R` without a graphics device (R's `svg()` needs cairo, which R for macOS loads from XQuartz). |
+| `concentration_plots` | A report's concentration–time plots (`R/report.R`): the Profile's individual and mean plots as SVG text, for the records an NCA analysed. |
 
 Install it for local use with `pkh doctor`, or with `R CMD INSTALL r` once the packages in `renv.lock` are installed. The test suite installs it into its own library automatically.
 

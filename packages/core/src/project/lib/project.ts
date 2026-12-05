@@ -11,6 +11,8 @@ export const PROJECT_LAYOUT = {
   dataset: "dataset",
   /** One folder per Run, holding run.json. */
   runs: "runs",
+  /** The latest Dataset Profile's plots. */
+  profile: "profile",
   /** Reports, one per reported Run, with their figures. */
   reports: "reports",
 } as const;

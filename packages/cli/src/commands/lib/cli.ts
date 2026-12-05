@@ -60,6 +60,9 @@ Commands:
       --keep <column>      Keep a column flagged as a suspected Identifier.
       --date-order <dmy|mdy>  Day or month first, for dates like 02/03/2024.
       -y, --yes            Import without asking once nothing is left to decide.
+  profile                Profile the Dataset: counts, units, missing values, sampling times and
+                         summary statistics per column (aggregates only), with mean and
+                         individual concentration–time plots saved in profile/.
   nca                    NCA per subject with PKNCA, then summary statistics. Single dose:
                          Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, half-life, λz, CL, Vz.
                          Steady state (--tau): Cmax, Tmax, Cmin, Cτ, AUCτ, Cavg, fluctuation,
@@ -118,6 +121,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await login(rest, io);
       case "logout":
         return await logout(rest, io);
+      case "profile":
+        return await runTool("profile-dataset", parseNoOptions(rest), io);
       case "nca":
         return await runTool("nca", parseNcaOptions(rest), io);
       case "report":
@@ -154,6 +159,12 @@ async function init(args: readonly string[], io: CliIo): Promise<number> {
   const project = await initProject(resolve(io.cwd, positionals[0] ?? "."));
   io.stdout(`Created a pk-harness Project in ${project.root}\n`);
   return 0;
+}
+
+/** A command without options or arguments: the Tool's input is empty. */
+function parseNoOptions(args: readonly string[]): Record<string, never> {
+  parseArgs({ args: [...args], options: {} });
+  return {};
 }
 
 /** `pkh report <run>`: the nca Run to report. */
