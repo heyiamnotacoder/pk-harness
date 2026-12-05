@@ -13,8 +13,8 @@ import { summarizeDataset, type Dataset } from "../../dataset/index.ts";
  */
 
 /** What a BLQ record becomes: a concentration of 0, a missing one (left out), or half its LLOQ. */
-export const BLQ_HANDLINGS = ["zero", "missing", "lloq-half"] as const;
-export type BlqHandling = (typeof BLQ_HANDLINGS)[number];
+const BLQ_HANDLINGS = ["zero", "missing", "lloq-half"] as const;
+type BlqHandling = (typeof BLQ_HANDLINGS)[number];
 
 interface BlqRuleDefinition {
   readonly leading: BlqHandling;
@@ -24,13 +24,13 @@ interface BlqRuleDefinition {
   readonly description: string;
 }
 
-export const BLQ_RULE_NAMES = [
+const BLQ_RULE_NAMES = [
   "zero-then-missing",
   "zero-then-lloq-half",
   "all-zero",
   "all-missing",
 ] as const;
-export type BlqRuleName = (typeof BLQ_RULE_NAMES)[number];
+type BlqRuleName = (typeof BLQ_RULE_NAMES)[number];
 
 const BLQ_RULES: Record<BlqRuleName, BlqRuleDefinition> = {
   "zero-then-missing": {
@@ -44,7 +44,7 @@ const BLQ_RULES: Record<BlqRuleName, BlqRuleDefinition> = {
     embedded: "lloq-half",
     trailing: "lloq-half",
     description:
-      "BLQ before the first measurable concentration as 0, later ones as LLOQ/2 (needs each record's LLOQ)",
+      "BLQ before the first measurable concentration as 0, later ones as LLOQ/2 (needs each record's LLOQ; a trailing one becomes Clast)",
   },
   "all-zero": {
     leading: "zero",
@@ -87,7 +87,12 @@ export const recordedBlqRule = z
     description: z.string(),
   })
   .nullable();
-export type RecordedBlqRule = z.output<typeof recordedBlqRule>;
+type RecordedBlqRule = z.output<typeof recordedBlqRule>;
+
+/** What the rule does in each position, as R applies it (r/R/nca-blq.R). */
+export function blqHandling({ leading, embedded, trailing }: NonNullable<RecordedBlqRule>) {
+  return { leading, embedded, trailing };
+}
 
 /**
  * The rule to analyse with. A Dataset with BLQ records needs one the user

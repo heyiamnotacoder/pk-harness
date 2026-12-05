@@ -14,7 +14,7 @@
 #                     subject's last dose is analysed at steady state over
 #                     [dose, dose + tau] (nca-steady-state.R).
 #   aucMethod         "linear" (linear trapezoidal) or "linear-up-log-down".
-#   blq               {leading, embedded, trailing}: how BLQ records are
+#   blqRule           {leading, embedded, trailing}: how BLQ records are
 #                     handled in each position (nca-blq.R); null when the
 #                     Dataset has none.
 #   lambdaZPoints     optional list of {id, times}: the times after the (last)
@@ -41,11 +41,11 @@ nca <- function(params) {
     doses <- last_doses(doses)
     # BLQ positions are relative to the profile after the last dose.
     subjects <- unique(observations$ID)
-    observations <- apply_blq_rule(observations_since_last_dose(observations, doses), params$blq)
+    observations <- apply_blq_rule(observations_since_last_dose(observations, doses), doses, params$blqRule)
     check_interval_sampled(observations, doses, params$tau, subjects)
   } else {
     check_single_doses(doses)
-    observations <- apply_blq_rule(observations, params$blq)
+    observations <- apply_blq_rule(observations, doses, params$blqRule)
   }
   doses$AMT <- convert_quantity(doses$AMT, params$units$dose, params$units$doseBasis)
 
@@ -114,14 +114,12 @@ run_pknca <- function(observations, doses, intervals, analysis) {
   # The terminal phase is fitted on measurable concentrations only: BLQ records
   # given LLOQ/2 are left out of the automatic fit (zeros always are).
   observations$EXCLUDE_LAMBDA_Z <- observations$BLQ == 1
-  conc <- if (any(!is.na(observations$LAMBDA_Z))) {
-    PKNCA::PKNCAconc(
-      observations, DV ~ TIME | ID,
-      include_half.life = "LAMBDA_Z", exclude_half.life = "EXCLUDE_LAMBDA_Z"
-    )
-  } else {
-    PKNCA::PKNCAconc(observations, DV ~ TIME | ID, exclude_half.life = "EXCLUDE_LAMBDA_Z")
-  }
+  # User-chosen points, where given, take precedence over the exclusion.
+  user_chosen <- if (any(!is.na(observations$LAMBDA_Z))) list(include_half.life = "LAMBDA_Z")
+  conc <- do.call(PKNCA::PKNCAconc, c(
+    list(observations, DV ~ TIME | ID, exclude_half.life = "EXCLUDE_LAMBDA_Z"),
+    user_chosen
+  ))
   dose <- if (identical(analysis$route, "extravascular")) {
     PKNCA::PKNCAdose(doses, AMT ~ TIME | ID, route = "extravascular")
   } else {

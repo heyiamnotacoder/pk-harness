@@ -36,6 +36,10 @@ _Avoid_: data source, data type
 A concentration record whose value was too low for the assay to measure reliably, marked as such rather than given a number. Recognised at import and handled in NCA by a named rule.
 _Avoid_: missing value, zero, ND
 
+**BLQ rule**:
+A named choice of what NCA does with BLQ records, by position: before the subject's first measurable concentration (above zero and not BLQ), between two, or after the last one, each becoming 0, left out, or half the limit.
+_Avoid_: BLQ method, imputation
+
 **Identifier**:
 Any value that could single out a real person: name, hospital or registration number, date of birth, calendar dates, contact details. Never kept in a Dataset and never shown to the Agent.
 _Avoid_: PII, personal data, PHI

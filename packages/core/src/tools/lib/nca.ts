@@ -2,7 +2,7 @@ import { z } from "zod";
 import { DOSE_ROUTES, type DoseRoute } from "../../dataset/index.ts";
 import { pkParameterUnits } from "../../units/index.ts";
 import { defineTool } from "../../tool/index.ts";
-import { blqRuleFor, blqRuleInput, recordedBlqRule } from "./nca-blq.ts";
+import { blqHandling, blqRuleFor, blqRuleInput, recordedBlqRule } from "./nca-blq.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /** The Dataset columns NCA sends to R, with BLQ and LLOQ where the Dataset has them. */
@@ -256,7 +256,7 @@ function routeFor(
 export const nca = defineTool({
   name: "nca",
   description:
-    "Non-compartmental analysis of the Project's Dataset with PKNCA, after a single dose or, given the dosing interval tau, at steady state over each subject's last dose. Routes: extravascular, IV bolus and IV infusion. Single dose, per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses). Steady state, per subject: Cmax, Tmax, Cmin, Ctau, AUCtau, Cavg, fluctuation, swing, half-life, λz, accumulation index, CLss and Vz (CLss/F and Vz/F). Records below the limit of quantification (BLQ) are handled by a named rule the user chooses (blqRule), recorded with the results. Both with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects.",
+    "Non-compartmental analysis of the Project's Dataset with PKNCA, after a single dose or, given the dosing interval tau, at steady state over each subject's last dose. Routes: extravascular, IV bolus and IV infusion. Single dose, per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses). Steady state, per subject: Cmax, Tmax, Cmin, Ctau, AUCtau, Cavg, fluctuation, swing, half-life, λz, accumulation index, CLss and Vz (CLss/F and Vz/F). Both with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects. Records below the limit of quantification (BLQ) are handled by a rule the user names (blqRule), recorded with the results.",
   version: "0.5.0",
   input,
   output,
@@ -285,10 +285,7 @@ export const nca = defineTool({
         infusionDuration: input.infusionDuration ?? null,
         tau: input.tau ?? null,
         aucMethod: input.aucMethod,
-        blq:
-          blqRule === null
-            ? null
-            : { leading: blqRule.leading, embedded: blqRule.embedded, trailing: blqRule.trailing },
+        blqRule: blqRule === null ? null : blqHandling(blqRule),
         lambdaZPoints: input.lambdaZPoints,
         units: { dose: dose.symbol, doseBasis: units.doseBasis.symbol },
       },

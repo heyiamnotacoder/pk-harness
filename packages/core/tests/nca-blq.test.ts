@@ -189,7 +189,34 @@ describe.runIf(inject("rAvailable"))("BLQ rules after a single dose", () => {
   });
 });
 
-describe.runIf(inject("rAvailable"))("BLQ without a stated limit", () => {
+describe.runIf(inject("rAvailable"))("BLQ positions and limits", () => {
+  test("positions count from the dose: a measurable pre-dose level does not start the profile", async () => {
+    // Dose at 2 h after a pre-dose level of 0.5; the BLQ at 2.5 h is leading, so
+    // zero-then-missing makes it 0: 2→2.5 0, 2.5→3 1, 3→4 6, 4→6 12, 6→8 6, 8→10 3.
+    const project = await projectOf([
+      {
+        id: 1,
+        dose: 100,
+        doseTimes: [2],
+        samples: [
+          [0, 0.5],
+          [2.5, BLQ],
+          [3, 4],
+          [4, 8],
+          [6, 4],
+          [8, 2],
+          [10, 1],
+        ],
+      },
+    ]);
+    const output = await runNca(runner, project, {
+      aucMethod: "linear",
+      blqRule: "zero-then-missing",
+    });
+    if (output.regimen !== "single-dose") throw new Error("Expected single-dose results.");
+    expect(relative(subjectOf(output, 1).auclast, 28)).toBeLessThan(EXACT);
+  });
+
   test("LLOQ/2 needs the limit; the other rules do not", async () => {
     const project = await projectOf([
       {

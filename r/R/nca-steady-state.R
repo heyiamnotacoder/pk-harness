@@ -67,7 +67,7 @@ steady_state_result <- function(id, value, conc, time, tau, dose, analysis) {
     ctau <- 0
     auctau <- 0
   } else if (falls_to_zero) {
-    to_zero <- falls_to_zero_by(curve, tlast, clast, tau)
+    to_zero <- ctau_auctau_falling_to_zero(curve, tlast, clast, tau)
     ctau <- to_zero$ctau
     auctau <- to_zero$auctau
   } else if (extrapolated && !estimated) {
@@ -112,7 +112,7 @@ steady_state_result <- function(id, value, conc, time, tau, dose, analysis) {
 
 # Ctau and AUCtau when the curve falls from Clast at Tlast (before tau) to a
 # concentration of 0: a straight line to that 0, which may come after tau.
-falls_to_zero_by <- function(curve, tlast, clast, tau) {
+ctau_auctau_falling_to_zero <- function(curve, tlast, clast, tau) {
   measured <- curve$time <= tlast
   tzero <- min(curve$time[curve$time > tlast])
   if (tau >= tzero) {
@@ -150,15 +150,19 @@ within_tau <- function(time, tau) time <= tau + 1e-9 * max(1, tau)
 
 # The observations from each subject's last dose on.
 observations_since_last_dose <- function(observations, doses) {
-  since_dose <- observations$TIME - doses$TIME[match(observations$ID, doses$ID)]
-  observations[since_dose >= 0, ]
+  observations[time_since_last_dose(observations, doses) >= 0, ]
+}
+
+# Each observation's time after its subject's last dose.
+time_since_last_dose <- function(observations, doses) {
+  observations$TIME - doses$TIME[match(observations$ID, doses$ID)]
 }
 
 # Every subject with observations needs at least one after the dose time and
 # within the dosing interval, once BLQ records are handled: a pre-dose sample
 # alone describes no interval.
 check_interval_sampled <- function(observations, doses, tau, subjects) {
-  since_dose <- observations$TIME - doses$TIME[match(observations$ID, doses$ID)]
+  since_dose <- time_since_last_dose(observations, doses)
   in_interval <- observations$ID[since_dose > 0 & within_tau(since_dose, tau)]
   empty <- setdiff(subjects, in_interval)
   if (length(empty) > 0L) {
