@@ -7,6 +7,7 @@ import {
   ProjectError,
   RBridgeError,
   RequirementsError,
+  RerunError,
   ToolInputError,
   ToolPreviewError,
 } from "@pkh/core";
@@ -19,6 +20,7 @@ import type { CliIo } from "./io.ts";
 import { login, logout } from "./login.ts";
 import { parseNcaOptions } from "./nca-options.ts";
 import { report, withRunner } from "./run.ts";
+import { listRuns, rerunRun, showRun } from "./runs.ts";
 import { UsageError } from "./usage.ts";
 
 const USAGE = `Usage: pkh [options]           Chat with the Agent about the Project in this folder.
@@ -82,6 +84,12 @@ Commands:
   report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
                          and as one self-contained HTML file with its plots, under reports/.
                          Every number in it is filled in from the Run.
+  runs                   List the Project's Runs, oldest first.
+  show <run>             Show one Run: its input, software versions, files, standalone R
+                         script, and its results or error.
+  rerun <run>            Run a Run's Tool again with its recorded input, on the Project as
+                         it was then, and report whether everything matches exactly or
+                         what differs. Records nothing.
   doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
       -y, --yes            Apply the offered fixes without asking.
   login <service>        Sign in to an AI provider, saved outside any Project:
@@ -127,6 +135,12 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await runTool("nca", parseNcaOptions(rest), io);
       case "report":
         return await runTool("report", parseReportOptions(rest), io);
+      case "runs":
+        return await listRuns(rest, io);
+      case "show":
+        return await showRun(rest, io);
+      case "rerun":
+        return await rerunRun(rest, io);
       default:
         // Options before any command are the chat's.
         if (command.startsWith("-")) return await chat(argv, io);
@@ -139,6 +153,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       error instanceof ToolInputError ||
       error instanceof ToolPreviewError ||
       error instanceof ProjectError ||
+      error instanceof RerunError ||
       error instanceof RBridgeError ||
       error instanceof RequirementsError ||
       error instanceof ProviderError ||

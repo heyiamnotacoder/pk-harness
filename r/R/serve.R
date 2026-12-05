@@ -29,7 +29,7 @@ serve <- function(input = file("stdin"), output = stdout()) {
 
 handle_request <- function(line) {
   request <- tryCatch(
-    jsonlite::fromJSON(line, simplifyVector = TRUE, simplifyDataFrame = FALSE, simplifyMatrix = FALSE),
+    parse_json(line),
     error = function(e) NULL
   )
   if (!is.list(request) || is.null(request$id)) {
@@ -51,9 +51,19 @@ handle_request <- function(line) {
 }
 
 send <- function(output, message) {
-  json <- jsonlite::toJSON(message, auto_unbox = TRUE, null = "null", na = "null", digits = NA)
-  writeLines(json, con = output)
+  writeLines(json_text(message), con = output)
   flush(output)
+}
+
+# How JSON is read and written, here and in standalone scripts (script.R), so
+# that a script parses a call's params and writes its result exactly as serve()
+# did.
+parse_json <- function(text) {
+  jsonlite::fromJSON(text, simplifyVector = TRUE, simplifyDataFrame = FALSE, simplifyMatrix = FALSE)
+}
+
+json_text <- function(value) {
+  jsonlite::toJSON(value, auto_unbox = TRUE, null = "null", na = "null", digits = NA)
 }
 
 `%||%` <- function(x, y) if (is.null(x)) y else x

@@ -32,7 +32,7 @@ function describeColumns(
   return columns.map((c) => (c.unit === null ? c.name : `${c.name} (${c.unit})`)).join(", ");
 }
 
-function indent(text: string): string {
+export function indent(text: string): string {
   return text
     .split("\n")
     .map((line) => `  ${line}`)
@@ -290,21 +290,29 @@ function formatProfile(profile: DatasetProfile): string {
   return `${[overview, columns, notes, `Plots: ${profile.plots.mean}, ${profile.plots.individual}`].join("\n\n")}\n`;
 }
 
-/** How a successful Run is shown on the command line. Outputs were validated by the runner. */
-export function formatRun(run: RunRecord): string {
-  const heading = `Run ${run.id} ${run.tool.name}: ${run.summary}\n\n`;
+/**
+ * How a successful Run's output is shown on the command line; empty for Tools
+ * without a format. The output must match the Tool's current output schema:
+ * a Run fresh from the runner, or one recorded by the same Tool version.
+ */
+export function formatOutput(run: RunRecord): string {
   switch (run.tool.name) {
     case "import-dataset":
-      return heading + formatImport(run.output as ImportDatasetOutput);
+      return formatImport(run.output as ImportDatasetOutput);
     case "profile-dataset":
-      return heading + formatProfile(run.output as DatasetProfile);
+      return formatProfile(run.output as DatasetProfile);
     case "nca":
-      return heading + formatNca(run.output as NcaOutput);
+      return formatNca(run.output as NcaOutput);
     case "report": {
       const { files } = run.output as ReportOutput;
-      return `${heading}HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;
+      return `HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;
     }
     default:
-      return heading;
+      return "";
   }
+}
+
+/** How a successful Run is shown on the command line. Outputs were validated by the runner. */
+export function formatRun(run: RunRecord): string {
+  return `Run ${run.id} ${run.tool.name}: ${run.summary}\n\n${formatOutput(run)}`;
 }

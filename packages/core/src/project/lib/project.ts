@@ -1,45 +1,44 @@
 import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, resolve, sep } from "node:path";
 import { GitRepository } from "./git.ts";
+import { PROJECT_LAYOUT, ProjectError, ProjectNotFoundError } from "./layout.ts";
+import {
+  createReader,
+  noSuchRun,
+  RUN_FILES,
+  runId,
+  runIds,
+  type FileSource,
+  type ProjectReader,
+} from "./reader.ts";
 import type { ProjectFile, RunDraft, RunRecord } from "./run-record.ts";
 
-/** Where things live inside a Project folder. */
-export const PROJECT_LAYOUT = {
-  /** Marks a folder as a Project. */
-  marker: "pkh-project.json",
-  /** The Project's Dataset. */
-  dataset: "dataset",
-  /** One folder per Run, holding run.json. */
-  runs: "runs",
-  /** The latest Dataset Profile's plots. */
-  profile: "profile",
-  /** Reports, one per reported Run, with their figures. */
-  reports: "reports",
-} as const;
-
-export class ProjectError extends Error {
-  override readonly name: string = "ProjectError";
+/** What a Run is recorded with besides its draft and files. */
+export interface RecordRunOptions {
+  /** The standalone R script that reproduces the Run, saved as runs/<id>/reproduce.R. */
+  readonly script?: string;
 }
 
-export class ProjectNotFoundError extends ProjectError {
-  override readonly name = "ProjectNotFoundError";
+/** The Project's committed files and Runs just before a Run and just after it. */
+export interface AroundRun {
+  readonly before: ProjectReader;
+  readonly after: ProjectReader;
 }
 
 /** One analysis effort on disk: a folder under git, holding its Dataset and Runs. */
-export interface Project {
+export interface Project extends ProjectReader {
   readonly root: string;
-  /** Read a Project file by Project-relative path. */
-  readText(path: string): Promise<string>;
-  exists(path: string): Promise<boolean>;
-  /** Every Run's record, oldest first. */
-  listRuns(): Promise<RunRecord[]>;
-  /** A Run's record by id ("3" or "0003"). Throws ProjectError when there is no such Run. */
-  readRun(id: string): Promise<RunRecord>;
   /**
-   * Write the Run's files and its record, and commit them as one commit. If
-   * anything fails, those paths are put back as they were.
+   * Write the Run's files, its record and its script, and commit them as one
+   * commit. If anything fails, those paths are put back as they were.
    */
-  recordRun(draft: RunDraft, files: readonly ProjectFile[]): Promise<RunRecord>;
+  recordRun(
+    draft: RunDraft,
+    files: readonly ProjectFile[],
+    options?: RecordRunOptions,
+  ): Promise<RunRecord>;
+  /** The Project as committed just before a Run and just after it, read from git. */
+  aroundRun(id: string): Promise<AroundRun>;
 }
 
 const MARKER_CONTENT = `${JSON.stringify({ pkhProject: 1 }, null, 2)}\n`;
@@ -86,48 +85,65 @@ export async function openProject(dir: string): Promise<Project> {
   );
 }
 
+/** A Project path as git and Run records spell it, whatever the operating system. */
+function forwardSlashes(path: string): string {
+  return path.split(sep).join("/");
+}
+
 class FolderProject implements Project {
   readonly root: string;
   readonly #git: GitRepository;
+  readonly #files: FileSource;
+  readonly #reader: ProjectReader;
 
   constructor(root: string, git: GitRepository) {
     this.root = root;
     this.#git = git;
+    this.#files = {
+      read: async (path) => {
+        const absolute = this.#resolve(path);
+        return (await pathExists(absolute)) ? readFile(absolute, "utf8") : undefined;
+      },
+      exists: (path) => pathExists(this.#resolve(path)),
+      list: async (folder) => {
+        const absolute = this.#resolve(folder);
+        return (await pathExists(absolute)) ? readdir(absolute) : [];
+      },
+    };
+    this.#reader = createReader(this.#files);
   }
 
-  async readText(path: string): Promise<string> {
-    return readFile(this.#resolve(path), "utf8");
+  readText(path: string): Promise<string> {
+    return this.#reader.readText(path);
   }
 
-  async exists(path: string): Promise<boolean> {
-    return pathExists(this.#resolve(path));
+  exists(path: string): Promise<boolean> {
+    return this.#reader.exists(path);
   }
 
-  async listRuns(): Promise<RunRecord[]> {
-    const runsDir = this.#resolve(PROJECT_LAYOUT.runs);
-    const entries = (await pathExists(runsDir)) ? await readdir(runsDir) : [];
-    const ids = entries
-      .filter((entry) => /^[0-9]+$/.test(entry))
-      .sort((a, b) => Number(a) - Number(b));
-    return Promise.all(ids.map((id) => this.readRun(id)));
+  listRuns(): Promise<RunRecord[]> {
+    return this.#reader.listRuns();
   }
 
-  async readRun(id: string): Promise<RunRecord> {
-    const padded = /^[0-9]+$/.test(id) ? id.padStart(4, "0") : id;
-    const path = `${PROJECT_LAYOUT.runs}/${padded}/run.json`;
-    if (!/^[0-9]+$/.test(id) || !(await this.exists(path))) {
-      throw new ProjectError(`There is no Run ${padded} in this Project.`);
-    }
-    return JSON.parse(await this.readText(path)) as RunRecord;
+  readRun(id: string): Promise<RunRecord> {
+    return this.#reader.readRun(id);
   }
 
-  async recordRun(draft: RunDraft, files: readonly ProjectFile[]): Promise<RunRecord> {
+  async recordRun(
+    draft: RunDraft,
+    files: readonly ProjectFile[],
+    options: RecordRunOptions = {},
+  ): Promise<RunRecord> {
     const writes = files.map((file) => ({ ...file, path: this.#checkWritable(file.path) }));
     const paths = writes.map((write) => write.path);
     const id = await this.#nextRunId();
-    const record: RunRecord = { ...draft, id, files: paths };
-    const recordPath = `${PROJECT_LAYOUT.runs}/${id}/run.json`;
-    const all = [...paths, recordPath];
+    const folder = `${PROJECT_LAYOUT.runs}/${id}`;
+    const scriptPath = `${folder}/${RUN_FILES.script}`;
+    if (options.script !== undefined) writes.push({ path: scriptPath, content: options.script });
+    const script = options.script === undefined ? null : scriptPath;
+    const record: RunRecord = { ...draft, id, files: paths, script };
+    const recordPath = `${folder}/${RUN_FILES.record}`;
+    const all = [...writes.map((write) => write.path), recordPath];
     try {
       for (const write of writes) await this.#write(write.path, write.content);
       await this.#write(recordPath, `${JSON.stringify(record, null, 2)}\n`);
@@ -140,6 +156,29 @@ class FolderProject implements Project {
     return record;
   }
 
+  async aroundRun(id: string): Promise<AroundRun> {
+    const commit = await this.#git.commitAdding(
+      `${PROJECT_LAYOUT.runs}/${runId(id)}/${RUN_FILES.record}`,
+    );
+    if (commit === null) throw noSuchRun(id);
+    return { before: this.#at(`${commit}^`), after: this.#at(commit) };
+  }
+
+  /** The Project's committed files at a git revision. */
+  #at(revision: string): ProjectReader {
+    const git = this.#git;
+    const relative = (path: string) => {
+      const absolute = this.#resolve(path);
+      return absolute === this.root ? "" : forwardSlashes(absolute.slice(this.root.length + 1));
+    };
+    return createReader({
+      read: async (path) =>
+        (await git.has(revision, relative(path))) ? git.show(revision, relative(path)) : undefined,
+      exists: (path) => git.has(revision, relative(path)),
+      list: (folder) => git.list(revision, relative(folder)),
+    });
+  }
+
   async #write(path: string, content: string): Promise<void> {
     const absolute = this.#resolve(path);
     await mkdir(dirname(absolute), { recursive: true });
@@ -147,15 +186,13 @@ class FolderProject implements Project {
   }
 
   async #nextRunId(): Promise<string> {
-    const runsDir = this.#resolve(PROJECT_LAYOUT.runs);
-    const entries = (await pathExists(runsDir)) ? await readdir(runsDir) : [];
-    const numbers = entries.map(Number).filter((n) => Number.isInteger(n));
-    return String(Math.max(0, ...numbers) + 1).padStart(4, "0");
+    const numbers = (await runIds(this.#files)).map(Number);
+    return runId(String(Math.max(0, ...numbers) + 1));
   }
 
   /** Normalise a Project-relative path a Run may write, refusing anything outside its own files. */
   #checkWritable(path: string): string {
-    const normalized = normalize(path).split(sep).join("/");
+    const normalized = forwardSlashes(normalize(path));
     // Compared case-insensitively: macOS and Windows file systems ignore case.
     const lower = normalized.toLowerCase();
     const top = lower.split("/")[0];
