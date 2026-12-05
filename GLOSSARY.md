@@ -70,6 +70,14 @@ _Avoid_: run log, lineage, versions
 The Model the user or Agent has chosen as the Project's best so far, recorded by a Run. Choosing an earlier one is how a Model History is rolled back; nothing is deleted.
 _Avoid_: final model, active model
 
+**Transcript**:
+The saved record of one session with the Agent: every message as the language model saw it, the Tool calls with their Runs, the user's approvals and mode changes, and the language model, system prompt and Playbook versions. Committed to the Project.
+_Avoid_: chat log, history
+
+**Project State**:
+The summary of a Project built from its records (Dataset, Runs with their summaries, each Tool's latest result as the Agent may see it), which replaces earlier turns when a conversation is compacted.
+_Avoid_: memory, context summary
+
 **Provenance check**:
 After each Agent answer, the check that every number in it traces to something the Agent was shown: a Tool's result or summary, a Playbook, its own Tool call inputs, the user's messages or its instructions. Shell output does not count: only Tools produce numbers. It marks untraced numbers and never blocks them.
 _Avoid_: fact check, validation

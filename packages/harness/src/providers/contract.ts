@@ -153,6 +153,11 @@ export interface ConnectionInfo {
    * ChatGPT plan pays: then only tokens are counted.
    */
   readonly price: Price | null;
+  /**
+   * The most input tokens one request may hold, or `null` when unknown: then
+   * the conversation is never compacted (D31).
+   */
+  readonly contextWindow: number | null;
 }
 
 /** A connection to one language model at one provider. */

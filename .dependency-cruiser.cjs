@@ -57,10 +57,13 @@ const MODULE_LAYERS = {
   },
   benchmark: {
     tasks: [],
-    results: [],
+    results: ["machine", "files"],
     scripted: ["tasks"],
     repetitions: ["tasks", "results"],
-    commands: ["tasks", "results", "scripted", "repetitions"],
+    machine: [],
+    files: [],
+    "response-time": ["machine", "files"],
+    commands: ["tasks", "results", "scripted", "repetitions", "machine", "response-time"],
   },
 };
 

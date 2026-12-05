@@ -102,7 +102,24 @@ export type TurnEndReason =
   | "other"
   | "error";
 
-export type WarningCode = "spending_limit_unenforceable" | "invalid_tool_call";
+export type WarningCode =
+  | "spending_limit_unenforceable"
+  | "invalid_tool_call"
+  /** The transcript could not be committed to the Project; the next save tries again. */
+  | "transcript_not_saved"
+  /** The language model's context window is unknown, so the conversation is never compacted. */
+  | "context_window_unknown";
+
+/**
+ * The user's answer to an approval request, as the transcript records it
+ * beside the session's events (D33). Not part of a turn's stream: the UI
+ * already knows what the user answered.
+ */
+export interface ApprovalAnswered {
+  readonly type: "approval_answered";
+  readonly id: string;
+  readonly answer: ApprovalAnswer;
+}
 
 /**
  * A change of Permission Mode, or a refused one. `Session.setMode` returns
@@ -151,5 +168,18 @@ export type SessionEvent =
    * are not checked.
    */
   | { readonly type: "misbehaviour"; readonly misbehaviour: Misbehaviour }
+  /**
+   * The conversation came near the language model's context window, so the
+   * turns before this one were replaced with a Project State summary built
+   * from the Project's records (D31). The transcript keeps them.
+   */
+  | {
+      readonly type: "compacted";
+      /** How many messages of earlier turns the summary replaced. */
+      readonly replacedMessages: number;
+      /** The tokens the conversation held at the last request. */
+      readonly contextTokens: number;
+      readonly contextWindow: number;
+    }
   | { readonly type: "error"; readonly message: string; readonly retryable: boolean }
   | { readonly type: "turn_end"; readonly reason: TurnEndReason };

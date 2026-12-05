@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "startedAt": "2026-12-05T16:57:54.788Z",
+  "finishedAt": "2026-12-05T17:01:52.780Z",
+  "targetSeconds": 3,
+  "settings": {
+    "repeats": 10
+  },
+  "datasets": [
+    {
+      "name": "theophylline",
+      "file": "benchmarks/datasets/theophylline.csv",
+      "subjects": 12,
+      "observations": 132
+    },
+    {
+      "name": "simulated-oral",
+      "file": "benchmarks/datasets/simulated-oral.csv",
+      "subjects": 500,
+      "observations": 6500
+    }
+  ],
+  "measurements": [
+    {
+      "dataset": "theophylline",
+      "mode": "cold",
+      "samplesMs": [
+        1093.8993460000002, 1015.7287299999998, 1062.2870940000003, 1047.8861339999999, 982.982645,
+        994.2967660000004, 1010.3075909999998, 1079.930030999999, 1041.0802759999988,
+        1044.3159080000005
+      ]
+    },
+    {
+      "dataset": "theophylline",
+      "mode": "warm",
+      "samplesMs": [
+        300.0312360000007, 279.92846100000133, 298.03155400000105, 290.39556099999936,
+        286.972577999999, 290.64572300000145, 278.1448150000015, 284.138484000001,
+        300.0625540000001, 304.0553950000012
+      ]
+    },
+    {
+      "dataset": "simulated-oral",
+      "mode": "cold",
+      "samplesMs": [
+        12799.228017999998, 11094.063609999997, 12233.794202999998, 11219.997285000005,
+        10485.356321999992, 11155.350288999995, 10935.019107999993, 10860.438939,
+        11157.336372000005, 10488.997132999997
+      ]
+    },
+    {
+      "dataset": "simulated-oral",
+      "mode": "warm",
+      "samplesMs": [
+        9395.845911000011, 9583.524755999999, 9879.498683999991, 9642.148553000006,
+        9607.721442999988, 10013.533884000004, 10558.033376000007, 11336.042914999998,
+        10071.505562000006, 10270.098953000008
+      ]
+    }
+  ],
+  "versions": {
+    "pkh": "0.0.0",
+    "commit": "d44bb7043989",
+    "nca": "0.5.0",
+    "r": {
+      "version": "4.3.3",
+      "packages": {
+        "pkharness": "0.1.0",
+        "PKNCA": "0.12.1",
+        "jsonlite": "1.8.8"
+      }
+    }
+  },
+  "environment": {
+    "os": {
+      "platform": "linux",
+      "release": "6.18.44-fc-v1252",
+      "version": "#1 SMP PREEMPT_DYNAMIC @0"
+    },
+    "machine": {
+      "arch": "x64",
+      "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+      "cpus": 4,
+      "memoryGiB": 16
+    },
+    "node": "v22.23.5"
+  }
+}

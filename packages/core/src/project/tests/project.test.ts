@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -166,5 +166,72 @@ describe("the Project around a Run", () => {
     expect((await after.readRun("2")).id).toBe("0002");
     await expect(before.readRun("2")).rejects.toThrow(/There is no Run 0002/);
     await expect(project.aroundRun("9")).rejects.toThrow(/There is no Run 0009/);
+  });
+});
+
+describe("saving files that are not a Run's", () => {
+  test("writes and commits them as one commit, replacing earlier versions", async () => {
+    const project = await initProject(dir);
+    await project.saveFiles(
+      [
+        { path: "transcripts/a.jsonl", content: "1\n" },
+        { path: "transcripts/b.jsonl", content: "2\n" },
+      ],
+      "Save transcripts",
+    );
+    await project.saveFiles([{ path: "transcripts/a.jsonl", content: "1\n3\n" }], "Save again");
+
+    expect(await project.readText("transcripts/a.jsonl")).toBe("1\n3\n");
+    expect(await git(dir, "log", "--format=%s")).toBe(
+      "Save again\nSave transcripts\nCreate pk-harness Project",
+    );
+    expect(await git(dir, "show", "--name-only", "--format=", "HEAD~1")).toBe(
+      "transcripts/a.jsonl\ntranscripts/b.jsonl",
+    );
+    expect(await git(dir, "status", "--porcelain")).toBe("");
+    expect(await project.listFiles("transcripts")).toEqual(["a.jsonl", "b.jsonl"]);
+    expect(await project.listFiles("nothing-here")).toEqual([]);
+  });
+
+  test("refuses anything outside the folders kept for them, writing nothing", async () => {
+    const project = await initProject(dir);
+    for (const path of [
+      "dataset/data.csv",
+      "runs/0001/run.json",
+      "notes.txt",
+      "../x.jsonl",
+      "Transcripts/x.jsonl",
+    ]) {
+      await expect(
+        project.saveFiles(
+          [
+            { path: "transcripts/ok.jsonl", content: "" },
+            { path, content: "" },
+          ],
+          "Save",
+        ),
+      ).rejects.toThrow(ProjectError);
+    }
+    expect(await project.exists("transcripts/ok.jsonl")).toBe(false);
+    expect(await git(dir, "log", "--format=%s")).toBe("Create pk-harness Project");
+  });
+
+  test("puts the files back as they were when the commit fails", async () => {
+    const project = await initProject(dir);
+    await project.saveFiles([{ path: "transcripts/a.jsonl", content: "kept\n" }], "Save");
+    // A hook-free way to make git commit fail: an index lock held by someone else.
+    await writeFile(join(dir, ".git", "index.lock"), "");
+    await expect(
+      project.saveFiles(
+        [
+          { path: "transcripts/a.jsonl", content: "changed\n" },
+          { path: "transcripts/new.jsonl", content: "new\n" },
+        ],
+        "Save again",
+      ),
+    ).rejects.toThrow();
+    await rm(join(dir, ".git", "index.lock"));
+    expect(await readFile(join(dir, "transcripts", "a.jsonl"), "utf8")).toBe("kept\n");
+    expect(await project.exists("transcripts/new.jsonl")).toBe(false);
   });
 });

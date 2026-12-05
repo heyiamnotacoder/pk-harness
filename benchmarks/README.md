@@ -5,3 +5,5 @@ Validation and performance benchmarks for the paper (ROADMAP, Publication): NCA 
 `datasets/` holds the public datasets the benchmarks and tests use, and `reference/` the results other software computed on them, each with its source.
 
 `agent/` holds the Agent reliability benchmark (arm 3, first part): its versioned tasks, how to run it with real API keys, and its results.
+
+`response-time/` holds the NCA response-time benchmark (issue #12): how to run it, what it times, its results per machine and what they say about D25.

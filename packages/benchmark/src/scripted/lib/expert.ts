@@ -22,6 +22,8 @@ export const SCRIPTED_INFO: ConnectionInfo = {
   credential: "none",
   // It costs nothing, which also exercises cost counting.
   price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  // Never compacted: its conversations are short.
+  contextWindow: 1_000_000,
 };
 
 const NO_TOKENS: Usage = {

@@ -22,6 +22,27 @@ test("pkh outside a Project says how to create one", async () => {
   expect(result.stderr).toMatch(/is not inside a pk-harness Project. Run `pkh init`/);
 });
 
+test("pkh --resume names a transcript the Project does not have, before connecting", async () => {
+  const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-chat-resume-")));
+  for (const [name, message] of [
+    ["20261205-110000-abcd", /There is no transcript 20261205-110000-abcd in this Project/],
+    ["last", /This Project has no transcript to resume yet/],
+  ] as const) {
+    const result = await new Promise<{ code: number; stderr: string }>((resolve) => {
+      execFile(
+        pkhCommand[0] ?? "",
+        [...pkhCommand.slice(1), "--resume", name],
+        { cwd: project.root },
+        (error, _stdout, stderr) => {
+          resolve({ code: typeof error?.code === "number" ? error.code : 0, stderr });
+        },
+      );
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toMatch(message);
+  }
+});
+
 /**
  * Runs a command in a pseudo-terminal with Python's `pty` module, which works
  * the same on Linux and macOS (unlike `script`, whose BSD version waits for a
