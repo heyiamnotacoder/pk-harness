@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createRunner, initProject, tools, type RunRecord, type ToolRunner } from "@pkh/core";
 import { afterAll, describe, expect, inject, test } from "vitest";
 import { openSession } from "../index.ts";
-import { drain, scriptedConnection } from "./scripted.ts";
+import { answering, drain, scriptedConnection } from "./scripted.ts";
 
 /** Theophylline, public; source in benchmarks/datasets/README.md. */
 const theophylline = fileURLToPath(
@@ -41,7 +41,12 @@ describe.runIf(inject("rAvailable"))("an NCA conversation", () => {
     ]);
     const session = openSession({ project, connection, runner, tools, system: "NCA." });
 
-    const events = await drain(session, "Import theophylline.csv and run an NCA.");
+    // The user confirms the import, which replaces the Project's Dataset.
+    const events = await drain(
+      session,
+      "Import theophylline.csv and run an NCA.",
+      answering(session, "allow"),
+    );
     expect(events.at(-1)).toEqual({ type: "turn_end", reason: "end" });
 
     const read = async (id: string): Promise<RunRecord> =>

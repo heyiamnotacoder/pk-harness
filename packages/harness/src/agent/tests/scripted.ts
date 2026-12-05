@@ -191,3 +191,13 @@ export async function drain(
   }
   return events;
 }
+
+/** For `drain`: answers every approval request with `answer`, as a user would. */
+export function answering(
+  session: Session,
+  answer: "allow" | "deny",
+): (event: SessionEvent) => void {
+  return (event) => {
+    if (event.type === "approval_requested") session.answer(event.id, { type: answer });
+  };
+}
