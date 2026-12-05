@@ -63,12 +63,12 @@ One recorded execution of a Tool, with its inputs, outputs and software versions
 _Avoid_: job, execution, call
 
 **Model History**:
-The tree of Runs that shows how each Model in a Project was derived from earlier ones.
+The tree of fitted Models that shows how each Model in a Project was derived from earlier ones. Each Model is a fitting Run, or one Candidate Model within a Run.
 _Avoid_: run log, lineage, versions
 
 **Current Model**:
 The Model the user or Agent has chosen as the Project's best so far, recorded by a Run. Choosing an earlier one is how a Model History is rolled back; nothing is deleted.
-_Avoid_: best model, final model, active model
+_Avoid_: final model, active model
 
 **Provenance check**:
 After each Agent answer, the check that every number in it traces to something the Agent was shown: a Tool's result or summary, a Playbook, its own Tool call inputs, the user's messages or its instructions. Shell output does not count: only Tools produce numbers. It marks untraced numbers and never blocks them.
@@ -102,7 +102,7 @@ _Avoid_: variant, trial model
 A Model written directly in the engine's own model language because its structure falls outside what a Model Specification can express. Always flagged in reports.
 
 **Diagnostic Summary**:
-Numbers computed by a Tool that describe how well a Model fits (residual trends, shrinkage, prediction error, VPC coverage), given to the Agent in place of plots that show every observation.
+Numbers computed by a Tool that describe how well a Model fits (residual trends, shrinkage, prediction error, VPC coverage), always given to the Agent; for patient-derived Datasets it takes the place of plots that show every observation.
 _Avoid_: diagnostics text, fit summary
 
 **Regimen Simulation**:
