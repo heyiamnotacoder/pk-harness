@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /** Software versions a Run was produced with. */
 export interface RunVersions {
   readonly pkh: string;
@@ -33,6 +35,12 @@ export interface RunRecord extends RunDraft {
   readonly id: string;
   /** Project-relative paths of the files the Run wrote, besides its record. */
   readonly files: readonly string[];
+  /**
+   * Project-relative path of the standalone R script that reproduces the
+   * Run's R results without pk-harness, or null when the Run has none (it did
+   * not use R, or it failed).
+   */
+  readonly script: string | null;
 }
 
 /** A file a Run writes into the Project, by Project-relative path. */
@@ -40,3 +48,31 @@ export interface ProjectFile {
   readonly path: string;
   readonly content: string;
 }
+
+/** Reading a run.json back. Records from before standalone scripts have none. */
+export const runRecordSchema: z.ZodType<RunRecord> = z
+  .object({
+    id: z.string(),
+    tool: z.object({ name: z.string(), version: z.string() }),
+    status: z.enum(["succeeded", "failed"]),
+    summary: z.string(),
+    startedAt: z.string(),
+    finishedAt: z.string(),
+    input: z.unknown(),
+    output: z.unknown().optional(),
+    error: z.object({ message: z.string() }).optional(),
+    versions: z.object({
+      pkh: z.string(),
+      r: z
+        .object({ version: z.string(), packages: z.record(z.string(), z.string()) })
+        .nullable(),
+    }),
+    datasetFingerprint: z.string().nullable(),
+    files: z.array(z.string()),
+    script: z.string().nullable().default(null),
+  })
+  .transform(({ output, error, ...rest }) => ({
+    ...rest,
+    ...(output === undefined ? {} : { output }),
+    ...(error === undefined ? {} : { error }),
+  }));

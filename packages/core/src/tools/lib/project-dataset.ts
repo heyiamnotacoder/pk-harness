@@ -5,7 +5,7 @@ import {
   type Dataset,
   type DatasetOrigin,
 } from "../../dataset/index.ts";
-import { PROJECT_LAYOUT, type Project } from "../../project/index.ts";
+import { PROJECT_LAYOUT, type ProjectReader } from "../../project/index.ts";
 
 /** Where a Project keeps its Dataset (milestone 1: one Dataset per Project). */
 export const DATASET_FILES = {
@@ -22,7 +22,7 @@ export interface ProjectDataset {
 }
 
 /** Read the Project's Dataset, or explain how to import one. */
-export async function readProjectDataset(project: Project): Promise<ProjectDataset> {
+export async function readProjectDataset(project: ProjectReader): Promise<ProjectDataset> {
   if (!(await project.exists(DATASET_FILES.metadata))) {
     throw new Error("This Project has no Dataset yet. Import one first with `pkh import`.");
   }
@@ -40,7 +40,7 @@ export async function readProjectDataset(project: Project): Promise<ProjectDatas
  * The Origin of the Project's Dataset (D30), or `null` while it has none. Reads
  * the Dataset's description only, never its rows.
  */
-export async function readDatasetOrigin(project: Project): Promise<DatasetOrigin | null> {
+export async function readDatasetOrigin(project: ProjectReader): Promise<DatasetOrigin | null> {
   if (!(await project.exists(DATASET_FILES.metadata))) return null;
   return decodeDatasetOrigin(await project.readText(DATASET_FILES.metadata));
 }

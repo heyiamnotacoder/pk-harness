@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -62,6 +62,7 @@ describe("recording a Run", () => {
     const run = await project.recordRun(draft, [{ path: "results/nca.csv", content: "ID,CMAX\n" }]);
     expect(run.id).toBe("0001");
     expect(run.files).toEqual(["results/nca.csv"]);
+    expect(run.script).toBeNull();
     const stored: unknown = JSON.parse(
       await readFile(join(dir, "runs", "0001", "run.json"), "utf8"),
     );
@@ -99,5 +100,64 @@ describe("recording a Run", () => {
       await expect(project.recordRun(draft, [{ path, content: "" }])).rejects.toThrow(ProjectError);
     }
     expect(await git(dir, "log", "--format=%s")).toBe("Create pk-harness Project");
+  });
+});
+
+describe("a Run's standalone R script", () => {
+  test("is saved next to the Run's record, in the same commit", async () => {
+    const project = await initProject(dir);
+    const run = await project.recordRun(draft, [], { script: "print(1)\n" });
+    expect(run.script).toBe("runs/0001/reproduce.R");
+    expect(await project.readText("runs/0001/reproduce.R")).toBe("print(1)\n");
+    expect(await git(dir, "show", "--name-only", "--format=", "HEAD")).toBe(
+      "runs/0001/reproduce.R\nruns/0001/run.json",
+    );
+  });
+});
+
+describe("reading Runs back", () => {
+  test("lists them in order and reads one by its id, with or without leading zeros", async () => {
+    const project = await initProject(dir);
+    expect(await project.listRuns()).toEqual([]);
+    const first = await project.recordRun(draft, []);
+    const second = await project.recordRun({ ...draft, summary: "Second" }, [], { script: "1\n" });
+    expect(await project.listRuns()).toEqual([first, second]);
+    expect(await project.readRun("2")).toEqual(second);
+    expect(await project.readRun("0001")).toEqual(first);
+  });
+
+  test("says so when there is no such Run", async () => {
+    const project = await initProject(dir);
+    await expect(project.readRun("7")).rejects.toThrow(new ProjectError("There is no Run 0007 in this Project."));
+    await expect(project.readRun("../x")).rejects.toThrow(/is not a Run id/);
+  });
+
+  test("reads records written before Runs had scripts", async () => {
+    const project = await initProject(dir);
+    const { script: _, ...old } = await project.recordRun(draft, []);
+    await writeFile(join(dir, "runs", "0001", "run.json"), JSON.stringify(old));
+    expect((await project.readRun("1")).script).toBeNull();
+  });
+});
+
+describe("the Project around a Run", () => {
+  test("shows the committed files as they were before the Run and right after it", async () => {
+    const project = await initProject(dir);
+    await project.recordRun(draft, [{ path: "dataset/data.csv", content: "first\n" }]);
+    await project.recordRun(draft, [{ path: "dataset/data.csv", content: "second\n" }]);
+    await project.recordRun(draft, [{ path: "dataset/data.csv", content: "third\n" }]);
+
+    const { before, after } = await project.aroundRun("2");
+    expect(await before.readText("dataset/data.csv")).toBe("first\n");
+    expect(await after.readText("dataset/data.csv")).toBe("second\n");
+    expect(await before.exists("dataset/data.csv")).toBe(true);
+    expect(await before.exists("dataset/other.csv")).toBe(false);
+    expect(await before.exists("runs/0002/run.json")).toBe(false);
+    // A missing file is the same error now and in the past, so a failed Run's rerun can match.
+    const missing = new ProjectError('The Project has no file "dataset/other.csv".');
+    await expect(before.readText("dataset/other.csv")).rejects.toThrow(missing);
+    await expect(project.readText("dataset/other.csv")).rejects.toThrow(missing);
+    expect(await project.readText("dataset/data.csv")).toBe("third\n");
+    await expect(project.aroundRun("9")).rejects.toThrow(/There is no Run 0009/);
   });
 });

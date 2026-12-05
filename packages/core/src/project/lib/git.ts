@@ -51,6 +51,26 @@ export class GitRepository {
     await this.#git("clean", "--force", "--quiet", "--", ...paths).catch(() => undefined);
   }
 
+  /** The latest commit that added `path`, or null if none did. */
+  async commitAdding(path: string): Promise<string | null> {
+    const out = await this.#git("log", "--format=%H", "--diff-filter=A", "--", path);
+    const latest = out.split("\n", 1)[0]?.trim() ?? "";
+    return latest === "" ? null : latest;
+  }
+
+  /** The text of `path` at a revision. */
+  async show(revision: string, path: string): Promise<string> {
+    return this.#git("show", `${revision}:${path}`);
+  }
+
+  /** Whether `path` exists at a revision. */
+  async has(revision: string, path: string): Promise<boolean> {
+    return this.#git("cat-file", "-e", `${revision}:${path}`).then(
+      () => true,
+      () => false,
+    );
+  }
+
   async #resolveIdentity(): Promise<string[]> {
     if (this.#identity === undefined) {
       const configured = await this.#git("var", "GIT_AUTHOR_IDENT").then(
@@ -63,7 +83,11 @@ export class GitRepository {
   }
 
   async #git(...args: string[]): Promise<string> {
-    const { stdout } = await run("git", [...BASE_CONFIG, ...args], { cwd: this.#root });
+    const { stdout } = await run("git", [...BASE_CONFIG, ...args], {
+      cwd: this.#root,
+      // Dataset files read at a revision can be large.
+      maxBuffer: 1024 ** 3,
+    });
     return stdout;
   }
 }
