@@ -13,6 +13,8 @@ export const PROJECT_LAYOUT = {
   runs: "runs",
   /** The latest Dataset Profile's plots. */
   profile: "profile",
+  /** Reports, one per reported Run, with their figures. */
+  reports: "reports",
 } as const;
 
 export class ProjectError extends Error {
@@ -29,6 +31,10 @@ export interface Project {
   /** Read a Project file by Project-relative path. */
   readText(path: string): Promise<string>;
   exists(path: string): Promise<boolean>;
+  /** Every Run's record, oldest first. */
+  listRuns(): Promise<RunRecord[]>;
+  /** A Run's record by id ("3" or "0003"). Throws ProjectError when there is no such Run. */
+  readRun(id: string): Promise<RunRecord>;
   /**
    * Write the Run's files and its record, and commit them as one commit. If
    * anything fails, those paths are put back as they were.
@@ -95,6 +101,24 @@ class FolderProject implements Project {
 
   async exists(path: string): Promise<boolean> {
     return pathExists(this.#resolve(path));
+  }
+
+  async listRuns(): Promise<RunRecord[]> {
+    const runsDir = this.#resolve(PROJECT_LAYOUT.runs);
+    const entries = (await pathExists(runsDir)) ? await readdir(runsDir) : [];
+    const ids = entries
+      .filter((entry) => /^[0-9]+$/.test(entry))
+      .sort((a, b) => Number(a) - Number(b));
+    return Promise.all(ids.map((id) => this.readRun(id)));
+  }
+
+  async readRun(id: string): Promise<RunRecord> {
+    const padded = /^[0-9]+$/.test(id) ? id.padStart(4, "0") : id;
+    const path = `${PROJECT_LAYOUT.runs}/${padded}/run.json`;
+    if (!/^[0-9]+$/.test(id) || !(await this.exists(path))) {
+      throw new ProjectError(`There is no Run ${padded} in this Project.`);
+    }
+    return JSON.parse(await this.readText(path)) as RunRecord;
   }
 
   async recordRun(draft: RunDraft, files: readonly ProjectFile[]): Promise<RunRecord> {

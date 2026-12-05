@@ -3,6 +3,7 @@ import type {
   ImportDatasetOutput,
   ImportDatasetPreview,
   NcaOutput,
+  ReportOutput,
   RunRecord,
 } from "@pkh/core";
 
@@ -299,6 +300,10 @@ export function formatRun(run: RunRecord): string {
       return heading + formatProfile(run.output as DatasetProfile);
     case "nca":
       return heading + formatNca(run.output as NcaOutput);
+    case "report": {
+      const { files } = run.output as ReportOutput;
+      return `${heading}HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;
+    }
     default:
       return heading;
   }
