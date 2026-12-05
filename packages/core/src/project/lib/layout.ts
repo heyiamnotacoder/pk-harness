@@ -6,6 +6,8 @@ export const PROJECT_LAYOUT = {
   dataset: "dataset",
   /** One folder per Run, holding run.json and, for Runs that used R, reproduce.R. */
   runs: "runs",
+  /** The latest Dataset Profile's plots. */
+  profile: "profile",
 } as const;
 
 export class ProjectError extends Error {

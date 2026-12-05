@@ -10,6 +10,7 @@ License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
 Imports:
+    grDevices,
     jsonlite,
     PKNCA,
     stats,
