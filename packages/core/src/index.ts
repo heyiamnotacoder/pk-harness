@@ -33,6 +33,10 @@ export function createRunner(options: CreateRunnerOptions = {}): ToolRunner {
 
 export { initProject, openProject, ProjectError, ProjectNotFoundError } from "./project/index.ts";
 export type { Project, RunRecord, RunVersions } from "./project/index.ts";
+/** The Project's Dataset Origin (D30), without its rows: what the harness locks Strict mode on. */
+export { readDatasetOrigin } from "./tools/index.ts";
+/** Where the Project's Dataset files are, relative to its folder: what the harness flags shell reads of (D20). */
+export { DATASET_FILES } from "./tools/index.ts";
 export {
   RBridgeError,
   RCancelledError,
@@ -72,6 +76,12 @@ export type {
   SetupFix,
   SetupReport,
 } from "./doctor/index.ts";
-export { DATASET_ORIGINS, STANDARD_COLUMNS } from "./dataset/index.ts";
-export type { DatasetOrigin, StandardColumn } from "./dataset/index.ts";
-export type { ImportDatasetOutput, ImportDatasetPreview, NcaOutput } from "./tools/index.ts";
+export { BLQ_MARKERS, DATASET_ORIGINS, DOSE_ROUTES, STANDARD_COLUMNS } from "./dataset/index.ts";
+export type { DatasetOrigin, DoseRoute, StandardColumn } from "./dataset/index.ts";
+export { parseImportMapping } from "./tools/index.ts";
+export type {
+  ImportDatasetOutput,
+  ImportDatasetPreview,
+  ImportMapping,
+  NcaOutput,
+} from "./tools/index.ts";

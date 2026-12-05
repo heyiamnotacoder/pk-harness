@@ -78,7 +78,11 @@ describe.runIf(inject("rAvailable"))("from a public CSV to a committed NCA Run",
     expect(run.versions.r).toBeNull();
     // The original's path may hold an Identifier: the Run records the fingerprint instead (D22).
     expect(JSON.stringify(run)).not.toContain(theophylline);
-    expect(run.files).toEqual(["dataset/dataset.csv", "dataset/dataset.json"]);
+    expect(run.files).toEqual([
+      "dataset/dataset.csv",
+      "dataset/dataset.json",
+      "dataset/mapping.json",
+    ]);
     expect(JSON.parse(await project.readText("dataset/dataset.json"))).toMatchObject({
       sourceFingerprint: fingerprint,
     });

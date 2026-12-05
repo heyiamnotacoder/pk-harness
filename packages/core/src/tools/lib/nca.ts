@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  DOSE_ROUTES,
+  summarizeDataset,
+  type Dataset,
+  type DoseRoute,
+} from "../../dataset/index.ts";
 import { pkParameterUnits } from "../../units/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { readProjectDataset } from "./project-dataset.ts";
@@ -6,7 +12,6 @@ import { readProjectDataset } from "./project-dataset.ts";
 /** The Dataset columns NCA sends to R. */
 const NCA_COLUMNS = ["ID", "TIME", "DV", "AMT", "EVID", "MDV"] as const;
 
-const ROUTES = ["extravascular", "iv-bolus", "iv-infusion"] as const;
 const AUC_METHODS = ["linear", "linear-up-log-down"] as const;
 const FLAGS = [
   "lambda-z-not-estimated",
@@ -46,15 +51,26 @@ const STEADY_STATE_PARAMETERS = [
   "vz",
 ] as const;
 
+/** An infusion needs its duration, and only an infusion takes one. */
+function infusionProblem(route: DoseRoute, infusionDuration: number | undefined) {
+  if (route === "iv-infusion" && infusionDuration === undefined) {
+    return "An iv-infusion needs its infusionDuration.";
+  }
+  if (route !== "iv-infusion" && infusionDuration !== undefined) {
+    return "infusionDuration applies to the iv-infusion route only.";
+  }
+  return undefined;
+}
+
 const positiveTime = z.number().positive();
 
 const input = z
   .object({
     route: z
-      .enum(ROUTES)
-      .default("extravascular")
+      .enum(DOSE_ROUTES)
+      .optional()
       .describe(
-        "How the dose was given. iv-bolus back-extrapolates C0 and reports CL and Vz; iv-infusion (give infusionDuration) starts the curve from zero, or at steady state from the lowest concentration in the interval, and reports CL and Vz; extravascular (oral and other absorption routes) does the same as iv-infusion but reports CL/F and Vz/F.",
+        "How the dose was given. iv-bolus back-extrapolates C0 and reports CL and Vz; iv-infusion (give infusionDuration) starts the curve from zero, or at steady state from the lowest concentration in the interval, and reports CL and Vz; extravascular (oral and other absorption routes) does the same as iv-infusion but reports CL/F and Vz/F. Default: the route recorded with the Dataset at import, else extravascular. Must match the recorded route, if there is one.",
       ),
     infusionDuration: positiveTime
       .optional()
@@ -99,20 +115,11 @@ const input = z
   })
   .strict()
   .superRefine((value, context) => {
-    const infusion = value.route === "iv-infusion";
-    if (infusion && value.infusionDuration === undefined) {
-      context.addIssue({
-        code: "custom",
-        path: ["infusionDuration"],
-        message: "An iv-infusion needs its infusionDuration.",
-      });
-    }
-    if (!infusion && value.infusionDuration !== undefined) {
-      context.addIssue({
-        code: "custom",
-        path: ["infusionDuration"],
-        message: "infusionDuration applies to the iv-infusion route only.",
-      });
+    // A route left out comes from the Dataset, and is checked then (routeFor).
+    const problem =
+      value.route === undefined ? undefined : infusionProblem(value.route, value.infusionDuration);
+    if (problem !== undefined) {
+      context.addIssue({ code: "custom", path: ["infusionDuration"], message: problem });
     }
     if (
       value.tau !== undefined &&
@@ -190,7 +197,7 @@ const engineResult = {
 };
 
 const analysisFields = {
-  route: z.enum(ROUTES),
+  route: z.enum(DOSE_ROUTES),
   /** For iv-infusion, the infusion's duration in the Dataset's TIME unit; otherwise null. */
   infusionDuration: z.number().nullable(),
   aucMethod: z.enum(AUC_METHODS),
@@ -226,11 +233,46 @@ const output = z.discriminatedUnion("regimen", [
 /** The output of the nca Tool. */
 export type NcaOutput = z.output<typeof output>;
 
+/**
+ * The route to analyse with: the one asked for, which must agree with the one
+ * recorded at import, else the recorded one, else extravascular.
+ */
+function routeFor(
+  asked: DoseRoute | undefined,
+  recorded: DoseRoute | null,
+  infusionDuration: number | undefined,
+): DoseRoute {
+  if (asked !== undefined && recorded !== null && asked !== recorded) {
+    throw new Error(
+      `The Dataset records the route ${recorded}; run NCA without a route, or re-import the Dataset with the route ${asked}.`,
+    );
+  }
+  const route = asked ?? recorded ?? "extravascular";
+  const problem = infusionProblem(route, infusionDuration);
+  if (problem !== undefined) throw new Error(problem);
+  return route;
+}
+
+/**
+ * Records below the limit of quantification are stored as concentration 0,
+ * which PKNCA would handle by its own default. Until NCA lets the user choose
+ * a named BLQ rule and records it in the Run (issue #37), it refuses them
+ * rather than apply a rule nobody chose.
+ */
+function refuseBlq(dataset: Dataset): void {
+  const { blq } = summarizeDataset(dataset);
+  if (blq > 0) {
+    throw new Error(
+      `The Dataset has ${String(blq)} ${blq === 1 ? "record" : "records"} below the limit of quantification, and NCA cannot yet handle them by a named BLQ rule. Import the Dataset without them to run NCA now.`,
+    );
+  }
+}
+
 export const nca = defineTool({
   name: "nca",
   description:
     "Non-compartmental analysis of the Project's Dataset with PKNCA, after a single dose or, given the dosing interval tau, at steady state over each subject's last dose. Routes: extravascular, IV bolus and IV infusion. Single dose, per subject: Cmax, Tmax, AUClast, AUCinf, AUC%extrapolated, terminal half-life, λz, CL and Vz (CL/F and Vz/F after extravascular doses). Steady state, per subject: Cmax, Tmax, Cmin, Ctau, AUCtau, Cavg, fluctuation, swing, half-life, λz, accumulation index, CLss and Vz (CLss/F and Vz/F). Both with units, the λz fit (automatic or user-chosen points, adjusted R², number of points, time span) and flags for poor fits; then n, mean, SD, geometric mean, arithmetic and geometric CV%, median and range across subjects.",
-  version: "0.3.0",
+  version: "0.4.0",
   input,
   output,
   async execute(input, { project, r, signal }) {
@@ -242,13 +284,15 @@ export const nca = defineTool({
       return unit;
     };
     const dose = unitOf("AMT");
+    const route = routeFor(input.route, dataset.route, input.infusionDuration);
+    refuseBlq(dataset);
     const units = pkParameterUnits({ time: unitOf("TIME"), concentration: unitOf("DV"), dose });
     const data = Object.fromEntries(NCA_COLUMNS.map((name) => [name, dataset.values[name] ?? []]));
     const raw = await r.call(
       "nca",
       {
         data,
-        route: input.route,
+        route,
         infusionDuration: input.infusionDuration ?? null,
         tau: input.tau ?? null,
         aucMethod: input.aucMethod,
@@ -258,18 +302,18 @@ export const nca = defineTool({
       signal === undefined ? {} : { signal },
     );
     const recorded = {
-      route: input.route,
+      route,
       infusionDuration: input.infusionDuration ?? null,
       aucMethod: input.aucMethod,
     };
-    const perF = input.route === "extravascular";
+    const perF = route === "extravascular";
     const vz = perF ? ("Vz/F" as const) : ("Vz" as const);
     const flaggedOf = (subjects: readonly { flags: readonly string[] }[]) =>
       String(subjects.filter((s) => s.flags.length > 0).length);
-    const route =
-      input.route === "iv-infusion"
+    const described =
+      route === "iv-infusion"
         ? `iv-infusion over ${String(input.infusionDuration)} ${units.time.symbol}`
-        : input.route;
+        : route;
 
     if (input.tau === undefined) {
       const result = engineResult.singleDose.parse(raw);
@@ -293,7 +337,7 @@ export const nca = defineTool({
           subjects: result.subjects,
           summary: result.summary,
         },
-        summary: `Single-dose NCA (${route}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
+        summary: `Single-dose NCA (${described}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
         datasetFingerprint: fingerprint,
       };
     }
@@ -323,7 +367,7 @@ export const nca = defineTool({
         subjects: result.subjects,
         summary: result.summary,
       },
-      summary: `Steady-state NCA (tau ${String(input.tau)} ${units.time.symbol}, ${route}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
+      summary: `Steady-state NCA (tau ${String(input.tau)} ${units.time.symbol}, ${described}, ${input.aucMethod}) for ${String(result.subjects.length)} subjects, ${flaggedOf(result.subjects)} flagged`,
       datasetFingerprint: fingerprint,
     };
   },

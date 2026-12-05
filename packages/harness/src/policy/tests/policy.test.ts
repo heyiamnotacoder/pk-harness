@@ -1,8 +1,15 @@
-// The data boundary (ADR-0002) and the decision function for requested actions.
-import { createToolRegistry, defineTool, type RunRecord } from "@pkh/core";
+// The data boundary (ADR-0002) and Permission Modes (D15, D30, D32).
+import { createToolRegistry, defineTool, type DatasetOrigin, type RunRecord } from "@pkh/core";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { decide, runForAgent, type Decision, type RequestedAction } from "../index.ts";
+import {
+  decide,
+  permittedMode,
+  runForAgent,
+  type Decision,
+  type PermissionMode,
+  type RequestedAction,
+} from "../index.ts";
 
 /** A Tool whose output holds a value the Agent must never see. */
 const lookup = defineTool({
@@ -67,17 +74,71 @@ describe("runForAgent", () => {
   });
 });
 
-describe("decide", () => {
-  const cases: [RequestedAction, Decision["outcome"]][] = [
-    [{ kind: "tool", name: "nca" }, "allow"],
-    [{ kind: "tool", name: "import-dataset" }, "allow"],
-    // No harness action is available yet: read_playbook (M2-6) and run_shell (M2-4) add them.
-    [{ kind: "harness_action", name: "run_shell" }, "deny"],
-    [{ kind: "harness_action", name: "read_playbook" }, "deny"],
+describe("permittedMode", () => {
+  const cases: [PermissionMode, DatasetOrigin | null, PermissionMode][] = [
+    ["strict", null, "strict"],
+    ["strict", "patient-derived", "strict"],
+    ["open", null, "open"],
+    ["open", "public", "open"],
+    ["open", "simulated", "open"],
+    ["open", "patient-derived", "strict"],
   ];
-  test.each(cases)("%o is %s", (action, outcome) => {
-    const decision = decide(action);
+  test.each(cases)("%s with a %s Dataset is %s", (requested, origin, mode) => {
+    expect(permittedMode(requested, origin).mode).toBe(mode);
+  });
+
+  test("a patient-derived Dataset locks the session to Strict, and says why", () => {
+    const permitted = permittedMode("open", "patient-derived");
+    expect(permitted).toMatchObject({ mode: "strict", locked: true });
+    expect(permitted.locked && permitted.reason).toMatch(/patient-derived/);
+  });
+});
+
+describe("decide", () => {
+  const tool: RequestedAction = { kind: "tool", name: "nca", destructive: false };
+  const destructive: RequestedAction = { kind: "tool", name: "delete-run", destructive: true };
+  const shell: RequestedAction = { kind: "harness_action", name: "run_shell", command: "ls" };
+  const playbook: RequestedAction = { kind: "harness_action", name: "read_playbook" };
+
+  // (mode, Dataset Origin, action) → outcome
+  const cases: [PermissionMode, DatasetOrigin | null, RequestedAction, Decision["outcome"]][] = [
+    // Strict: Tools and read_playbook; destructive Tools ask; no shell.
+    ["strict", null, tool, "allow"],
+    ["strict", "public", tool, "allow"],
+    ["strict", "patient-derived", tool, "allow"],
+    ["strict", "public", destructive, "ask"],
+    ["strict", "patient-derived", destructive, "ask"],
+    ["strict", "public", playbook, "allow"],
+    ["strict", "patient-derived", playbook, "allow"],
+    ["strict", null, shell, "deny"],
+    ["strict", "simulated", shell, "deny"],
+    ["strict", "patient-derived", shell, "deny"],
+    // Open: also shell commands, each one asked; destructive Tools still ask (D32).
+    ["open", null, tool, "allow"],
+    ["open", "public", tool, "allow"],
+    ["open", "simulated", destructive, "ask"],
+    ["open", "public", playbook, "allow"],
+    ["open", null, shell, "ask"],
+    ["open", "public", shell, "ask"],
+    ["open", "simulated", shell, "ask"],
+    // Open on a patient-derived Dataset is Strict, whatever the session asked for (D30).
+    ["open", "patient-derived", tool, "allow"],
+    ["open", "patient-derived", destructive, "ask"],
+    ["open", "patient-derived", shell, "deny"],
+  ];
+  test.each(cases)("%s, %s Dataset: %o is %s", (mode, datasetOrigin, action, outcome) => {
+    const decision = decide(action, { mode, datasetOrigin });
     expect(decision.outcome).toBe(outcome);
     if (decision.outcome !== "allow") expect(decision.reason).not.toBe("");
+  });
+
+  test("a shell command denied on a patient-derived Dataset says it is locked", () => {
+    const decision = decide(shell, { mode: "open", datasetOrigin: "patient-derived" });
+    expect(decision.outcome === "deny" && decision.reason).toMatch(/patient-derived/);
+  });
+
+  test("a shell command denied in Strict mode says it needs Open mode", () => {
+    const decision = decide(shell, { mode: "strict", datasetOrigin: "public" });
+    expect(decision.outcome === "deny" && decision.reason).toMatch(/Open mode/);
   });
 });

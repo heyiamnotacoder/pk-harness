@@ -9,6 +9,7 @@ import { INFO, play, ScriptedSession } from "./scripted-session.ts";
 afterEach(cleanup);
 
 const ENTER = "\r";
+const TAB = "\t";
 const ESCAPE = "\u001B";
 
 function open(session: ScriptedSession, props: Partial<ChatProps> = {}) {
@@ -154,7 +155,7 @@ describe("the chat", () => {
           id: "approval-1",
           request: {
             kind: "action",
-            action: { kind: "tool", name: "nca" },
+            action: { kind: "tool", name: "nca", destructive: true },
             reason: "It rewrites results.",
           },
         };
@@ -288,5 +289,100 @@ describe("the chat", () => {
 
     await chat.type("Show me", ENTER);
     await chat.shows(/names the Dataset file dataset\/dataset\.csv/);
+  });
+});
+
+describe("Permission Modes", () => {
+  test("Tab switches between Strict and Open mode, and the status line shows which", async () => {
+    const session = new ScriptedSession([]);
+    const chat = open(session);
+    await chat.shows("Strict mode ·");
+
+    await chat.type("", TAB);
+    await chat.shows("Open mode ·");
+    expect(session.mode).toBe("open");
+    expect(chat.screen()).toMatch(/may also run shell commands/);
+
+    await chat.type("", TAB);
+    await chat.shows("Strict mode ·");
+    expect(session.mode).toBe("strict");
+  });
+
+  test("a patient-derived Project stays in Strict mode, and the chat says why", async () => {
+    const session = new ScriptedSession([]);
+    session.lockReason =
+      "This Project's Dataset is patient-derived, so the session stays in Strict mode.";
+    const chat = open(session);
+
+    await chat.type("", TAB);
+    await chat.shows("Dataset is patient-derived");
+    expect(chat.screen()).toContain("Strict mode ·");
+    expect(session.mode).toBe("strict");
+  });
+
+  test("a lock during a turn shows its reason and the mode becomes Strict", async () => {
+    const session = new ScriptedSession([
+      play([
+        {
+          type: "mode_changed",
+          mode: "strict",
+          cause: "dataset_lock",
+          reason: "The Dataset you just imported is patient-derived.",
+        },
+        { type: "turn_end", reason: "end" },
+      ]),
+    ]);
+    const chat = open(session);
+    await chat.type("", TAB);
+    await chat.shows("Open mode ·");
+
+    await chat.type("Import it", ENTER);
+    await chat.shows("The Dataset you just imported is patient-derived.");
+    await chat.shows("Strict mode ·");
+  });
+
+  test("a shell command shows the command before approval and its exit code and output after", async () => {
+    const session = new ScriptedSession([
+      async function* (self) {
+        yield {
+          type: "tool_call_started",
+          callId: "c1",
+          name: "run_shell",
+          input: { command: "ls" },
+        };
+        yield {
+          type: "approval_requested",
+          id: "approval-1",
+          request: {
+            kind: "action",
+            action: { kind: "harness_action", name: "run_shell", command: "ls" },
+            reason: "Its output goes back to the Agent.",
+          },
+        };
+        await self.next();
+        yield {
+          type: "tool_call_finished",
+          callId: "c1",
+          name: "run_shell",
+          outcome: {
+            kind: "shell",
+            command: "ls",
+            exitCode: 0,
+            stdout: "dataset\npkh-project.json\n",
+            stderr: "",
+          },
+        };
+        yield { type: "turn_end", reason: "end" };
+      },
+    ]);
+    const chat = open(session);
+
+    await chat.type("List the Project", ENTER);
+    await chat.shows("Run this shell command?");
+    expect(chat.screen()).toContain("$ ls");
+    await chat.type("", "y");
+    expect(session.answers).toEqual([{ id: "approval-1", answer: { type: "allow" } }]);
+    await chat.shows("Exit code 0");
+    expect(chat.screen()).toContain("pkh-project.json");
   });
 });

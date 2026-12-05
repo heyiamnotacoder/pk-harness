@@ -2,6 +2,7 @@ export { DatasetError } from "./lib/errors.ts";
 export {
   buildDataset,
   DATASET_ORIGINS,
+  DOSE_ROUTES,
   STANDARD_COLUMNS,
   summarizeDataset,
 } from "./lib/dataset.ts";
@@ -11,9 +12,16 @@ export type {
   DatasetColumn,
   DatasetOrigin,
   DatasetSummary,
+  DoseRoute,
+  SingleDose,
   StandardColumn,
 } from "./lib/dataset.ts";
-export { decodeDataset, encodeDataset, fingerprintDataset } from "./lib/storage.ts";
+export {
+  decodeDataset,
+  decodeDatasetOrigin,
+  encodeDataset,
+  fingerprintDataset,
+} from "./lib/storage.ts";
 export type { EncodedDataset } from "./lib/storage.ts";
 export { fingerprintFile, readTable } from "./lib/table.ts";
 export type { Table } from "./lib/table.ts";
@@ -27,3 +35,7 @@ export type {
   SuspectedIdentifier,
 } from "./lib/plan.ts";
 export type { DateOrder } from "./lib/calendar.ts";
+export { BLQ_MARKERS } from "./lib/blq.ts";
+export type { BlqOptions } from "./lib/blq.ts";
+export { suggestMapping } from "./lib/suggest.ts";
+export type { MappingSuggestion } from "./lib/suggest.ts";
