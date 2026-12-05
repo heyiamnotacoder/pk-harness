@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Project, RunRecord, ToolRunner } from "@pkh/core";
 import { expect, test } from "vitest";
-import { measureResponseTimes, type BenchmarkDataset } from "../index.ts";
+import { measureResponseTimes, type BenchmarkDataset, type RunnerKind } from "../index.ts";
 
 const R = { version: "4.4.1", packages: { PKNCA: "0.12.1" } };
 
@@ -44,9 +44,10 @@ function fakes() {
     clock += ms;
     return Promise.resolve();
   };
-  const createRunner = ({ warm }: { warm: boolean }): ToolRunner => {
-    const n = `${String(++runners)}${warm ? " warm" : ""}`;
-    let ncaRuns = warm ? 1 : 0;
+  const createRunner = (kind: RunnerKind): ToolRunner => {
+    const n = `${String(++runners)}${kind === "warm" ? " warm" : ""}`;
+    // A warm runner's R has started before it is asked for anything.
+    let rStarted = kind === "warm";
     return {
       run(project, tool) {
         log.push(`${n}: ${tool}`);
@@ -54,7 +55,8 @@ function fakes() {
           clock += 50;
           return Promise.resolve(record(project, tool, { subjects: 12, observations: 132 }));
         }
-        clock += ncaRuns++ === 0 ? 1000 : 100;
+        clock += rStarted ? 100 : 1000;
+        rStarted = true;
         return Promise.resolve(record(project, tool, {}));
       },
       close() {
@@ -120,8 +122,8 @@ test("cold samples start R for each NCA; background samples are a warm runner's 
 test("a failed NCA Run stops the benchmark rather than being timed", async () => {
   const workspace = await mkdtemp(join(tmpdir(), "pkh-response-time-"));
   const { createRunner, now } = fakes();
-  const failing = (options: { warm: boolean }): ToolRunner => {
-    const runner = createRunner(options);
+  const failing = (kind: RunnerKind): ToolRunner => {
+    const runner = createRunner(kind);
     return {
       ...runner,
       async run(project, tool, input) {

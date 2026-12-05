@@ -15,12 +15,11 @@ engine_methods <- list(
 engine_packages <- c("pkharness", "PKNCA", "jsonlite")
 
 engine_versions <- function() {
-  packages <- engine_packages
   list(
     r = as.character(getRversion()),
     packages = stats::setNames(
-      lapply(packages, function(p) as.character(utils::packageVersion(p))),
-      packages
+      lapply(engine_packages, function(p) as.character(utils::packageVersion(p))),
+      engine_packages
     )
   )
 }

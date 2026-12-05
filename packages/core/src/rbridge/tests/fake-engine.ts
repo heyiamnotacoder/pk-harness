@@ -6,7 +6,8 @@
 //   crash  → exits without answering
 //   noisy  → prints a stray line on stdout before answering
 //   pid    → returns its process id
-// FAKE_ENGINE_START=fail makes it exit before sending "ready".
+// FAKE_ENGINE_START=fail makes it exit before sending "ready"; =slow makes it
+// wait 10 s before sending it.
 // FAKE_ENGINE_STARTS=<file> makes it append its process id to that file as it starts.
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -21,7 +22,9 @@ if (process.env.FAKE_ENGINE_START === "fail") {
 }
 
 const send = (message: unknown) => process.stdout.write(`${JSON.stringify(message)}\n`);
-send({ ready: { r: "4.9.9", packages: { pkharness: "0.0.1" } } });
+const ready = () => send({ ready: { r: "4.9.9", packages: { pkharness: "0.0.1" } } });
+if (process.env.FAKE_ENGINE_START === "slow") setTimeout(ready, 10_000);
+else ready();
 
 createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params } = JSON.parse(line) as {

@@ -92,6 +92,16 @@ describe("an R session", () => {
   });
 });
 
+/** Whether a process is running. */
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 describe("a warm R session", () => {
   /** A warm session on the fake engine, and the process ids of the engines it started. */
   async function warm(options: Partial<RSessionOptions> = {}, env: NodeJS.ProcessEnv = {}) {
@@ -142,9 +152,23 @@ describe("a warm R session", () => {
     const hung = session.call("hang", {});
     const closed = session.close();
     await expect(hung).rejects.toThrow(RTimeoutError);
+    await expect(hung).rejects.not.toThrow(/new R/);
     await closed;
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(started()).toHaveLength(1);
+  });
+
+  test("stops an R that is still starting when closed, rather than waiting for it", async () => {
+    const { session, started } = await warm({}, { FAKE_ENGINE_START: "slow" });
+    await vi.waitFor(() => {
+      expect(started()).toHaveLength(1);
+    });
+    const before = Date.now();
+    await session.close();
+    expect(Date.now() - before).toBeLessThan(2000);
+    await vi.waitFor(() => {
+      expect(running(started()[0] ?? 0)).toBe(false);
+    });
   });
 
   test("does not start again by itself when R cannot start", async () => {

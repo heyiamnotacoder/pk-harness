@@ -2,7 +2,12 @@
 // core's Tool runner, the results file that records them with the machine and
 // versions, and the summary that judges them against the spec's target.
 export { BENCHMARK_DATASETS, type BenchmarkDataset } from "./lib/datasets.ts";
-export { measureResponseTimes, type MeasureOptions, type Measured } from "./lib/measure.ts";
+export {
+  measureResponseTimes,
+  type MeasureOptions,
+  type Measured,
+  type RunnerKind,
+} from "./lib/measure.ts";
 export {
   readResponseTimes,
   RESPONSE_TIME_FORMAT,

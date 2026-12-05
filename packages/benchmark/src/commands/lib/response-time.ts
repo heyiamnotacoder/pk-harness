@@ -77,7 +77,7 @@ async function run(args: readonly string[], io: BenchmarkIo): Promise<number> {
       repeats,
       root: REPOSITORY,
       workspace,
-      createRunner: ({ warm }) => createRunner({ r: { warm } }),
+      createRunner: (kind) => createRunner({ r: { warm: kind === "warm" } }),
       onSample: (dataset, mode, ms) => {
         io.stdout(`${dataset} ${mode}: ${(ms / 1000).toFixed(2)} s\n`);
       },

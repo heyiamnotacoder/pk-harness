@@ -79,10 +79,10 @@ export class RMethodError extends RBridgeError {
   override readonly name = "RMethodError";
 }
 
-const DEFAULT_ARGS = ["--no-echo", "--no-restore", "-e", "pkharness::serve()"];
-const WARM_ARGS = ["--no-echo", "--no-restore", "-e", "pkharness::serve(warm = TRUE)"];
-/** Ends the first line of the error of a call that stopped a warm session's R. */
-const RESTARTING = "; a new R is starting for the next call";
+const rscriptArgs = (expression: string) => ["--no-echo", "--no-restore", "-e", expression];
+const DEFAULT_ARGS = rscriptArgs("pkharness::serve()");
+/** A warm engine loads its packages before it says it is ready. */
+const WARM_ARGS = rscriptArgs("pkharness::serve(warm = TRUE)");
 const STDERR_KEPT = 4000;
 const DOCTOR_HINT = "Run `pkh doctor` to check your R setup.";
 
@@ -116,7 +116,6 @@ class EngineProcess {
   constructor(options: RSessionOptions) {
     const command = options.command ?? "Rscript";
     const args = options.args ?? (options.warm === true ? WARM_ARGS : DEFAULT_ARGS);
-    const restarting = options.warm === true ? RESTARTING : "";
     this.ready = new Promise<REngineVersions>((resolve, reject) => {
       this.#onReady = { resolve, reject };
     });
@@ -147,7 +146,7 @@ class EngineProcess {
       const detail = lastWords === "" ? "" : `\nR said:\n${lastWords}`;
       this.#fail(
         this.#onReady === undefined
-          ? new REngineError(`R stopped unexpectedly (${how})${restarting}.${detail}`)
+          ? new REngineError(`R stopped unexpectedly (${how}).${detail}`)
           : new REngineError(
               `The pkharness R engine failed to start (${how}).${detail}\n${DOCTOR_HINT}`,
             ),
@@ -157,6 +156,11 @@ class EngineProcess {
 
   get alive(): boolean {
     return !this.#exited;
+  }
+
+  /** Running but not yet ready: R is still starting or loading its packages. */
+  get starting(): boolean {
+    return !this.#exited && this.#onReady !== undefined;
   }
 
   send(id: number, method: string, params: unknown): Promise<Answer> {
@@ -226,8 +230,6 @@ class EngineProcess {
 class ChildRSession implements RSession {
   readonly #options: RSessionOptions;
   readonly #warm: boolean;
-  /** How a call that stops R ends its message's first line. */
-  readonly #restarting: string;
   #engine: EngineProcess | undefined;
   #queue: Promise<unknown> = Promise.resolve();
   #nextId = 1;
@@ -237,7 +239,6 @@ class ChildRSession implements RSession {
   constructor(options: RSessionOptions) {
     this.#options = options;
     this.#warm = options.warm === true;
-    this.#restarting = this.#warm ? RESTARTING : "";
     if (this.#warm) this.#warmUp();
   }
 
@@ -260,12 +261,12 @@ class ChildRSession implements RSession {
       const timer = setTimeout(() => {
         engine.kill(
           new RTimeoutError(
-            `R took longer than ${String(timeoutMs / 1000)} s on "${method}" and was stopped${this.#restarting}.`,
+            `R took longer than ${String(timeoutMs / 1000)} s on "${method}" and was stopped.`,
           ),
         );
       }, timeoutMs);
       const onAbort = () => {
-        engine.kill(new RCancelledError(`The "${method}" call was cancelled${this.#restarting}.`));
+        engine.kill(new RCancelledError(`The "${method}" call was cancelled.`));
       };
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
@@ -274,21 +275,32 @@ class ChildRSession implements RSession {
           throw new RMethodError(`R reported an error in "${method}": ${response.error.message}`);
         }
         return response.result ?? null;
+      } catch (error) {
+        // The call stopped a warm session's R: start the next one now, and say so.
+        if (this.#warm && !engine.alive && !this.#closed && error instanceof Error) {
+          this.#warmUp();
+          throw restarting(error);
+        }
+        throw error;
       } finally {
         clearTimeout(timer);
         signal?.removeEventListener("abort", onAbort);
-        // The call stopped R (its error says a new one is starting): start it now.
-        if (this.#warm && !engine.alive) this.#warmUp();
       }
     });
   }
 
   async close(): Promise<void> {
     this.#closed = true;
-    await this.#queue.catch(() => undefined);
-    const engine = this.#engine;
-    this.#engine = undefined;
-    await engine?.stop();
+    // An R still starting (in the background, for a warm session) is not waited for.
+    if (this.#engine?.starting === true) {
+      this.#engine.kill(new REngineError("R was stopped while starting: the session closed."));
+    }
+    // Queued, so a call made after close is not stopped by it.
+    await this.#serialize(async () => {
+      const engine = this.#engine;
+      this.#engine = undefined;
+      await engine?.stop();
+    });
   }
 
   async #start(): Promise<REngineVersions> {
@@ -328,7 +340,20 @@ class ChildRSession implements RSession {
   }
 }
 
-/** Create a session with the pkharness R engine. R starts on the first call. */
+/**
+ * The error of a call that stopped R, saying that a new R is starting: the
+ * first line, which a failed Run takes as its summary, gains the note.
+ */
+function restarting(error: Error): Error {
+  const [first = "", ...rest] = error.message.split("\n");
+  error.message = [
+    `${first.replace(/\.$/, "")}; a new R is starting for the next call.`,
+    ...rest,
+  ].join("\n");
+  return error;
+}
+
+/** Create a session with the pkharness R engine. R starts on the first call, or at once when warm. */
 export function createRSession(options: RSessionOptions = {}): RSession {
   return new ChildRSession(options);
 }
