@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DOSE_ROUTES, type DoseRoute } from "../../dataset/index.ts";
+import { DOSE_ROUTES, type Dataset, type DoseRoute } from "../../dataset/index.ts";
 import { pkParameterUnits } from "../../units/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { blqHandling, blqRuleFor, blqRuleInput, recordedBlqRule } from "./nca-blq.ts";
@@ -47,6 +47,15 @@ const STEADY_STATE_PARAMETERS = [
   "cl",
   "vz",
 ] as const;
+
+/** The Dataset's records as R's NCA reads them: one array per column, BLQ and LLOQ where present. */
+export function ncaRecords(dataset: Dataset): Record<string, readonly (number | null)[]> {
+  const columns = [
+    ...NCA_COLUMNS,
+    ...BLQ_COLUMNS.filter((name) => dataset.values[name] !== undefined),
+  ];
+  return Object.fromEntries(columns.map((name) => [name, dataset.values[name] ?? []]));
+}
 
 /** An infusion needs its duration, and only an infusion takes one. */
 function infusionProblem(route: DoseRoute, infusionDuration: number | undefined) {
@@ -275,15 +284,10 @@ export const nca = defineTool({
     const route = routeFor(input.route, dataset.route, input.infusionDuration);
     const blqRule = blqRuleFor(input.blqRule, dataset);
     const units = pkParameterUnits({ time: unitOf("TIME"), concentration: unitOf("DV"), dose });
-    const columns = [
-      ...NCA_COLUMNS,
-      ...BLQ_COLUMNS.filter((name) => dataset.values[name] !== undefined),
-    ];
-    const data = Object.fromEntries(columns.map((name) => [name, dataset.values[name] ?? []]));
     const raw = await r.call(
       "nca",
       {
-        data,
+        data: ncaRecords(dataset),
         route,
         infusionDuration: input.infusionDuration ?? null,
         tau: input.tau ?? null,

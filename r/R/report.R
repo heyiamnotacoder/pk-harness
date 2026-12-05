@@ -1,9 +1,10 @@
 # Concentration–time plots for a report.
 #
 # params:
-#   records  the Dataset's ID, TIME, DV, EVID, MDV and (when it has one) BLQ
-#            columns, one JSON array per column, in record order. Observations
-#            are the rows with EVID 0 and MDV 0.
+#   data     the Dataset's records as the `nca` method takes them (nca_rows in
+#            nca.R): ID, TIME, DV, AMT, EVID and MDV, and BLQ and LLOQ when the
+#            Dataset has BLQ records. Observations are the rows with EVID 0 and
+#            MDV 0.
 #   units    {time, concentration}: unit symbols for the axes.
 #
 # Returns two SVG plots as text, each with a linear and a logarithmic panel:
@@ -11,7 +12,7 @@
 # arithmetic mean concentration at each sampling time with bars of one SD.
 # BLQ records are left out, and zeros are left out of the logarithmic panels.
 concentration_plots <- function(params) {
-  observations <- report_observations(params$records)
+  observations <- report_observations(params$data)
   labels <- list(
     x = sprintf("Time (%s)", params$units$time),
     y = sprintf("Concentration (%s)", params$units$concentration)
@@ -22,20 +23,9 @@ concentration_plots <- function(params) {
   )
 }
 
-report_numbers <- function(values) {
-  as.numeric(vapply(values, function(v) if (is.null(v)) NA_real_ else as.numeric(v), numeric(1)))
-}
-
 # Observations with a measured concentration, not BLQ.
-report_observations <- function(records) {
-  columns <- c("ID", "TIME", "DV", "EVID", "MDV")
-  missing <- setdiff(columns, names(records))
-  if (length(missing) > 0L) {
-    stop(sprintf("concentration_plots: the Dataset lacks column(s) %s.", paste(missing, collapse = ", ")))
-  }
-  rows <- as.data.frame(lapply(stats::setNames(columns, columns), function(c) report_numbers(records[[c]])))
-  blq <- report_numbers(records$BLQ)
-  rows$BLQ <- if (length(blq) == nrow(rows)) blq else rep(0, nrow(rows))
+report_observations <- function(data) {
+  rows <- nca_rows(data)
   keep <- rows$EVID == 0 & rows$MDV == 0 & !is.na(rows$DV) & (is.na(rows$BLQ) | rows$BLQ != 1)
   rows[keep, c("ID", "TIME", "DV")]
 }

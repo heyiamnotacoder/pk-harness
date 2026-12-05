@@ -76,9 +76,9 @@ Commands:
       --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
                            the (last) dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.
-  report [run]           Build the report of an nca Run (default: the latest that succeeded) in
-                         Markdown and as one self-contained HTML file with its plots, under
-                         reports/. Every number in it is filled in from the Run.
+  report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
+                         and as one self-contained HTML file with its plots, under reports/.
+                         Every number in it is filled in from the Run.
   doctor                 Check R, the compiler and the pinned R packages, and offer to fix them.
       -y, --yes            Apply the offered fixes without asking.
   login <service>        Sign in to an AI provider, saved outside any Project:
@@ -156,12 +156,16 @@ async function init(args: readonly string[], io: CliIo): Promise<number> {
   return 0;
 }
 
-/** `pkh report [run]`: the nca Run to report, or the latest one. */
-function parseReportOptions(args: readonly string[]): { run?: string } {
+/** `pkh report <run>`: the nca Run to report. */
+function parseReportOptions(args: readonly string[]): { run: string } {
   const { positionals } = parseArgs({ args: [...args], options: {}, allowPositionals: true });
   const [run, ...extra] = positionals;
-  if (extra.length > 0) throw new UsageError("pkh report takes at most one Run id.");
-  return run === undefined ? {} : { run };
+  if (run === undefined || extra.length > 0) {
+    throw new UsageError(
+      "pkh report takes the id of the nca Run to report, such as `pkh report 0002`; `pkh nca` prints it.",
+    );
+  }
+  return { run };
 }
 
 async function runTool(toolName: string, input: unknown, io: CliIo): Promise<number> {

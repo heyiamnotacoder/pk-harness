@@ -83,15 +83,20 @@ describe.runIf(inject("rAvailable"))("the NCA report", () => {
 
   beforeAll(async () => {
     project = await projectWith(runner, await writeDataset(subjects));
-    nca = await succeeded(runner.run(project, "nca", { blqRule: "zero-then-missing" }));
-    report = await succeeded(runner.run(project, "report", {}));
+    nca = await succeeded(
+      runner.run(project, "nca", {
+        blqRule: "zero-then-missing",
+        lambdaZPoints: [{ id: 3, times: [6, 8, 12] }],
+      }),
+    );
+    report = await succeeded(runner.run(project, "report", { run: nca.id }));
     markdown = await read(project, `reports/nca-${nca.id}.md`);
     html = await read(project, `reports/nca-${nca.id}.html`);
   });
 
-  test("is built as a Run from the latest nca Run, writing Markdown, HTML and plots", () => {
+  test("is built as a Run that names the nca Run, writing Markdown, HTML and plots", () => {
     expect(report.tool.name).toBe("report");
-    expect(report.input).toEqual({});
+    expect(report.input).toEqual({ run: nca.id });
     expect(report.output).toMatchObject({
       source: { run: nca.id, tool: "nca", toolVersion: nca.tool.version },
       files: {
@@ -156,6 +161,9 @@ describe.runIf(inject("rAvailable"))("the NCA report", () => {
     expect(markdown).toContain(`BLQ rule: zero-then-missing: ${output.blqRule.description}`);
     expect(markdown).toContain(`Dataset fingerprint: ${String(nca.datasetFingerprint)}`);
     expect(markdown).toContain(`Subject 2: lambda-z-not-estimated`);
+    expect(markdown).toContain(
+      "except on the points the user chose (times after the dose): subject 3 at 6, 8, 12 h",
+    );
     expect(markdown).toContain(`- PKNCA ${String(nca.versions.r?.packages.PKNCA)}`);
     expect(markdown).toContain(`- pk-harness ${nca.versions.pkh}`);
     expect(markdown).toMatch(/\| CL\/F \(L\/h\) \| 2 \|/);
@@ -190,7 +198,7 @@ describe.runIf(inject("rAvailable"))("the NCA report", () => {
 });
 
 describe.runIf(inject("rAvailable"))("the steady-state NCA report", () => {
-  test("reports the dosing interval and the steady-state parameters", async () => {
+  test("reports the dosing interval, the infusion and the steady-state parameters", async () => {
     const project = await projectWith(
       runner,
       await writeDataset([
@@ -209,11 +217,15 @@ describe.runIf(inject("rAvailable"))("the steady-state NCA report", () => {
         },
       ]),
     );
-    const nca = await succeeded(runner.run(project, "nca", { tau: 12 }));
+    const nca = await succeeded(
+      runner.run(project, "nca", { tau: 12, route: "iv-infusion", infusionDuration: 0.5 }),
+    );
     await succeeded(runner.run(project, "report", { run: nca.id }));
     const markdown = await read(project, `reports/nca-${nca.id}.md`);
 
     expect(markdown).toContain("dosing interval τ 12 h");
+    expect(markdown).toContain("Route: iv-infusion, each infusion over 0.5 h");
+    expect(markdown).toMatch(/\| CLss \(L\/h\) \|/);
     expect(markdown).toMatch(/\| AUCτ \(/);
     expect(markdown).toContain("Accumulation index");
   });

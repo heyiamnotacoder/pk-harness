@@ -153,6 +153,20 @@ describe("a report template", () => {
     );
   });
 
+  test("refuses digits of any script, but not labels such as R² and t½", () => {
+    const arabic: ReportTemplate = {
+      title: ["Report"],
+      blocks: [{ kind: "paragraph", content: ["Cmax ١٢"] }],
+    };
+    const labels: ReportTemplate = {
+      title: ["Report"],
+      blocks: [{ kind: "paragraph", content: ["Adjusted R², t½"] }],
+    };
+
+    expect(() => fillReport(arabic, [run])).toThrow(ReportError);
+    expect(() => fillReport(labels, [run])).not.toThrow();
+  });
+
   test.each([
     [ref("0009", "id"), /no Run 0009/],
     [ref("0003", "output", "subjects", 5, "cmax"), /Run 0003 has no output\.subjects\.5\.cmax/],

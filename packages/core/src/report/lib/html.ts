@@ -1,5 +1,5 @@
 import type { Block } from "./template.ts";
-import { plainText, ReportError, type FilledReport, type Piece } from "./fill.ts";
+import { describePath, plainText, ReportError, type FilledReport, type Piece } from "./fill.ts";
 
 const ENTITIES: Record<string, string> = {
   "&": "&amp;",
@@ -19,7 +19,7 @@ function inline(pieces: readonly Piece[]): string {
   return pieces
     .map((piece) => {
       if (piece.kind === "text") return escape(piece.text);
-      const where = `Run ${piece.run}: ${piece.path.map(String).join(".")}`;
+      const where = `Run ${piece.run}: ${describePath(piece.path)}`;
       const key = piece.show === "key";
       return `<span class="ref" data-run="${escape(piece.run)}" data-path="${escape(pointer(piece.path))}"${key ? ' data-show="key"' : ""} title="${escape(key ? `${where} (name)` : where)}">${escape(piece.text)}</span>`;
     })

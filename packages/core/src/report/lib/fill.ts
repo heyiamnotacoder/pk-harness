@@ -39,10 +39,11 @@ const significant = new Intl.NumberFormat("en", {
 function show(value: number | string | null): string {
   if (value === null) return "NC";
   if (typeof value === "string") return value;
-  return Number.isInteger(value) ? String(value) : significant.format(value);
+  return Number.isSafeInteger(value) ? String(value) : significant.format(value);
 }
 
-const describePath = (path: readonly PathStep[]) => path.map(String).join(".");
+/** A path as people read it, such as `output.summary.cmax.mean`. */
+export const describePath = (path: readonly PathStep[]) => path.map(String).join(".");
 
 function resolve(reference: Reference, runs: ReadonlyMap<string, RunRecord>): FilledValue {
   const record = runs.get(reference.run);
@@ -106,7 +107,7 @@ export function fillReport(template: ReportTemplate, runs: readonly RunRecord[])
   const fill = (content: readonly Inline[]): Piece[] =>
     content.map((inline) => {
       if (typeof inline === "string") {
-        if (/[0-9]/.test(inline)) {
+        if (/\p{Nd}/u.test(inline)) {
           throw new ReportError(
             `The report template's text "${inline}" holds a digit. Every number in a report must be a reference to a Run output.`,
           );
