@@ -55,6 +55,11 @@ export class GitRepository {
     await this.#git("clean", "--force", "--quiet", "--", ...paths).catch(() => undefined);
   }
 
+  /** Take these paths out of the index again, as in the last commit; best effort. */
+  async unstage(paths: readonly string[]): Promise<void> {
+    await this.#git("reset", "--quiet", "--", ...paths).catch(() => undefined);
+  }
+
   /** The latest commit that added `path`, or null if none did. */
   async commitAdding(path: string): Promise<string | null> {
     const out = await this.#git(

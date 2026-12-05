@@ -25,6 +25,8 @@ export const TEST_INFO: ConnectionInfo = {
   credential: "api_key",
   // $0.002 for each request's 1000 input and 100 output tokens.
   price: { input: 1, output: 10, cacheRead: 0.1, cacheWrite: 1.25 },
+  // Never compacted: its conversations are short.
+  contextWindow: 1_000_000,
 };
 
 /** A connection that answers request number `n` (from 0) with `script(request, n)`. */

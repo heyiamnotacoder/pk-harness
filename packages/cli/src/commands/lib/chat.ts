@@ -10,6 +10,7 @@ import {
   fileSettingsStore,
   loadPlaybooks,
   openSession,
+  readTranscript,
   type Playbooks,
   type Settings,
 } from "@pkh/harness";
@@ -29,11 +30,15 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
       "language-model": { type: "string" },
       "base-url": { type: "string" },
       "spending-limit": { type: "string" },
+      resume: { type: "string" },
     },
   });
   const spendingLimit = parseSpendingLimit(values["spending-limit"]);
 
   const project = await openProject(io.cwd);
+  // Read before anything else, so a wrong id fails at once.
+  const resume =
+    values.resume === undefined ? undefined : await readTranscript(project, values.resume);
   if (io.terminal === undefined) {
     io.stderr(
       "The chat needs an interactive terminal. To run a Tool without it, use pkh <command> (see pkh --help).\n",
@@ -83,11 +88,17 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
       tools,
       playbooks,
       ...(spendingLimit === undefined ? {} : { spendingLimit }),
+      ...(resume === undefined ? {} : { resume }),
     });
-    await runChat(
-      { session, connection: connection.info, projectRoot: project.root, describePreview },
-      io.terminal,
-    );
+    try {
+      await runChat(
+        { session, connection: connection.info, projectRoot: project.root, describePreview },
+        io.terminal,
+      );
+    } finally {
+      // Commits the transcript with its closing record (D33).
+      await session.close();
+    }
   } finally {
     await runner.close();
   }

@@ -7,6 +7,7 @@ import { configDirectory, readJsonFile, writePrivateJsonFile } from "./lib/confi
 import type { Price } from "./contract.ts";
 import type { ConnectionConfig } from "./lib/config.ts";
 import type { PriceTable } from "./lib/prices.ts";
+import type { ContextWindowTable } from "./lib/context-windows.ts";
 import { COMPATIBLE_SERVICES, type CompatibleServiceId } from "./lib/services.ts";
 
 const price = z
@@ -42,12 +43,16 @@ const settingsFile = z.object({
   version: z.literal(1),
   /** Prices by service and language model (`*` for any), taking precedence over the built-in ones. */
   prices: z.record(z.string(), z.record(z.string(), price)).optional(),
+  /** Context windows in input tokens by service and language model (`*` for any), over the built-in ones. */
+  contextWindows: z.record(z.string(), z.record(z.string(), z.int().positive())).optional(),
   connection: connection.optional(),
 });
 
 /** The user's settings. */
 export interface Settings {
   readonly prices?: PriceTable;
+  /** Context windows, overriding or adding to the built-in ones (compaction, D31). */
+  readonly contextWindows?: ContextWindowTable;
   /** The provider and language model of the last chat, used when `pkh` names none. */
   readonly connection?: ConnectionConfig;
 }
@@ -79,9 +84,10 @@ export function fileSettingsStore(file: string = defaultSettingsFile()): Setting
           `${file} is not a pk-harness settings file:\n${z.prettifyError(parsed.error)}`,
         );
       }
-      const { prices, connection } = parsed.data;
+      const { prices, contextWindows, connection } = parsed.data;
       return {
         ...(prices === undefined ? {} : { prices }),
+        ...(contextWindows === undefined ? {} : { contextWindows }),
         ...(connection === undefined ? {} : { connection: withoutUndefined(connection) }),
       };
     },

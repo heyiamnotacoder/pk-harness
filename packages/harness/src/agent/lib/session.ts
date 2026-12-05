@@ -22,7 +22,17 @@ import {
   type ToolDefinition,
   type ToolResult,
 } from "../../providers/index.ts";
-import { systemPrompt, SYSTEM_PROMPT_VERSION } from "../../conversation/index.ts";
+import {
+  contextTokens,
+  estimateTokens,
+  nearContextWindow,
+  projectState,
+  startTranscript,
+  systemPrompt,
+  SYSTEM_PROMPT_VERSION,
+  type Transcript,
+  type TranscriptWriter,
+} from "../../conversation/index.ts";
 import type { PlaybookRead, Playbooks } from "../../playbooks/index.ts";
 import {
   decide,
@@ -35,6 +45,7 @@ import {
 import { checkProvenance, classifyShellCommand } from "../../provenance/index.ts";
 import type {
   ApprovalAnswer,
+  ApprovalAnswered,
   ApprovalRequest,
   ModeEvent,
   SessionEvent,
@@ -62,6 +73,11 @@ export interface SessionOptions {
   readonly playbooks: Playbooks;
   /** The most the session may spend, in US dollars. */
   readonly spendingLimit?: number;
+  /**
+   * A saved transcript to continue: the session starts with its conversation
+   * (`readTranscript`), and its own transcript names the one it resumed.
+   */
+  readonly resume?: Transcript;
 }
 
 /** A conversation with the Agent about one Project. */
@@ -97,6 +113,14 @@ export interface Session {
   readonly systemPromptVersion: string;
   /** Each Playbook the Agent has read, once, in the order first read, for the transcript (D33). */
   readonly playbooksRead: readonly PlaybookRead[];
+  /**
+   * The session's transcript (D33), saved to the Project as
+   * `transcripts/<id>.jsonl` and committed at each turn's end, at each
+   * compaction and on `close`. A session without a turn saves none.
+   */
+  readonly transcriptId: string;
+  /** End the session: record the Playbooks read and the usage, and commit the transcript. */
+  close(): Promise<void>;
 }
 
 export function openSession(options: SessionOptions): Session {
@@ -145,12 +169,64 @@ class AgentSession implements Session {
   #approval: OpenApproval | undefined;
   #approvalCount = 0;
   #warnedUnenforceable = false;
+  #warnedNoContextWindow = false;
+  readonly #transcript: TranscriptWriter;
+  /** Turns sent so far; a session without one saves no transcript. */
+  #turns = 0;
+  #closed = false;
+  /** Where the running turn starts in the conversation: compaction keeps it and what follows. */
+  #turnStart = 0;
+  /** How many messages before the turn are a Project State summary rather than earlier turns: 0 or 1. */
+  #summaryLength = 0;
+  /** The tokens the conversation held at the last request, measured from its usage. */
+  #lastContextTokens: number | undefined;
 
   constructor(options: SessionOptions) {
     this.#options = options;
     this.#toolLists = toolLists(options.tools, options.playbooks);
     this.#usage = new UsageCounter(options.connection.info.price);
     this.#spendingLimit = options.spendingLimit;
+    const { provider, service, languageModel, credential } = options.connection.info;
+    this.#transcript = startTranscript(options.project, {
+      provider,
+      service,
+      languageModel,
+      credential,
+      systemPromptVersion: SYSTEM_PROMPT_VERSION,
+      permissionMode: this.#mode,
+      resumedFrom: options.resume?.id ?? null,
+    });
+    if (options.resume !== undefined) this.#resume(options.resume);
+  }
+
+  /**
+   * Start from a saved conversation. The new transcript repeats it, a summary
+   * as a compaction, so it stands on its own; and the conversation is measured
+   * against the context window before the first request.
+   */
+  #resume({ messages, summarized }: Transcript): void {
+    const [first, ...rest] = messages;
+    if (summarized && first?.role === "user") {
+      this.#messages.push(first);
+      this.#transcript.compaction(first.text, 0);
+      this.#summaryLength = 1;
+      for (const message of rest) this.#push(message);
+    } else {
+      for (const message of messages) this.#push(message);
+    }
+    this.#lastContextTokens = estimateTokens({ system: "", messages, tools: [] });
+  }
+
+  get transcriptId(): string {
+    return this.#transcript.id;
+  }
+
+  async close(): Promise<void> {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.cancel();
+    if (this.#turns === 0) return;
+    await this.#transcript.close({ playbooksRead: this.playbooksRead, usage: this.usage });
   }
 
   get usage(): SessionUsage {
@@ -178,15 +254,56 @@ class AgentSession implements Session {
     if (mode === "open") {
       const permitted = permittedMode(mode, await readDatasetOrigin(this.#options.project));
       if (permitted.locked) {
-        return { type: "mode_refused", requested: mode, reason: permitted.reason };
+        return this.#record({ type: "mode_refused", requested: mode, reason: permitted.reason });
       }
     }
     this.#mode = mode;
-    return { type: "mode_changed", mode, cause: "user" };
+    return this.#record({ type: "mode_changed", mode, cause: "user" });
   }
 
   send(text: string): AsyncIterable<SessionEvent> {
-    return this.#turnEvents(text);
+    return this.#recorded(this.#turnEvents(text));
+  }
+
+  /** Record what the session reports outside a turn's stream, and return it. */
+  #record(event: ModeEvent): ModeEvent {
+    this.#transcript.event(event);
+    return event;
+  }
+
+  /**
+   * The turn's events, each recorded in the transcript but the streamed text
+   * (the assistant message holds it), and the transcript saved before `turn_end`.
+   */
+  async *#recorded(events: AsyncIterable<SessionEvent>): AsyncGenerator<SessionEvent> {
+    for await (const event of events) {
+      if (event.type !== "text") this.#transcript.event(event);
+      if (event.type === "turn_end") {
+        const failure = await this.#save();
+        if (failure !== undefined) yield failure;
+      }
+      yield event;
+    }
+  }
+
+  /** Commit the transcript so far; a failure is a warning, and the next save tries again. */
+  async #save(): Promise<SessionEvent | undefined> {
+    try {
+      await this.#transcript.save();
+      return undefined;
+    } catch (error) {
+      return {
+        type: "warning",
+        code: "transcript_not_saved",
+        message: `The transcript could not be saved to the Project (${error instanceof Error ? error.message : String(error)}). It is saved again at the next turn's end.`,
+      };
+    }
+  }
+
+  /** Add a message to the conversation and the transcript, with the language model that wrote it. */
+  #push(message: Message, languageModel?: string): void {
+    this.#messages.push(message);
+    this.#transcript.message(message, languageModel);
   }
 
   cancel(): void {
@@ -208,6 +325,8 @@ class AgentSession implements Session {
     if (answer.type === "raise_limit" && !(Number.isFinite(answer.limit) && answer.limit > 0)) {
       throw new Error(`A spending limit must be a positive number of US dollars.`);
     }
+    const answered: ApprovalAnswered = { type: "approval_answered", id: requestId, answer };
+    this.#transcript.event(answered);
     approval.resolve(answer);
   }
 
@@ -215,6 +334,7 @@ class AgentSession implements Session {
     if (this.#turnAbort !== undefined) {
       throw new Error("A turn is already running: read it to its turn_end, or cancel it.");
     }
+    if (this.#closed) throw new Error("The session is closed.");
     const controller = new AbortController();
     this.#turnAbort = controller;
     try {
@@ -227,7 +347,18 @@ class AgentSession implements Session {
           message: `The price of ${languageModel} at ${service} is unknown, so only tokens are counted and the spending limit cannot be enforced. Add its price to your pk-harness settings to enforce it.`,
         };
       }
-      this.#messages.push({ role: "user", text });
+      if (this.#options.connection.info.contextWindow === null && !this.#warnedNoContextWindow) {
+        this.#warnedNoContextWindow = true;
+        const { service, languageModel } = this.#options.connection.info;
+        yield {
+          type: "warning",
+          code: "context_window_unknown",
+          message: `The context window of ${languageModel} at ${service} is unknown, so a long conversation is not compacted and may fail once it outgrows it. Add its context window to your pk-harness settings to compact it in time.`,
+        };
+      }
+      this.#turns += 1;
+      this.#turnStart = this.#messages.length;
+      this.#push({ role: "user", text });
       this.#turnText = "";
       let reason: TurnEndReason;
       try {
@@ -265,6 +396,7 @@ class AgentSession implements Session {
         return isCancelled(signal) ? "cancelled" : "spending_limit";
       }
 
+      yield* this.#compactIfNeeded();
       const { mode } = yield* this.#policyContext();
       let turn: AssistantTurn | undefined;
       const request = {
@@ -285,8 +417,10 @@ class AgentSession implements Session {
       }
       if (turn === undefined) throw new Error("The provider ended the turn without finishing it.");
 
+      this.#lastContextTokens =
+        turn.usage === null ? estimateTokens(request) : contextTokens(turn.usage);
       // From here every tool call of the turn needs a result before the next message.
-      this.#messages.push(assistantMessage(turn));
+      this.#push(assistantMessage(turn), turn.languageModel);
       if (turn.toolCalls.length > 0) this.#openCalls = { calls: turn.toolCalls, results: [] };
       if (turn.usage !== null) {
         this.#usage.add(turn.usage);
@@ -571,7 +705,37 @@ class AgentSession implements Session {
         .filter((call) => !answered.has(call.id))
         .map((call) => ({ callId: call.id, content: message, isError: true })),
     ];
-    this.#messages.push({ role: "tool_results", results });
+    this.#push({ role: "tool_results", results });
+  }
+
+  /**
+   * Compaction (D31): when the last request came near the language model's
+   * context window, replace the turns before this one with a Project State
+   * summary built from the Project's records, and commit the transcript, which
+   * keeps the replaced turns. The running turn is kept whole.
+   */
+  async *#compactIfNeeded(): AsyncGenerator<SessionEvent> {
+    const window = this.#options.connection.info.contextWindow;
+    const tokens = this.#lastContextTokens;
+    if (window === null || tokens === undefined || !nearContextWindow(tokens, window)) return;
+    // Nothing older than a summary to replace: the running turn alone is this long.
+    if (this.#turnStart <= this.#summaryLength) return;
+    const { project, tools } = this.#options;
+    const summary = await projectState({
+      project,
+      tools,
+      playbooksRead: this.playbooksRead,
+      transcriptId: this.transcriptId,
+    });
+    const replacedMessages = this.#turnStart;
+    this.#messages.splice(0, replacedMessages, { role: "user", text: summary });
+    this.#transcript.compaction(summary, this.#messages.length - 1);
+    this.#turnStart = 1;
+    this.#summaryLength = 1;
+    this.#lastContextTokens = undefined;
+    const failure = await this.#save();
+    yield { type: "compacted", replacedMessages, contextTokens: tokens, contextWindow: window };
+    if (failure !== undefined) yield failure;
   }
 }
 

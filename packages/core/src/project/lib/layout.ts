@@ -10,7 +10,12 @@ export const PROJECT_LAYOUT = {
   profile: "profile",
   /** Reports, one per reported Run, with their figures. */
   reports: "reports",
+  /** The Agent sessions' transcripts (D33): files saved outside Runs. */
+  transcripts: "transcripts",
 } as const;
+
+/** The folders whose files are saved and committed outside Runs, with `Project.saveFiles`. */
+export const SAVED_FOLDERS: readonly string[] = [PROJECT_LAYOUT.transcripts];
 
 export class ProjectError extends Error {
   override readonly name: string = "ProjectError";

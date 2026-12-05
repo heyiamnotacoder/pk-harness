@@ -63,8 +63,20 @@ One recorded execution of a Tool, with its inputs, outputs and software versions
 _Avoid_: job, execution, call
 
 **Model History**:
-The tree of Runs that shows how each Model in a Project was derived from earlier ones.
+The tree of fitted Models that shows how each Model in a Project was derived from earlier ones. Each Model is a fitting Run, or one Candidate Model within a Run.
 _Avoid_: run log, lineage, versions
+
+**Current Model**:
+The Model the user or Agent has chosen as the Project's best so far, recorded by a Run. Choosing an earlier one is how a Model History is rolled back; nothing is deleted.
+_Avoid_: final model, active model
+
+**Transcript**:
+The saved record of one session with the Agent: every message as the language model saw it, the Tool calls with their Runs, the user's approvals and mode changes, and the language model, system prompt and Playbook versions. Committed to the Project.
+_Avoid_: chat log, history
+
+**Project State**:
+The summary of a Project built from its records (Dataset, Runs with their summaries, each Tool's latest result as the Agent may see it), which replaces earlier turns when a conversation is compacted.
+_Avoid_: memory, context summary
 
 **Provenance check**:
 After each Agent answer, the check that every number in it traces to something the Agent was shown: a Tool's result or summary, a Playbook, its own Tool call inputs, the user's messages or its instructions. Shell output does not count: only Tools produce numbers. It marks untraced numbers and never blocks them.
@@ -90,11 +102,15 @@ A Model whose between-subject variability is estimated from a Dataset of many in
 A structured description of a Model: compartments, absorption, elimination, error model, variability terms and covariates.
 _Avoid_: model code, model file
 
+**Candidate Model**:
+One of several Models fitted side by side in a single Run, to be compared before one is chosen.
+_Avoid_: variant, trial model
+
 **Custom Model**:
 A Model written directly in the engine's own model language because its structure falls outside what a Model Specification can express. Always flagged in reports.
 
 **Diagnostic Summary**:
-Numbers computed by a Tool that describe how well a Model fits (residual trends, shrinkage, prediction error, VPC coverage), given to the Agent in place of plots that show every observation.
+Numbers computed by a Tool that describe how well a Model fits (residual trends, shrinkage, prediction error, VPC coverage), always given to the Agent; for patient-derived Datasets it takes the place of plots that show every observation.
 _Avoid_: diagnostics text, fit summary
 
 **Regimen Simulation**:
