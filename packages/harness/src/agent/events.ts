@@ -39,20 +39,32 @@ export type ToolCallOutcome =
     }
   /**
    * The call did not run and nothing was recorded: its arguments were not valid
-   * JSON, it named no Tool or failed the Tool's input schema (`invalid`), policy
-   * refused it (`denied`), the user declined it (`declined`), or the user
-   * cancelled the turn first (`cancelled`).
+   * JSON, it named no Tool, failed the Tool's input schema or its preview
+   * failed (`invalid`), its preview showed what stops it, such as a suspected
+   * Identifier awaiting the user's decision (`blocked`), policy refused it
+   * (`denied`), the user declined it (`declined`), or the user cancelled the
+   * turn first (`cancelled`).
    */
   | {
       readonly kind: "not_run";
-      readonly reason: "invalid" | "denied" | "declined" | "cancelled";
+      readonly reason: "invalid" | "blocked" | "denied" | "declined" | "cancelled";
       readonly message: string;
     };
 
 /** Something the user must decide before the turn goes on. */
 export type ApprovalRequest =
-  /** Policy asks before this action runs. Answer `allow` or `deny`. */
-  | { readonly kind: "action"; readonly action: RequestedAction; readonly reason: string }
+  /**
+   * Policy asks before this action runs. Answer `allow` or `deny`. For a Tool
+   * with a preview, `preview` is what it would do with this call's input (such
+   * as an import's de-identification, D36), for the user to check first; the
+   * Tool's own preview schema gives its shape.
+   */
+  | {
+      readonly kind: "action";
+      readonly action: RequestedAction;
+      readonly reason: string;
+      readonly preview?: unknown;
+    }
   /**
    * The next request would exceed the spending limit: `spent` so far plus an
    * estimate of the next request (the cost of the last one, since the

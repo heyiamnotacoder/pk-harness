@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { Project, ProjectReader, RunDraft, RunRecord } from "../../project/index.ts";
 import type { RCallOptions, REngineVersions, RSession } from "../../rbridge/index.ts";
@@ -17,6 +18,17 @@ export interface RunOptions {
   readonly signal?: AbortSignal;
 }
 
+/** Options of `ToolRunner.run`. */
+export interface RunToolOptions extends RunOptions {
+  /**
+   * The preview the user confirmed, from `preview` with the same input. The
+   * Tool is previewed again just before it runs, and runs only if that is
+   * unchanged (for example, the file an import reads), so the Run does what
+   * the user saw (D36).
+   */
+  readonly previewed?: unknown;
+}
+
 /**
  * Runs Tools inside Projects. Every way in (the `pkh` commands, the Agent and
  * the MCP adapter) goes through it, so every path produces the same Runs.
@@ -27,9 +39,16 @@ export interface ToolRunner {
    * as one commit, with the standalone R script that reproduces it when the
    * Tool used R. Throws ToolInputError for invalid input (nothing is
    * recorded). A Tool that fails is recorded as a failed Run with its error,
-   * and nothing else in the Project changes.
+   * and nothing else in the Project changes. With `previewed`, throws
+   * ToolPreviewError, recording nothing, when the Tool would now do something
+   * other than that preview shows.
    */
-  run(project: Project, toolName: string, input: unknown, options?: RunOptions): Promise<RunRecord>;
+  run(
+    project: Project,
+    toolName: string,
+    input: unknown,
+    options?: RunToolOptions,
+  ): Promise<RunRecord>;
   /**
    * Execute a recorded Run's Tool again with the Run's recorded input, on the
    * Project as it was just before the Run, and compare everything it
@@ -190,27 +209,39 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
     }
   }
 
+  async function previewOf(
+    tool: Tool,
+    call: PreparedCall,
+    project: Project,
+    signal: AbortSignal | undefined,
+  ): Promise<unknown> {
+    if (call.preview === undefined) {
+      throw new ToolPreviewError(`${tool.name} has no preview: run it directly.`);
+    }
+    try {
+      return await call.preview({ project, ...(signal === undefined ? {} : { signal }) });
+    } catch (error) {
+      throw new ToolPreviewError(messageOf(error), { cause: error });
+    }
+  }
+
   return {
     async preview(project, toolName, rawInput, runOptions = {}) {
       const { tool, call } = prepare(toolName, rawInput);
-      if (call.preview === undefined) {
-        throw new ToolPreviewError(`${tool.name} has no preview: run it directly.`);
-      }
-      try {
-        return await call.preview({
-          project,
-          ...(runOptions.signal === undefined ? {} : { signal: runOptions.signal }),
-        });
-      } catch (error) {
-        throw new ToolPreviewError(messageOf(error), {
-          cause: error,
-        });
-      }
+      return previewOf(tool, call, project, runOptions.signal);
     },
 
     async run(project, toolName, rawInput, runOptions = {}) {
       const { tool, call } = prepare(toolName, rawInput);
-      const { signal } = runOptions;
+      const { signal, previewed } = runOptions;
+      if (
+        previewed !== undefined &&
+        !isDeepStrictEqual(await previewOf(tool, call, project, signal), previewed)
+      ) {
+        throw new ToolPreviewError(
+          `What ${tool.name} would do has changed since its preview, so nothing was run: preview it again and confirm the new preview.`,
+        );
+      }
       const startedAt = new Date().toISOString();
       const { outcome: executed, rCalls } = await attempt(call, project, signal);
 

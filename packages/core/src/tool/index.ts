@@ -13,6 +13,7 @@ export { createToolRunner, RerunError, ToolPreviewError, UnknownToolError } from
 export type {
   RerunReport,
   RunOptions,
+  RunToolOptions,
   ToolRunner,
   ToolRunnerOptions,
   VersionChange,

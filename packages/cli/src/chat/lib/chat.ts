@@ -21,6 +21,11 @@ export interface ChatProps {
   readonly connection: ConnectionInfo;
   /** The Project the session works in. */
   readonly projectRoot: string;
+  /**
+   * A Tool's preview in words, shown when the user is asked to confirm a call
+   * (such as an import's de-identification, D36); undefined to show it as data.
+   */
+  readonly describePreview?: (tool: string, preview: unknown) => string | undefined;
 }
 
 const EXIT_COMMAND = "/exit";
@@ -28,7 +33,12 @@ const EXIT_COMMAND = "/exit";
 /** The header is printed once, above the finished turns. */
 type StaticItem = Entry | "header";
 
-export function Chat({ session, connection, projectRoot }: ChatProps): ReactElement {
+export function Chat({
+  session,
+  connection,
+  projectRoot,
+  describePreview,
+}: ChatProps): ReactElement {
   const { exit } = useApp();
   const [state, dispatch] = useReducer(chatReducer, session, initialState);
   const [draft, draftNow, setDraft] = useLine();
@@ -172,7 +182,11 @@ export function Chat({ session, connection, projectRoot }: ChatProps): ReactElem
     ...live.map((entry) => h(EntryView, { key: entry.id, entry })),
     state.approval === undefined
       ? null
-      : h(ApprovalPrompt, { approval: state.approval, limitDraft }),
+      : h(ApprovalPrompt, {
+          approval: state.approval,
+          limitDraft,
+          ...(describePreview === undefined ? {} : { describePreview }),
+        }),
     h(InputLine, { draft, running: state.running }),
     h(StatusLine, {
       usage: state.usage,

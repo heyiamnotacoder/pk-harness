@@ -59,8 +59,34 @@ test.runIf(inject("rAvailable"))(
   },
 );
 
-test("takes no arguments", async () => {
+test("takes at most one file and no options", async () => {
   const t = terminal();
-  expect(await runCli(["profile", "extra"], t.io)).toBe(1);
-  expect(t.err()).toMatch(/Unexpected argument 'extra'/);
+  expect(await runCli(["profile", "a.csv", "b.csv"], t.io)).toBe(1);
+  expect(t.err()).toMatch(/at most one file/);
+  expect(await runCli(["profile", "--all"], t.io)).toBe(1);
+  expect(t.err()).toMatch(/Unknown option '--all'/);
 });
+
+test.runIf(inject("rAvailable"))(
+  "profiles an original file before import, without showing its Identifier columns' values",
+  async () => {
+    const folder = await mkdtemp(join(tmpdir(), "pkh-cli-profile-file-"));
+    await writeFile(
+      join(folder, "levels.csv"),
+      "Subject,Hosp No,Time (h),Conc (mg/L)\n1,4829173,0,.\n1,4829173,1,5.2\n2,5937208,1,BLQ\n",
+    );
+    const t = terminal();
+    expect(await runCli(["profile", join(folder, "levels.csv")], t.io)).toBe(0);
+    expect(t.err()).toBe("");
+    const out = t.out();
+    expect(out).toContain(
+      "Run 0001 profile-file: Pre-import Profile of 4 columns and 3 rows; 2 treated as Identifiers",
+    );
+    expect(out).toMatch(/^Conc \(mg\/L\)\s+number\s+mg\/L\s+1\s+1\s+1\s+5\.2\s/m);
+    expect(out).toMatch(/^Hosp No\s+number\s+–\s+0\s+0\s+.*Identifier: its name suggests/m);
+    expect(out).toContain(
+      "Suggested mapping: ID=Subject, TIME=Time (h) in h, DV=Conc (mg/L) in mg/L",
+    );
+    expect(out).not.toContain("4829173");
+  },
+);

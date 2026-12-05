@@ -146,6 +146,63 @@ describe("the chat", () => {
     await chat.shows("Done.");
   });
 
+  test("shows a Tool's preview in the approval, in the words the caller gives it", async () => {
+    const preview = { ready: true, changes: [{ column: "Hosp No", action: "dropped" }] };
+    const session = new ScriptedSession([
+      async function* (self) {
+        yield { type: "tool_call_started", callId: "c1", name: "import-dataset", input: {} };
+        yield {
+          type: "approval_requested",
+          id: "approval-1",
+          request: {
+            kind: "action",
+            action: { kind: "tool", name: "import-dataset", destructive: true },
+            reason: "It replaces the Dataset.",
+            preview,
+          },
+        };
+        await self.next();
+        yield { type: "turn_end", reason: "end" };
+      },
+    ]);
+    const described: unknown[] = [];
+    const chat = open(session, {
+      describePreview: (tool, shown) => {
+        described.push([tool, shown]);
+        return "De-identification preview: Hosp No is dropped.";
+      },
+    });
+
+    await chat.type("Import it", ENTER);
+    await chat.shows("De-identification preview: Hosp No is dropped.");
+    expect(described).toContainEqual(["import-dataset", preview]);
+    await chat.type("", "y");
+    expect(session.answers).toEqual([{ id: "approval-1", answer: { type: "allow" } }]);
+  });
+
+  test("shows a preview nobody describes as its data", async () => {
+    const session = new ScriptedSession([
+      async function* (self) {
+        yield {
+          type: "approval_requested",
+          id: "approval-1",
+          request: {
+            kind: "action",
+            action: { kind: "tool", name: "forget", destructive: true },
+            reason: "It forgets earlier work.",
+            preview: { runs: 3 },
+          },
+        };
+        await self.next();
+        yield { type: "turn_end", reason: "end" };
+      },
+    ]);
+    const chat = open(session);
+
+    await chat.type("Forget", ENTER);
+    await chat.shows('"runs": 3');
+  });
+
   test("asks before an action and sends the user's key as the answer", async () => {
     const session = new ScriptedSession([
       async function* (self) {
