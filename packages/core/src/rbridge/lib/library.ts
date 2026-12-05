@@ -22,13 +22,43 @@ export function pkhRLibrary(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
+ * Where rxode2 keeps the Models it compiles, so that fitting the same Model
+ * again compiles nothing, across Projects and sessions: the user's cache
+ * folder. `PKH_MODEL_CACHE` overrides the location.
+ */
+export function pkhModelCache(env: NodeJS.ProcessEnv = process.env): string {
+  const chosen = env.PKH_MODEL_CACHE;
+  if (chosen !== undefined && chosen !== "") return chosen;
+  const home = homedir();
+  switch (process.platform) {
+    case "darwin":
+      return join(home, "Library", "Caches", "pk-harness", "models");
+    case "win32":
+      return join(
+        env.LOCALAPPDATA ?? join(home, "AppData", "Local"),
+        "pk-harness",
+        "cache",
+        "models",
+      );
+    default:
+      return join(env.XDG_CACHE_HOME ?? join(home, ".cache"), "pk-harness", "models");
+  }
+}
+
+/**
  * The environment R runs in for pk-harness: `env` with pk-harness's library
- * first among the user libraries (R expands `%v` to its own x.y version) and
- * `PKH_R_LIBRARY` naming its root for scripts that install into it.
+ * first among the user libraries (R expands `%v` to its own x.y version),
+ * `PKH_R_LIBRARY` naming its root for scripts that install into it, and
+ * `PKH_MODEL_CACHE` naming the compiled-Model cache (r/R/fit.R).
  */
 export function withPkhRLibrary(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const root = pkhRLibrary(env);
   const own = join(root, "%v");
   const others = (env.R_LIBS_USER ?? "").split(delimiter).filter((p) => p !== "" && p !== own);
-  return { ...env, PKH_R_LIBRARY: root, R_LIBS_USER: [own, ...others].join(delimiter) };
+  return {
+    ...env,
+    PKH_R_LIBRARY: root,
+    R_LIBS_USER: [own, ...others].join(delimiter),
+    PKH_MODEL_CACHE: pkhModelCache(env),
+  };
 }

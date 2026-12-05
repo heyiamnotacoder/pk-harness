@@ -1,9 +1,10 @@
 // Vitest global setup: make the pkharness R engine available to tests.
 //
 // Installs the R package from r/ into a cache library (only when its sources
-// changed) and tells tests whether R with PKNCA is available. Tests that need
-// R are skipped without it locally, with a warning; in CI they must run, so a
-// missing R fails the suite.
+// changed) and tells tests whether R with PKNCA is available, and whether
+// nlmixr2est and rxode2 are, for Model fitting. Tests that need them are
+// skipped without them locally, with a warning; in CI they must run, so a
+// missing R or package fails the suite.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -14,6 +15,8 @@ import type { TestProject } from "vitest/node";
 declare module "vitest" {
   export interface ProvidedContext {
     rAvailable: boolean;
+    /** R can fit Models: nlmixr2est and rxode2 are installed. */
+    fitAvailable: boolean;
   }
 }
 
@@ -52,14 +55,37 @@ async function hasR(): Promise<string | undefined> {
   }
 }
 
+async function canFit(): Promise<boolean> {
+  try {
+    await run("Rscript", [
+      "-e",
+      'quit(status = !all(sapply(c("nlmixr2est", "rxode2"), requireNamespace, quietly = TRUE)))',
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default async function setup(project: TestProject): Promise<void> {
   const missing = await hasR();
   if (missing !== undefined) {
     if (process.env.CI !== undefined) throw new Error(`Tests need R with PKNCA, but ${missing}.`);
     process.stderr.write(`\n⚠ Skipping tests that need R: ${missing}.\n\n`);
     project.provide("rAvailable", false);
+    project.provide("fitAvailable", false);
     return;
   }
+  const fitting = await canFit();
+  if (!fitting) {
+    if (process.env.CI !== undefined) {
+      throw new Error("Tests need the nlmixr2est and rxode2 R packages to fit Models.");
+    }
+    process.stderr.write(
+      "\n⚠ Skipping Model fitting tests: nlmixr2est or rxode2 is not installed.\n\n",
+    );
+  }
+  project.provide("fitAvailable", fitting);
   const sources = join(root, "r");
   const stamp = join(rLibrary, ".source-hash");
   const hash = await sourceHash(sources);

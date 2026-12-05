@@ -13,6 +13,7 @@ export type { ModelParameter, ModelSpecification, ModelStructure } from "./lib/s
 export { checkAgainstDataset } from "./lib/dataset.ts";
 export type { ModelDataset } from "./lib/dataset.ts";
 export { describeModel } from "./lib/describe.ts";
+export { modelUnits } from "./lib/units.ts";
 export {
   BLQ_HANDLING,
   ESTIMATION_METHODS,

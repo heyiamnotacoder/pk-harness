@@ -6,8 +6,8 @@
 #   - each R call the Tool made: its method and its params as the very JSON
 #     text Node sent, parsed the way serve() parses requests;
 #   - code that writes the calls' results as JSON, the way serve() sends them.
-# It needs R and the packages the engine imports (PKNCA, jsonlite), not
-# pkharness and not pk-harness.
+# It needs R and the packages the engine imports (PKNCA, jsonlite), and
+# nlmixr2est and rxode2 when it fits a Model; not pkharness and not pk-harness.
 
 # The protocol, not a calculation: left out of scripts.
 protocol_objects <- c("serve", "handle_request", "send", "protocol_objects", "standalone_script", "r_string")
@@ -26,7 +26,10 @@ standalone_script <- function(params) {
     }
   }
   versions <- engine_versions()
-  packages <- versions$packages[names(versions$packages) != "pkharness"]
+  # Model fitting's packages are needed only by a script that fits.
+  fits <- any(vapply(calls, function(call) identical(call$method, "fit_model"), TRUE))
+  unused <- c("pkharness", if (!fits) fitting_packages)
+  packages <- versions$packages[!(names(versions$packages) %in% unused)]
   expected <- paste(sprintf("%s = \"%s\"", names(packages), unlist(packages)), collapse = ", ")
   code <- utils::capture.output(
     dump(setdiff(ls(asNamespace("pkharness")), protocol_objects), file = stdout(), envir = asNamespace("pkharness"))
