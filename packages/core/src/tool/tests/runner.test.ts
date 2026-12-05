@@ -199,6 +199,27 @@ describe("the Tool runner", () => {
     expect(sessionsStarted).toBe(1);
   });
 
+  test("creates the R session with the runner when asked to start R now, and closes it", async () => {
+    let closed = 0;
+    const now = createToolRunner({
+      tools: createToolRegistry([double]),
+      pkhVersion: "9.9.9",
+      rSession: () => ({
+        ...fakeSession(),
+        close: () => {
+          closed++;
+          return Promise.resolve();
+        },
+      }),
+      startR: "now",
+    });
+    expect(sessionsStarted).toBe(1);
+    await now.run(project, "double", { x: 1 });
+    expect(sessionsStarted).toBe(1);
+    await now.close();
+    expect(closed).toBe(1);
+  });
+
   test("names the Tools it knows when asked for one it does not", async () => {
     await expect(runner.run(project, "triple", {})).rejects.toThrow(UnknownToolError);
     await expect(runner.run(project, "triple", {})).rejects.toThrow(/Tools: double, broken/);

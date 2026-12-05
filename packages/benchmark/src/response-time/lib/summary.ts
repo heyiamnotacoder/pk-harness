@@ -8,7 +8,7 @@ export function responseTimeMarkdown(files: readonly ResponseTimeResults[]): str
   return [
     "# NCA response times",
     "",
-    "Written by `pnpm benchmark:response-time` from the results files in this folder; do not edit by hand. Each sample is one NCA through core's Tool runner, from the call to the recorded Run. **Cold**: R starts and loads its packages inside the call. **Warm**: R was already running. A row is within the target when its median is.",
+    "Written by `pnpm benchmark:response-time` from the results files in this folder; do not edit by hand. Each sample is one NCA through core's Tool runner, from the call to the recorded Run. **Cold**: R starts and loads its packages inside the call, as `pkh nca` does. **Background**: the first call of a warm runner, as a chat opens one, whose R started in the background during a 5 s pause. **Warm**: R was already running. A row is within the target when its median is.",
     "",
     ...files.flatMap(section),
   ].join("\n");

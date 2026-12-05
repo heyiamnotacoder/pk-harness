@@ -14,9 +14,13 @@
 #' Serve pk-harness requests on stdin and stdout until stdin closes.
 #'
 #' @param input,output Connections to read requests from and write responses to.
+#' @param warm Load the packages the methods use before answering "ready", so
+#'   that the first request does not wait for them. pk-harness asks for this
+#'   when it starts R in the background for a chat (D25).
 #' @export
-serve <- function(input = file("stdin"), output = stdout()) {
+serve <- function(input = file("stdin"), output = stdout(), warm = FALSE) {
   if (!isOpen(input)) open(input, "r")
+  if (isTRUE(warm)) for (package in engine_packages) loadNamespace(package)
   send(output, list(ready = engine_versions()))
   repeat {
     line <- readLines(input, n = 1L, warn = FALSE)
