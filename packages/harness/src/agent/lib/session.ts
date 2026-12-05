@@ -20,6 +20,8 @@ import {
   type ToolDefinition,
   type ToolResult,
 } from "../../providers/index.ts";
+import { systemPrompt, SYSTEM_PROMPT_VERSION } from "../../conversation/index.ts";
+import type { PlaybookRead, Playbooks } from "../../playbooks/index.ts";
 import {
   decide,
   permittedMode,
@@ -37,6 +39,7 @@ import type {
   ToolCallOutcome,
   TurnEndReason,
 } from "../events.ts";
+import { READ_PLAYBOOK, readPlaybook } from "./playbook.ts";
 import { RUN_SHELL, runShellCommand, shellCommand } from "./shell.ts";
 import { toolLists } from "./tool-list.ts";
 import { UsageCounter } from "./usage.ts";
@@ -49,10 +52,10 @@ export interface SessionOptions {
   readonly runner: ToolRunner;
   readonly tools: ToolRegistry;
   /**
-   * The system prompt. The conversation module's versioned prompt (M2-6)
-   * takes its place.
+   * The Playbooks the Agent may read, fixed for the session. The system
+   * prompt lists their names and descriptions; `read_playbook` returns their text.
    */
-  readonly system: string;
+  readonly playbooks: Playbooks;
   /** The most the session may spend, in US dollars. */
   readonly spendingLimit?: number;
 }
@@ -86,6 +89,10 @@ export interface Session {
   /** Tokens and cost so far. */
   readonly usage: SessionUsage;
   readonly spendingLimit: number | undefined;
+  /** The version of the system prompt the Agent is given, for the transcript (D33). */
+  readonly systemPromptVersion: string;
+  /** Each Playbook the Agent has read, once, in the order first read, for the transcript (D33). */
+  readonly playbooksRead: readonly PlaybookRead[];
 }
 
 export function openSession(options: SessionOptions): Session {
@@ -120,6 +127,7 @@ class AgentSession implements Session {
   readonly #options: SessionOptions;
   readonly #toolLists: Record<PermissionMode, readonly ToolDefinition[]>;
   #mode: PermissionMode = "strict";
+  readonly #playbooksRead = new Map<string, string>();
   readonly #usage: UsageCounter;
   readonly #messages: Message[] = [];
   #spendingLimit: number | undefined;
@@ -132,7 +140,7 @@ class AgentSession implements Session {
 
   constructor(options: SessionOptions) {
     this.#options = options;
-    this.#toolLists = toolLists(options.tools);
+    this.#toolLists = toolLists(options.tools, options.playbooks);
     this.#usage = new UsageCounter(options.connection.info.price);
     this.#spendingLimit = options.spendingLimit;
   }
@@ -143,6 +151,14 @@ class AgentSession implements Session {
 
   get spendingLimit(): number | undefined {
     return this.#spendingLimit;
+  }
+
+  get systemPromptVersion(): string {
+    return SYSTEM_PROMPT_VERSION;
+  }
+
+  get playbooksRead(): readonly PlaybookRead[] {
+    return [...this.#playbooksRead].map(([name, version]) => ({ name, version }));
   }
 
   get mode(): PermissionMode {
@@ -242,7 +258,11 @@ class AgentSession implements Session {
       const { mode } = yield* this.#policyContext();
       let turn: AssistantTurn | undefined;
       const request = {
-        system: this.#options.system,
+        // The prompt states the mode, so it follows a mode change.
+        system: systemPrompt({
+          playbooks: this.#options.playbooks.catalogue,
+          permissionMode: mode,
+        }).text,
         messages: [...this.#messages],
         tools: this.#toolLists[mode],
       };
@@ -342,8 +362,10 @@ class AgentSession implements Session {
       const now = decide(action, yield* this.#policyContext());
       if (now.outcome === "deny") return notRun("denied", now.reason);
     }
-    if (action.kind === "harness_action" && action.name === "run_shell") {
-      return this.#runShell(call, action.command, signal);
+    if (action.kind === "harness_action") {
+      return action.name === RUN_SHELL
+        ? this.#runShell(call, action.command, signal)
+        : this.#readPlaybook(call);
     }
 
     const { runner, project, tools } = this.#options;
@@ -374,6 +396,10 @@ class AgentSession implements Session {
   #requestedAction(call: ToolCall): RequestedAction {
     if (call.name === RUN_SHELL) {
       return { kind: "harness_action", name: RUN_SHELL, command: shellCommand(call.input) ?? "" };
+    }
+    // Offered only when there are Playbooks; otherwise the runner names the Tools it knows.
+    if (call.name === READ_PLAYBOOK && this.#options.playbooks.catalogue.length > 0) {
+      return { kind: "harness_action", name: READ_PLAYBOOK };
     }
     // An unknown name is left to the runner, which names the Tools it knows.
     const destructive = this.#options.tools.get(call.name)?.destructive ?? false;
@@ -413,6 +439,15 @@ class AgentSession implements Session {
       result: { callId: call.id, content: JSON.stringify(result), isError: result.exitCode !== 0 },
       outcome: { kind: "shell", command, ...result },
     };
+  }
+
+  /** Send the Agent a Playbook's text, and record which version it read for the transcript (D33). */
+  #readPlaybook(call: ToolCall): CallResult {
+    const { content, outcome } = readPlaybook(this.#options.playbooks, call.input);
+    if (outcome.kind === "playbook" && !this.#playbooksRead.has(outcome.name)) {
+      this.#playbooksRead.set(outcome.name, outcome.version);
+    }
+    return { result: { callId: call.id, content, isError: outcome.kind === "not_run" }, outcome };
   }
 
   /** Put a request to the user in the stream and wait for the answer; `undefined` if cancelled. */

@@ -19,6 +19,9 @@
 #   - Ctau and AUCtau are interpolated between samples when no sample falls at
 #     tau, and extrapolated with λz from the observed Clast beyond the last
 #     measurable one (flagged "auctau-extrapolated"), as AUCinf (observed) is;
+#   - unless a concentration of 0 follows the last measurable one (a BLQ
+#     record handled as zero, or a measured 0): then the curve falls linearly
+#     to that 0 and stays there, without λz;
 #   - with no concentration above zero in the interval, Ctau and AUCtau are 0.
 steady_state_parameters <- c(
   "cmax", "tmax", "cmin", "ctau", "auctau", "cavg", "fluctuation", "swing",
@@ -55,11 +58,18 @@ steady_state_result <- function(id, value, conc, time, tau, dose, analysis) {
   curve <- interval_curve(conc, time, cmin, identical(analysis$route, "iv-bolus"))
   clast <- PKNCA::pk.calc.clast.obs(curve$conc, curve$time)
   tlast <- PKNCA::pk.calc.tlast(curve$conc, curve$time)
-  extrapolated <- !is.na(tlast) && tau > tlast
+  past_tlast <- !is.na(tlast) && tau > tlast
+  # Every point of the curve after Tlast is a 0.
+  falls_to_zero <- past_tlast && any(curve$time > tlast)
+  extrapolated <- past_tlast && !falls_to_zero
   if (is.na(tlast)) {
     # No concentration above zero: nothing to integrate.
     ctau <- 0
     auctau <- 0
+  } else if (falls_to_zero) {
+    to_zero <- ctau_auctau_falling_to_zero(curve, tlast, clast, tau)
+    ctau <- to_zero$ctau
+    auctau <- to_zero$auctau
   } else if (extrapolated && !estimated) {
     # Past the last measurable concentration, the curve needs λz.
     ctau <- NA_real_
@@ -100,6 +110,22 @@ steady_state_result <- function(id, value, conc, time, tau, dose, analysis) {
   )
 }
 
+# Ctau and AUCtau when the curve falls from Clast at Tlast (before tau) to a
+# concentration of 0: a straight line to that 0, which may come after tau.
+ctau_auctau_falling_to_zero <- function(curve, tlast, clast, tau) {
+  measured <- curve$time <= tlast
+  tzero <- min(curve$time[curve$time > tlast])
+  if (tau >= tzero) {
+    return(list(ctau = 0, auctau = PKNCA::pk.calc.auc.all(curve$conc, curve$time)))
+  }
+  ctau <- clast * (tzero - tau) / (tzero - tlast)
+  list(
+    ctau = ctau,
+    auctau = PKNCA::pk.calc.auc.last(curve$conc[measured], curve$time[measured]) +
+      PKNCA::pk.calc.auc.all(c(clast, ctau), c(tlast, tau), interval = c(tlast, tau), method = "linear")
+  )
+}
+
 # The concentration-time curve the interval's areas are computed on, with a
 # point at the dose time (time 0) as described above.
 interval_curve <- function(conc, time, cmin, iv_bolus) {
@@ -122,19 +148,27 @@ last_doses <- function(doses) {
 # the rounding in TIME minus the dose time.
 within_tau <- function(time, tau) time <= tau + 1e-9 * max(1, tau)
 
-# The observations from each subject's last dose on. Every subject needs at
-# least one after the dose time and within the dosing interval: a pre-dose
-# sample alone describes no interval.
-observations_after_last_dose <- function(observations, doses, tau) {
-  since_dose <- observations$TIME - doses$TIME[match(observations$ID, doses$ID)]
-  after <- observations[since_dose >= 0, ]
+# The observations from each subject's last dose on.
+observations_since_last_dose <- function(observations, doses) {
+  observations[time_since_last_dose(observations, doses) >= 0, ]
+}
+
+# Each observation's time after its subject's last dose.
+time_since_last_dose <- function(observations, doses) {
+  observations$TIME - doses$TIME[match(observations$ID, doses$ID)]
+}
+
+# Every subject with observations needs at least one after the dose time and
+# within the dosing interval, once BLQ records are handled: a pre-dose sample
+# alone describes no interval.
+check_interval_sampled <- function(observations, doses, tau, subjects) {
+  since_dose <- time_since_last_dose(observations, doses)
   in_interval <- observations$ID[since_dose > 0 & within_tau(since_dose, tau)]
-  empty <- setdiff(unique(observations$ID), in_interval)
+  empty <- setdiff(subjects, in_interval)
   if (length(empty) > 0L) {
     stop(sprintf(
       "Subject %s has no concentrations within tau after its last dose.",
       paste(empty, collapse = ", ")
     ))
   }
-  after
 }
