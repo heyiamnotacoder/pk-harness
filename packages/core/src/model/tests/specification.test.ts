@@ -2,6 +2,7 @@
 // needs, units of the right dimension, and the rules that tie variability,
 // correlations, covariates and residual error together.
 import { describe, expect, test } from "vitest";
+import { z } from "zod";
 import {
   modelParameters,
   modelSpecification,
@@ -101,9 +102,11 @@ describe("a Model Specification", () => {
   });
 
   test("leaves absorption out of an IV Model, and a lag needs absorption", () => {
-    expect(
-      problems(variant({ structure: { compartments: 1, lag: true, elimination: "linear" } })),
-    ).toEqual(["structure.lag: Only a Model with absorption can have an absorption lag."]);
+    const structure = { compartments: 1, lag: true, elimination: "linear" };
+    expect(problems(variant({ structure, parameters: { CL: {}, VC: {} } }))).toEqual([
+      "structure.lag: Only a Model with absorption can have an absorption lag.",
+      "correlations.0: CL and VC have no variability to correlate.",
+    ]);
   });
 
   test("correlates only distinct parameters that both have variability, once", () => {
@@ -154,6 +157,12 @@ describe("a Model Specification", () => {
     ).toEqual([
       'residualError.additive.unit: "h" is a time unit; expected a concentration unit such as mg/L, ug/mL, ng/mL, umol/L.',
     ]);
+  });
+
+  test("has a JSON Schema for the Agent's Tool input", () => {
+    const schema = z.toJSONSchema(modelSpecification, { io: "input" });
+    expect(schema.type).toBe("object");
+    expect(schema.required).toEqual(["format", "structure", "parameters", "residualError"]);
   });
 
   test("refuses fields it does not know and another format", () => {

@@ -159,7 +159,7 @@ export function modelParameters(structure: ModelStructure): ModelParameter[] {
   if (structure.compartments === 3) names.push("Q2", "VP2");
   if (structure.absorption === "first-order") names.push("KA");
   if (structure.absorption === "zero-order") names.push("D1");
-  if (structure.lag === true) names.push("TLAG");
+  if (structure.lag === true && structure.absorption !== undefined) names.push("TLAG");
   return names;
 }
 
@@ -341,7 +341,6 @@ export const modelSpecification = shape.superRefine((spec, ctx) => {
       path: ["structure", "lag"],
       message: "Only a Model with absorption can have an absorption lag.",
     });
-    return;
   }
   const needed = checkParameters(spec, ctx);
   checkCorrelations(spec, ctx);

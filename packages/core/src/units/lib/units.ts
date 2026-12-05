@@ -30,7 +30,10 @@ export interface Unit {
 }
 
 export interface ParseUnitOptions {
-  /** The dimensions acceptable for the column or parameter being described. */
+  /**
+   * The dimensions acceptable for the column or parameter being described.
+   * Default: the dimensions of Dataset columns (BASE_DIMENSIONS), never a rate.
+   */
   readonly expect?: readonly WrittenDimension[];
 }
 
@@ -147,8 +150,8 @@ const ARTICLE: Readonly<Record<WrittenDimension, string>> = {
   "amount/time": "a",
 };
 
-/** Listed when a unit is not recognised at all: the dimensions of Dataset columns. */
-const BASE_DIMENSIONS: readonly BaseDimension[] = [
+/** The dimensions of Dataset columns: what parseUnit accepts when nothing else is expected. */
+export const BASE_DIMENSIONS: readonly BaseDimension[] = [
   "time",
   "mass",
   "amount",
@@ -235,17 +238,36 @@ export function parseUnit(text: string, options: ParseUnitOptions = {}): Unit {
   const trimmed = text.trim();
   if (trimmed === "") throw new UnitError("A unit is required but was empty.");
   const unit = lookupRateConstant(trimmed) ?? lookupBase(trimmed) ?? lookupRatio(trimmed);
-  const expected = options.expect;
+  const expected = options.expect ?? BASE_DIMENSIONS;
   if (unit === undefined) {
-    const accepted = expected ?? BASE_DIMENSIONS;
-    throw new UnitError(`Unrecognised unit "${trimmed}". Use ${describeUnits(accepted)}.`);
+    throw new UnitError(`Unrecognised unit "${trimmed}". Use ${describeUnits(expected)}.`);
   }
-  if (expected !== undefined && !(expected as readonly string[]).includes(unit.dimension)) {
+  if (!(expected as readonly string[]).includes(unit.dimension)) {
     throw new UnitError(
       `"${trimmed}" is ${ARTICLE[unit.dimension as WrittenDimension]} ${nameOf(unit.dimension as WrittenDimension)} unit; expected ${describeUnits(expected)}.`,
     );
   }
   return unit;
+}
+
+/**
+ * Whether a dose, dose rate or concentration counts mass or moles; null for
+ * units that count neither. Converting between the two needs a molecular
+ * weight, which pk-harness does not apply.
+ */
+export function substanceOf(unit: Unit): "mass" | "amount" | null {
+  switch (unit.dimension) {
+    case "mass":
+    case "mass/time":
+      return "mass";
+    case "amount":
+    case "amount/time":
+      return "amount";
+    case "concentration":
+      return substanceOf(splitConcentration(unit).quantity);
+    default:
+      return null;
+  }
 }
 
 /** The unit of a product of two quantities, such as concentration × time for an AUC. */

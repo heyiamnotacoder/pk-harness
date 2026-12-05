@@ -12,10 +12,7 @@ import {
 const ORAL: ModelDataset = {
   route: "extravascular",
   units: { time: "h", concentration: "mg/L", dose: "mg" },
-  covariates: [
-    { name: "WT", unit: "kg" },
-    { name: "SEX", unit: "1" },
-  ],
+  covariates: ["WT", "SEX"],
 };
 
 const spec = (changes: Record<string, unknown> = {}) =>
@@ -60,6 +57,14 @@ describe("checking a Specification against the Dataset", () => {
     ]);
     expect(checkAgainstDataset(spec(), { ...ORAL, covariates: [] })).toEqual([
       "WT is not a covariate of the Dataset, which has none.",
+    ]);
+  });
+
+  test("refuses doses and concentrations that are not both mass or both molar", () => {
+    expect(
+      checkAgainstDataset(spec(), { ...ORAL, units: { ...ORAL.units, concentration: "nmol/L" } }),
+    ).toEqual([
+      "The dose is in mg (mass) but concentrations are in nmol/L (molar); converting between mass and molar units needs a molecular weight, which pk-harness does not apply. Give doses and concentrations both in mass or both in molar units.",
     ]);
   });
 

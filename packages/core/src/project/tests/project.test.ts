@@ -133,11 +133,23 @@ describe("a Run's own files", () => {
 
   test("have plain names that are not the record's or the script's", async () => {
     const project = await initProject(dir);
-    for (const name of ["run.json", "reproduce.R", "../x", "a/b", "", ".hidden"]) {
+    for (const name of ["run.json", "Run.JSON", "REPRODUCE.r", "../x", "a/b", "", ".hidden"]) {
       await expect(
         project.recordRun(draft, [], { runFiles: [{ name, content: "" }] }),
       ).rejects.toThrow(ProjectError);
     }
+    expect(await project.listRuns()).toEqual([]);
+  });
+
+  test("have names that differ in more than case", async () => {
+    const project = await initProject(dir);
+    const runFiles = [
+      { name: "fit.rds", content: "A\n" },
+      { name: "FIT.rds", content: "B\n" },
+    ];
+    await expect(project.recordRun(draft, [], { runFiles })).rejects.toThrow(
+      /"FIT.rds" is given twice/,
+    );
     expect(await project.listRuns()).toEqual([]);
   });
 

@@ -50,14 +50,26 @@ export interface Project extends ProjectReader {
 }
 
 /** A Run file's name: plain, not hidden, and not the record's or the script's. */
-function runFileName(name: string): string {
-  const reserved: readonly string[] = Object.values(RUN_FILES);
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || reserved.includes(name)) {
-    throw new ProjectError(
-      `"${name}" cannot be a Run's own file: give a plain file name other than ${reserved.join(" and ")}.`,
-    );
+/**
+ * Check the names of a Run's own files: plain file names, none of them the
+ * record's or the script's, and no two the same once case is ignored (macOS
+ * and Windows file systems would write them to one file).
+ */
+function checkRunFileNames(files: readonly RunFile[]): void {
+  const reserved = Object.values(RUN_FILES).map((name) => name.toLowerCase());
+  const seen = new Set<string>();
+  for (const { name } of files) {
+    const folded = name.toLowerCase();
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || reserved.includes(folded)) {
+      throw new ProjectError(
+        `"${name}" cannot be a Run's own file: give a plain file name other than ${Object.values(RUN_FILES).join(" and ")}.`,
+      );
+    }
+    if (seen.has(folded)) {
+      throw new ProjectError(`"${name}" is given twice as a Run's own file.`);
+    }
+    seen.add(folded);
   }
-  return name;
 }
 
 const MARKER_CONTENT = `${JSON.stringify({ pkhProject: 1 }, null, 2)}\n`;
@@ -159,14 +171,15 @@ class FolderProject implements Project {
   ): Promise<RunRecord> {
     const writes = files.map((file) => ({ ...file, path: this.#checkWritable(file.path) }));
     const paths = writes.map((write) => write.path);
-    for (const file of options.runFiles ?? []) runFileName(file.name);
+    const runFileList = options.runFiles ?? [];
+    checkRunFileNames(runFileList);
     const id = await this.#nextRunId();
     const folder = `${PROJECT_LAYOUT.runs}/${id}`;
     const scriptPath = `${folder}/${RUN_FILES.script}`;
     if (options.script !== undefined) writes.push({ path: scriptPath, content: options.script });
     const script = options.script === undefined ? null : scriptPath;
-    const runFiles = (options.runFiles ?? []).map((file) => ({
-      path: `${folder}/${runFileName(file.name)}`,
+    const runFiles = runFileList.map((file) => ({
+      path: `${folder}/${file.name}`,
       content: file.content,
     }));
     writes.push(...runFiles);

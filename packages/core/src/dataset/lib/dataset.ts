@@ -1,4 +1,5 @@
 import {
+  BASE_DIMENSIONS,
   describeUnits,
   parseUnit,
   UnitError,
@@ -42,17 +43,6 @@ export const STANDARD_UNITS: Partial<Record<StandardColumn, readonly BaseDimensi
   DV: ["concentration"],
   AMT: ["mass", "amount"],
 };
-
-const ALL_DIMENSIONS: readonly BaseDimension[] = [
-  "time",
-  "mass",
-  "amount",
-  "volume",
-  "length",
-  "concentration",
-  "flow",
-  "dimensionless",
-];
 
 export interface DatasetColumn {
   readonly name: string;
@@ -159,7 +149,7 @@ function resolveUnit(name: string, given: string | undefined, problems: string[]
     return null;
   }
   if (given === undefined) {
-    problems.push(`Column ${name} needs a unit (${describeUnits(expected ?? ALL_DIMENSIONS)}).`);
+    problems.push(`Column ${name} needs a unit (${describeUnits(expected ?? BASE_DIMENSIONS)}).`);
     return null;
   }
   try {
