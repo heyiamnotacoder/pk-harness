@@ -11,12 +11,14 @@ import {
   type FileSource,
   type ProjectReader,
 } from "./reader.ts";
-import type { ProjectFile, RunDraft, RunRecord } from "./run-record.ts";
+import type { ProjectFile, RunDraft, RunFile, RunRecord } from "./run-record.ts";
 
 /** What a Run is recorded with besides its draft and files. */
 export interface RecordRunOptions {
   /** The standalone R script that reproduces the Run, saved as runs/<id>/reproduce.R. */
   readonly script?: string;
+  /** Files kept in the Run's own folder, runs/<id>/<name>. */
+  readonly runFiles?: readonly RunFile[];
 }
 
 /** The Project's committed files and Runs just before a Run and just after it. */
@@ -45,6 +47,17 @@ export interface Project extends ProjectReader {
    * may be saved. If anything fails, those paths are put back as they were.
    */
   saveFiles(files: readonly ProjectFile[], message: string): Promise<void>;
+}
+
+/** A Run file's name: plain, not hidden, and not the record's or the script's. */
+function runFileName(name: string): string {
+  const reserved: readonly string[] = Object.values(RUN_FILES);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || reserved.includes(name)) {
+    throw new ProjectError(
+      `"${name}" cannot be a Run's own file: give a plain file name other than ${reserved.join(" and ")}.`,
+    );
+  }
+  return name;
 }
 
 const MARKER_CONTENT = `${JSON.stringify({ pkhProject: 1 }, null, 2)}\n`;
@@ -146,12 +159,24 @@ class FolderProject implements Project {
   ): Promise<RunRecord> {
     const writes = files.map((file) => ({ ...file, path: this.#checkWritable(file.path) }));
     const paths = writes.map((write) => write.path);
+    for (const file of options.runFiles ?? []) runFileName(file.name);
     const id = await this.#nextRunId();
     const folder = `${PROJECT_LAYOUT.runs}/${id}`;
     const scriptPath = `${folder}/${RUN_FILES.script}`;
     if (options.script !== undefined) writes.push({ path: scriptPath, content: options.script });
     const script = options.script === undefined ? null : scriptPath;
-    const record: RunRecord = { ...draft, id, files: paths, script };
+    const runFiles = (options.runFiles ?? []).map((file) => ({
+      path: `${folder}/${runFileName(file.name)}`,
+      content: file.content,
+    }));
+    writes.push(...runFiles);
+    const record: RunRecord = {
+      ...draft,
+      id,
+      files: paths,
+      script,
+      runFiles: runFiles.map((file) => file.path),
+    };
     const recordPath = `${folder}/${RUN_FILES.record}`;
     const all = [...writes.map((write) => write.path), recordPath];
     try {

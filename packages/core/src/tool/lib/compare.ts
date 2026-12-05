@@ -19,6 +19,8 @@ export interface ComparableOutcome {
   readonly datasetFingerprint: string | null;
   /** File contents by Project-relative path. */
   readonly files: Readonly<Record<string, string>>;
+  /** The Run's own files' contents, by name. */
+  readonly runFiles: Readonly<Record<string, string>>;
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -51,7 +53,8 @@ function walk(path: string, recorded: unknown, rerun: unknown, found: RunDiffere
 
 /**
  * Every leaf where two outcomes differ, compared exactly (no tolerance), in
- * the order status, summary, output, error, Dataset fingerprint, files. Both are compared as JSON, the form
+ * the order status, summary, output, error, Dataset fingerprint, files and
+ * the Run's own files. Both are compared as JSON, the form
  * a Run is stored in.
  */
 export function compareOutcomes(
@@ -67,6 +70,7 @@ export function compareOutcomes(
         error: outcome.error,
         datasetFingerprint: outcome.datasetFingerprint,
         files: outcome.files,
+        runFiles: outcome.runFiles,
       }),
     );
   const found: RunDifference[] = [];

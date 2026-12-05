@@ -36,6 +36,7 @@ function run(overrides: Partial<RunRecord>): RunRecord {
     datasetFingerprint: null,
     files: [],
     script: null,
+    runFiles: [],
     ...overrides,
   };
 }

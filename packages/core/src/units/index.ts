@@ -10,5 +10,7 @@ export type {
   Dimension,
   ParseUnitOptions,
   PkParameterUnits,
+  RateDimension,
   Unit,
+  WrittenDimension,
 } from "./lib/units.ts";

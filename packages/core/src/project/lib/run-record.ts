@@ -41,6 +41,18 @@ export interface RunRecord extends RunDraft {
    * not use R, or it failed).
    */
   readonly script: string | null;
+  /**
+   * Project-relative paths of the Run's own files, kept in its folder beside
+   * its record: what a Tool keeps of a Run besides its output, such as a
+   * fitted Model's engine object (empty for most Tools).
+   */
+  readonly runFiles: readonly string[];
+}
+
+/** A file kept in a Run's own folder, by its plain file name. */
+export interface RunFile {
+  readonly name: string;
+  readonly content: string;
 }
 
 /** A file a Run writes into the Project, by Project-relative path. */
@@ -68,6 +80,7 @@ export const runRecordSchema: z.ZodType<RunRecord> = z
     datasetFingerprint: z.string().nullable(),
     files: z.array(z.string()),
     script: z.string().nullable().default(null),
+    runFiles: z.array(z.string()).default([]),
   })
   .transform(({ output, error, ...rest }) => ({
     ...rest,

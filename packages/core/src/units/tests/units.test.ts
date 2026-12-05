@@ -18,6 +18,10 @@ describe("parseUnit", () => {
     ["years", "y", "time"],
     ["mL/min", "mL/min", "flow"],
     ["1", "1", "dimensionless"],
+    ["1/h", "1/h", "1/time"],
+    ["1/hr", "1/h", "1/time"],
+    ["mg/h", "mg/h", "mass/time"],
+    ["umol/min", "umol/min", "amount/time"],
   ])("reads %s as %s (%s)", (text, symbol, dimension) => {
     expect(parseUnit(text)).toEqual({ symbol, dimension });
   });
@@ -35,6 +39,20 @@ describe("parseUnit", () => {
       symbol: "ug",
       dimension: "mass",
     });
+  });
+
+  test("accepts rate constants and dose rates only where they are expected", () => {
+    expect(parseUnit("1/d", { expect: ["1/time"] })).toEqual({
+      symbol: "1/d",
+      dimension: "1/time",
+    });
+    expect(() => parseUnit("L/h", { expect: ["1/time"] })).toThrow(
+      /"L\/h" is a flow unit; expected a rate constant unit such as 1\/h/,
+    );
+    expect(() => parseUnit("1/L")).toThrow(/Unrecognised unit "1\/L"/);
+    expect(() => parseUnit("mg/L", { expect: ["mass/time", "amount/time"] })).toThrow(
+      /expected a dose rate unit such as mg\/h.*or a molar dose rate unit/,
+    );
   });
 
   test("rejects an empty unit", () => {
