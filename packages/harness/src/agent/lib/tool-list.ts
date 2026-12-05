@@ -3,12 +3,23 @@
 import type { Tool, ToolRegistry } from "@pkh/core";
 import type { PermissionMode } from "../../policy/index.ts";
 import type { ToolDefinition } from "../../providers/index.ts";
+import type { Playbooks } from "../../playbooks/index.ts";
+import { readPlaybookDefinition } from "./playbook.ts";
 import { runShellDefinition } from "./shell.ts";
 
-/** The tool list for each Permission Mode: the Tools in the registry's order, then run_shell in Open mode. */
-export function toolLists(tools: ToolRegistry): Record<PermissionMode, readonly ToolDefinition[]> {
-  const definitions = toolDefinitions(tools);
-  return { strict: definitions, open: [...definitions, runShellDefinition] };
+/**
+ * The tool list for each Permission Mode: the Tools in the registry's order,
+ * then read_playbook when there are Playbooks, then run_shell in Open mode.
+ */
+export function toolLists(
+  tools: ToolRegistry,
+  playbooks: Playbooks,
+): Record<PermissionMode, readonly ToolDefinition[]> {
+  const strict = [
+    ...toolDefinitions(tools),
+    ...(playbooks.catalogue.length > 0 ? [readPlaybookDefinition(playbooks)] : []),
+  ];
+  return { strict, open: [...strict, runShellDefinition] };
 }
 
 /** Each Tool's name, description and input JSON Schema, in the registry's order. */

@@ -1,3 +1,21 @@
 # Playbooks
 
-Versioned markdown guides holding expert workflows and decision rules for one kind of pharmacometric task (GLOSSARY: Playbook; ROADMAP D24). Only each Playbook's name and one-line description go in the Agent's system prompt; the full text is loaded when a task needs it. The first Playbooks arrive with milestone 2.
+Versioned markdown guides holding expert workflows and decision rules for one kind of pharmacometric task (GLOSSARY: Playbook; ROADMAP D24). Only each Playbook's name and one-line description go in the Agent's system prompt; the full text is loaded when a task needs it.
+
+Each Playbook is one file, `<name>.md`, whose name takes lowercase letters, digits and hyphens. It starts with front matter giving exactly three entries, one per line:
+
+```markdown
+---
+name: nca
+description: One line saying which task it guides.
+version: 1.0.0
+---
+```
+
+Bump `version` (major.minor.patch) whenever the text changes: a session's transcript names each Playbook the Agent read by its version alone (D33). The harness's tests hold each released version to the hash of its text, in `packages/harness/src/playbooks/tests/repository.test.ts`.
+
+Write a Playbook from the Tools' actual options, and cite the guidance its rules follow. It tells the Agent which choices to make and how to read results, never how to calculate (ADR-0001).
+
+| Playbook | Task |
+|---|---|
+| [nca](nca.md) | Non-compartmental analysis of the Project's Dataset |

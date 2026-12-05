@@ -87,6 +87,9 @@ function outcomeLine(entry: Extract<Entry, { kind: "tool" }>): ReactElement {
       `└ Run ${outcome.runId} ${outcome.status}: ${outcome.summary}`,
     );
   }
+  if (outcome.kind === "playbook") {
+    return h(Text, { dimColor: true }, `└ Read Playbook ${outcome.name} ${outcome.version}`);
+  }
   if (outcome.kind === "shell") {
     const output = lastLines(`${outcome.stdout}${outcome.stderr}`, SHELL_OUTPUT_LINES);
     return h(

@@ -17,6 +17,7 @@ import {
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
 import type { ToolResultsMessage, TurnRequest } from "../../providers/index.ts";
+import { createPlaybooks } from "../../playbooks/index.ts";
 import { openSession, type SessionEvent } from "../index.ts";
 import { answering, drain, scriptedConnection, type ScriptedTurn } from "./scripted.ts";
 
@@ -70,7 +71,13 @@ function importCall(origin: DatasetOrigin) {
 
 function open(script: readonly ScriptedTurn[]) {
   const connection = scriptedConnection(script);
-  const session = openSession({ project, connection, runner, tools, system: "Use the Tools." });
+  const session = openSession({
+    project,
+    connection,
+    runner,
+    tools,
+    playbooks: createPlaybooks([]),
+  });
   return { session, connection };
 }
 
