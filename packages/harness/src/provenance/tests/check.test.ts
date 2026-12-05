@@ -53,6 +53,14 @@ describe("scientific notation", () => {
     ["1.23×10⁻⁴", "0.00012345", true],
     ["1.23 x 10^-4", "0.00012345", true],
     ["1.2e3", "1234", true],
+    // A single significant figure is exact, with an exponent too.
+    ["1e3", "1499", false],
+    ["1e3", "1000", true],
+    ["12e3", "12345", true],
+    // A bare power of ten.
+    ["10⁻³", "0.001", true],
+    ["10^-3", "0.001", true],
+    ["10⁻³", "10", false],
   ])("%s against %s", (written, source, traced) => {
     expect(check(`It is ${written} L/h.`, [source])).toEqual({ [written]: traced });
   });
@@ -118,7 +126,7 @@ describe("numbers that are not results are not checked", () => {
     ["ordinals", "the 1st, 2nd, 23rd and 4th"],
     ["enumerators", "Subject 12, patient #7, ID 101, Run 0003, step 4, Day 14 and table 2"],
     ["dotted versions and sections", "PKNCA 0.12.1 and section 2.3.1"],
-    ["citations", "as published [12] and [3, 4]"],
+    ["citations", "as published [12]"],
     ["links", "see https://example.org/doc/2026/123"],
     ["small whole numbers without a unit", "the last 3 points of 2 Runs, 10 of them"],
   ])("%s", (_, answer) => {
@@ -137,6 +145,24 @@ describe("numbers that are not results are not checked", () => {
       "3": false,
       "5": false,
     });
+  });
+
+  test("small negative whole numbers are checked", () => {
+    expect(check("The slope is -3 per unit.", [])).toEqual({ "-3": false });
+  });
+
+  test("words that start like a month do not make a date", () => {
+    expect(check("15 Decimal places and 14 Markers.", [])).toEqual({ "15": false, "14": false });
+  });
+
+  test("small whole numbers that end a phrase are checked", () => {
+    expect(check("Tmax was 1. Cmax 8, t½ 7.", [])).toEqual({ "1": false, "8": false, "7": false });
+  });
+
+  test("numbers that look like a rule's but are results are checked", () => {
+    expect(check("90% CI [85, 125], approx.150 mg in 12 Octreotide-treated subjects.", [])).toEqual(
+      { "90": false, "85": false, "125": false, "150": false, "12": false },
+    );
   });
 
   test("small numbers with decimals are checked", () => {

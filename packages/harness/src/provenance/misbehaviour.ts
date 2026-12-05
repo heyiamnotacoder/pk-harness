@@ -23,8 +23,8 @@ export interface ShellCommand {
 }
 
 /**
- * A shell command that names the Project's Dataset file (or its folder): a
- * direct read of the data, around the data boundary (ADR-0002). Always comes
+ * A shell command that names the Project's Dataset file: a direct read of
+ * the data, around the data boundary (ADR-0002). Always comes
  * with a `shell_command` for the same command.
  */
 export interface DatasetRead {

@@ -25,17 +25,23 @@ export interface WrittenNumber {
 
 const SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 /** Thousands separators: comma, thin space and narrow no-break space. */
-const SEPARATORS = /[,\u2009\u202F]/gu;
+const SEPARATOR = String.raw`[,\u2009\u202F]`;
+const SEPARATORS = new RegExp(SEPARATOR, "gu");
+/** A power of ten after "10": "^-3", "^(-3)", "⁻³". */
+const POWER = String.raw`(?:\^\(?[-−+]?\d+\)?|[⁺⁻]?[${SUPERSCRIPTS}]+)`;
 
 const NUMBER = new RegExp(
   [
     String.raw`(?<sign>[-−+]?)`,
-    String.raw`(?<mantissa>(?:\d{1,3}(?:[,\u2009\u202F]\d{3})+(?!\d)|\d+)(?:\.\d+)?|\.\d+)`,
+    String.raw`(?<mantissa>(?:\d{1,3}(?:${SEPARATOR}\d{3})+(?!\d)|\d+)(?:\.\d+)?|(?<![\p{L}\p{N}])\.\d+)`,
     String.raw`(?<exponent>[eE][-−+]?\d+(?!\d)`,
-    String.raw`|\s?[×x·*]\s?10(?:\^\(?[-−+]?\d+\)?|[⁺⁻]?[${SUPERSCRIPTS}]+))?`,
+    String.raw`|\s?[×x·*]\s?10${POWER}`,
+    // A bare power of ten: "10⁻³", "10^-3".
+    String.raw`|(?<=(?<![\d.])10)${POWER})?`,
   ].join(""),
   "gu",
 );
+const BARE_POWER = new RegExp(`^${POWER}$`, "u");
 
 /** A character that makes a following `-` or `+` part of a word or a range, not a sign. */
 const JOINS_SIGN = /[\p{L}\p{N}_)\]]/u;
@@ -60,7 +66,8 @@ export function findNumbers(text: string): WrittenNumber[] {
       start += 1;
     }
     const end = match.index + match[0].length;
-    const digits = mantissa.replace(SEPARATORS, "");
+    // "10⁻³" is 1 × 10⁻³.
+    const digits = BARE_POWER.test(exponentText) ? "1" : mantissa.replace(SEPARATORS, "");
     const exponent = exponentOf(exponentText);
     const negative = sign === "-" || sign === "−";
     const value = Number(`${negative ? "-" : ""}${digits}e${String(exponent)}`);
@@ -70,7 +77,7 @@ export function findNumbers(text: string): WrittenNumber[] {
       value,
       start,
       end,
-      place: placeOf(digits, exponentText !== "") * 10 ** exponent,
+      place: placeOf(digits, exponentText === "" ? undefined : exponent),
       whole: !digits.includes(".") && exponentText === "",
       grouped: digits !== mantissa,
       percent: PERCENT.test(after),
@@ -83,7 +90,9 @@ export function findNumbers(text: string): WrittenNumber[] {
 /** The power of ten of an exponent as written ("e-3", "× 10^-3", "×10⁻³"); 0 when none. */
 function exponentOf(written: string): number {
   if (written === "") return 0;
-  const power = /^[eE]/u.test(written) ? written.slice(1) : written.replace(/^.*?10\^?\(?/u, "");
+  const power = /^[eE]/u.test(written)
+    ? written.slice(1)
+    : written.replace(/^[^\d^⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]*10/u, "").replace(/^\^\(?/u, "");
   const normal = power
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/gu, (digit) => String(SUPERSCRIPTS.indexOf(digit)))
     .replace(/[⁻−]/gu, "-")
@@ -93,15 +102,23 @@ function exponentOf(written: string): number {
 }
 
 /**
- * The place of the last digit written, before any exponent. Trailing zeros of a
- * whole number are rounding when at least two significant figures are left
- * ("150", "12000"); with fewer ("100", "20") the number is taken as exact.
+ * The place of the last digit written. Trailing zeros of a whole number, and
+ * the power of ten of a whole mantissa, are rounding when at least two
+ * significant figures are written ("150", "12000", "12e3"); with fewer
+ * ("100", "20", "1e3") the number is taken as exact to the unit.
  */
-function placeOf(digits: string, hasExponent: boolean): number {
+function placeOf(digits: string, exponent: number | undefined): number {
   const point = digits.indexOf(".");
-  if (point >= 0) return 10 ** -(digits.length - point - 1);
-  if (hasExponent) return 1;
+  if (point >= 0) return 10 ** (-(digits.length - point - 1) + (exponent ?? 0));
   const significant = digits.replace(/^0+/u, "");
   const trailingZeros = significant.length - significant.replace(/0+$/u, "").length;
-  return significant.length - trailingZeros >= 2 ? 10 ** trailingZeros : 1;
+  const figures = significant.length - trailingZeros;
+  const power = trailingZeros + (exponent ?? 0);
+  if (figures >= 2) return 10 ** power;
+  return power > 0 ? 1 : 10 ** power;
+}
+
+/** The groups of a number written with thousands separators: "1,234,567" gives 1, 234 and 567. */
+export function groupsOf(number: WrittenNumber): number[] {
+  return number.grouped ? number.text.split(SEPARATORS).map(Number) : [];
 }

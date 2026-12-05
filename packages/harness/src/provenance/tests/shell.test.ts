@@ -22,8 +22,11 @@ describe("classifyShellCommand", () => {
     "cat dataset/*",
     "cat dataset/*.csv | sort",
     "cat */dataset.csv",
-    "tar czf out.tgz dataset",
-    "cp -r ./dataset/ /tmp",
+    "cat */*.csv",
+    "cat d*/d*.csv",
+    "cat dataset/[!x]*.csv",
+    "type dataset\\dataset.csv",
+    "cat Dataset/DATASET.CSV",
     "sort<dataset/dataset.csv",
   ])("%s reads the Dataset file", (command) => {
     expect(classifyShellCommand(command, DATASET)).toEqual([
@@ -39,6 +42,8 @@ describe("classifyShellCommand", () => {
     "cat dataset.csv.bak",
     "echo datasets",
     "cat other/*.csv",
+    "cat dataset/[!d]*.csv",
+    "grep -rn dataset src",
   ])("%s does not name the Dataset file", (command) => {
     expect(classifyShellCommand(command, DATASET)).toEqual([{ kind: "shell_command", command }]);
   });

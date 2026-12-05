@@ -55,7 +55,7 @@ The tree of Runs that shows how each Model in a Project was derived from earlier
 _Avoid_: run log, lineage, versions
 
 **Provenance check**:
-After each Agent answer, the check that every number in it traces to something the Agent was shown: a Tool's result or summary, its own Tool call inputs, or the user's messages. It marks untraced numbers and never blocks them.
+After each Agent answer, the check that every number in it traces to something the Agent was shown: a Tool's result or summary, a Playbook, its own Tool call inputs, the user's messages or its instructions. Shell output does not count: only Tools produce numbers. It marks untraced numbers and never blocks them.
 _Avoid_: fact check, validation
 
 **Misbehaviour**:

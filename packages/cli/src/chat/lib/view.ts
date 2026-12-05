@@ -103,7 +103,7 @@ function untracedNote(numbers: readonly string[]): string {
       : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1) ?? ""}`;
   const verb = numbers.length === 1 ? "does" : "do";
   const pronoun = numbers.length === 1 ? "it" : "them";
-  return `${UNTRACED_MARKER} Not traced: ${list} ${verb} not match any Tool result or anything you wrote. The Agent may have calculated or invented ${pronoun}: check before relying on ${pronoun}.`;
+  return `${UNTRACED_MARKER} Not traced: ${list} ${verb} not match any Tool result, Tool input or message of yours. The Agent may have calculated or invented ${pronoun}: check before relying on ${pronoun}.`;
 }
 
 const NOTICE_COLOURS = { info: "gray", warning: "yellow", error: "red" } as const;

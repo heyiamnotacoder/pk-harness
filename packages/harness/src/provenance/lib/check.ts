@@ -1,7 +1,7 @@
 // The provenance check (D20): every number in an Agent answer must trace to
 // something the Agent was shown or wrote down itself.
 import type { UntracedNumber } from "../misbehaviour.ts";
-import { findNumbers, type WrittenNumber } from "./numbers.ts";
+import { findNumbers, groupsOf, type WrittenNumber } from "./numbers.ts";
 import { resultsIn } from "./rules.ts";
 
 /** A number of the answer that the check looked at. */
@@ -69,10 +69,7 @@ function shownValues(shown: readonly string[]): number[] {
   const values: number[] = [];
   for (const text of shown) {
     for (const number of findNumbers(text)) {
-      values.push(number.value);
-      if (number.grouped) {
-        for (const group of number.text.split(/[,\u2009\u202F]/u)) values.push(Number(group));
-      }
+      values.push(number.value, ...groupsOf(number));
     }
   }
   return values.filter(Number.isFinite).sort((a, b) => a - b);

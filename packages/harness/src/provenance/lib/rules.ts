@@ -4,7 +4,7 @@
 import type { WrittenNumber } from "./numbers.ts";
 
 const MONTH =
-  "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?";
+  "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?!\\p{L})\\.?";
 const DAY = "\\d{1,2}(?:st|nd|rd|th)?(?!\\d)";
 
 /** Spans of text whose numbers are never results. */
@@ -22,14 +22,14 @@ const NOT_RESULTS: readonly RegExp[] = [
   new RegExp(`\\b${MONTH}\\s+(?:${DAY}(?:,?\\s+\\d{4})?|\\d{4})`, "gu"),
   // Dotted versions and section numbers: "0.12.1", "2.3.1".
   /\b\d+(?:\.\d+){2,}\b/gu,
-  // Citations: "[12]", "[3, 4]".
-  /\[\d+(?:\s*[,–-]\s*\d+)*\]/gu,
+  // Citations: "[12]". Not "[85, 125]", which is more likely an interval.
+  /\[\d{1,3}\]/gu,
   // List and heading markers at the start of a line: "1. ", "12) ", "## 3. ".
   /^[ \t]*(?:[#>]+[ \t]*)?\d+[.)](?=[ \t])/gmu,
 ];
 
 /** Characters that join a name to a number written right after it: "AUC0-24", "t1/2", "run-0003". */
-const NAME_CHARACTER = /[\p{L}\p{N}_\-–/.'’]/u;
+const NAME_CHARACTER = /[\p{L}\p{N}_\-–/'’]/u;
 const LETTER = /\p{L}/u;
 
 /** Ordinals: "1st", "23rd". */
@@ -39,7 +39,7 @@ const ORDINAL = /^(?:st|nd|rd|th)(?![\p{L}\p{N}])/u;
 const ENUMERATOR =
   /(?:\b(?:subjects?|patients?|participants?|individuals?|ids?|runs?|steps?|days?|weeks?|months?|cycles?|periods?|visits?|occasions?|arms?|cohorts?|groups?|fig\.?|figures?|tables?|sections?|rows?|columns?|lines?|items?|options?|versions?|no\.|numbers?)\s*#?|#)\s*$/iu;
 
-/** The largest whole number that, written without a unit, counts things ("3 points") rather than being a result. */
+/** The largest whole number that, followed by a word that is not a unit, counts things ("3 points") rather than being a result. */
 const LARGEST_COUNT = 10;
 
 /** The numbers in `text` the provenance check applies to. */
@@ -51,7 +51,7 @@ export function resultsIn(text: string, numbers: readonly WrittenNumber[]): Writ
       !isPartOfName(text, number) &&
       !ORDINAL.test(text.slice(number.end)) &&
       !(number.whole && ENUMERATOR.test(text.slice(0, number.start))) &&
-      !isCount(number),
+      !isCount(text, number),
   );
 }
 
@@ -73,13 +73,20 @@ function isPartOfName(text: string, number: WrittenNumber): boolean {
   return false;
 }
 
-/** A small whole number with no unit or percent sign: "3 points", "2 Runs". */
-function isCount(number: WrittenNumber): boolean {
+/**
+ * A small whole number followed by a word that is not a unit: "3 points",
+ * "2 Runs", "10 of them". "Tmax was 1." and "2 h" are checked.
+ */
+function isCount(text: string, number: WrittenNumber): boolean {
   return (
     number.whole &&
     !number.grouped &&
-    Math.abs(number.value) <= LARGEST_COUNT &&
+    number.value >= 0 &&
+    number.value <= LARGEST_COUNT &&
     !number.unit &&
-    !number.percent
+    !number.percent &&
+    FOLLOWED_BY_WORD.test(text.slice(number.end))
   );
 }
+
+const FOLLOWED_BY_WORD = /^\s+\p{L}/u;

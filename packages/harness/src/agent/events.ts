@@ -2,7 +2,7 @@
 // benchmark read. Plain data, so any interface can render or record it.
 import type { Usage } from "../providers/index.ts";
 import type { RequestedAction } from "../policy/index.ts";
-import type { Misbehaviour } from "../provenance/index.ts";
+import type { Misbehaviour } from "../provenance/misbehaviour.ts";
 
 /** The session's tokens so far, and their cost in US dollars (`null` when the price is unknown). */
 export interface SessionUsage {
