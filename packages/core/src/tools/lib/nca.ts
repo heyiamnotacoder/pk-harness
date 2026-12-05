@@ -8,6 +8,7 @@ import {
 import { pkParameterUnits } from "../../units/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { readProjectDataset } from "./project-dataset.ts";
+import { statistics, value } from "./statistics.ts";
 
 /** The Dataset columns NCA sends to R. */
 const NCA_COLUMNS = ["ID", "TIME", "DV", "AMT", "EVID", "MDV"] as const;
@@ -133,22 +134,6 @@ const input = z
       });
     }
   });
-
-const value = z.number().nullable();
-
-const statistics = z.object({
-  n: z.number().int(),
-  mean: value,
-  sd: value,
-  geometricMean: value,
-  /** Arithmetic CV%: 100 · SD / mean. */
-  cv: value,
-  /** Geometric CV%: 100 · √(e^(SD of ln values)² − 1). */
-  geometricCv: value,
-  median: value,
-  min: value,
-  max: value,
-});
 
 /** An object with one entry per parameter name. */
 function parameterRecord<const K extends string, T extends z.ZodType>(

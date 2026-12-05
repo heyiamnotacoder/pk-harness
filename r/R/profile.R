@@ -38,29 +38,35 @@ as_numbers <- function(values) {
 
 profile_rows <- function(records) {
   columns <- c("ID", "TIME", "DV", "EVID", "MDV")
+  missing <- setdiff(columns, names(records))
+  if (length(missing) > 0L) {
+    stop(sprintf("profile: the Dataset lacks column(s) %s.", paste(missing, collapse = ", ")))
+  }
   rows <- as.data.frame(lapply(stats::setNames(columns, columns), function(c) as_numbers(records[[c]])))
   blq <- as_numbers(records$BLQ)
   rows$BLQ <- if (length(blq) == nrow(rows)) blq else rep(0, nrow(rows))
   rows
 }
 
+is_observation <- function(rows) rows$EVID == 0 & rows$MDV == 0
+
 # Observations with a concentration above the limit of quantification.
 quantified <- function(rows) {
-  rows[rows$EVID == 0 & rows$MDV == 0 & !is.na(rows$DV) & rows$BLQ != 1, c("ID", "TIME", "DV")]
+  rows[is_observation(rows) & !is.na(rows$DV) & rows$BLQ != 1, c("ID", "TIME", "DV")]
 }
 
 sampling_times <- function(rows) {
+  observed <- is_observation(rows)
   last_dose <- list()
   after <- rep(NA_real_, nrow(rows))
   for (i in seq_len(nrow(rows))) {
     id <- as.character(rows$ID[i])
     if (rows$EVID[i] == 1) {
       last_dose[[id]] <- rows$TIME[i]
-    } else if (rows$EVID[i] == 0 && rows$MDV[i] == 0 && !is.null(last_dose[[id]])) {
+    } else if (observed[i] && !is.null(last_dose[[id]])) {
       after[i] <- rows$TIME[i] - last_dose[[id]]
     }
   }
-  observed <- rows$EVID == 0 & rows$MDV == 0
   list(time = value_range(rows$TIME[observed]), timeAfterDose = value_range(after[observed]))
 }
 

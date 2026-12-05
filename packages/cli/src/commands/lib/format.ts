@@ -269,7 +269,7 @@ function formatProfile(profile: DatasetProfile): string {
         c.name,
         c.unit ?? "–",
         BASIS_LABELS[c.basis],
-        `${String(c.missing)} of ${String(c.records)}`,
+        `${String(c.missing)} of ${String(c.total)}`,
         ...(stats === null
           ? ["", "", "", "", "", "", ""]
           : [

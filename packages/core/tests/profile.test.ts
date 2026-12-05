@@ -171,13 +171,40 @@ describe.runIf(inject("rAvailable"))("pkh profile", () => {
       }
       // A recorded value appears only where an aggregate equals it: a minimum,
       // maximum or median.
-      const recorded = new Set([...DV, ...WT, 88.1, 84.6, 102.7]);
+      const recorded = new Set([...DV, ...WT, 88.1, 84.6, 102.7, 100, 150]);
       const quoted = numbers.filter((n) => recorded.has(n.value));
       expect(quoted.length).toBeGreaterThan(0);
       for (const { key } of quoted) expect(key).toMatch(/^(min|max|median)$/);
     }
   });
 });
+
+test.runIf(inject("rAvailable"))(
+  "describes concentrations by observed records only: a value on a record with MDV 1 is left out",
+  async () => {
+    const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-profile-mdv-")));
+    const file = join(await mkdtemp(join(tmpdir(), "pkh-profile-mdv-src-")), "data.csv");
+    await writeFile(
+      file,
+      "ID,TIME,DV,AMT,EVID,MDV\n1,0,.,100,1,1\n1,1,5.2,0,0,0\n1,2,99.9,0,0,1\n1,4,3.1,0,0,0\n",
+    );
+    const imported = await runner.run(project, "import-dataset", {
+      file,
+      origin: "simulated",
+      units: { TIME: "h", DV: "mg/L", AMT: "mg" },
+    });
+    expect(imported.status, imported.error?.message).toBe("succeeded");
+    const run = await runner.run(project, "profile-dataset", {});
+    expect(run.status, run.error?.message).toBe("succeeded");
+    const profile = run.output as DatasetProfile;
+    expect(profile.observations).toBe(2);
+    expect(profile.columns.find((c) => c.name === "DV")).toMatchObject({
+      total: 3,
+      missing: 0,
+      statistics: { n: 2, max: 5.2 },
+    });
+  },
+);
 
 test("fails without a Dataset, explaining how to import one", async () => {
   const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-profile-empty-")));

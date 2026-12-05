@@ -4,6 +4,7 @@ import { PROJECT_LAYOUT } from "../../project/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 import { PROFILE_BASES, selectProfileRecords } from "./profile-records.ts";
+import { statistics, value } from "./statistics.ts";
 
 /** Where the latest Profile's plots are saved; each Profile Run replaces them. */
 export const PROFILE_PLOTS = {
@@ -16,24 +17,10 @@ const RECORD_COLUMNS = ["ID", "TIME", "DV", "EVID", "MDV", "BLQ"] as const;
 
 const input = z.object({}).strict();
 
-const value = z.number().nullable();
-
-const statistics = z.object({
-  n: z.number().int(),
-  mean: value,
-  sd: value,
-  geometricMean: value,
-  /** Arithmetic CV%: 100 · SD / mean. */
-  cv: value,
-  /** Geometric CV%: 100 · √(e^(SD of ln values)² − 1). */
-  geometricCv: value,
-  median: value,
-  min: value,
-  max: value,
-});
-
 const countRange = z.object({ min: z.number().int(), max: z.number().int() });
 const valueRange = z.object({ min: value, max: value });
+/** The plots: paths in the Profile, SVG text from the R engine. */
+const plots = z.object({ mean: z.string(), individual: z.string() });
 
 const samplingTimes = z.object({
   /** Times of observation records, BLQ ones included. */
@@ -49,7 +36,7 @@ const column = z.object({
   /** Which records the column is described over (see PROFILE_BASES). */
   basis: z.enum(PROFILE_BASES),
   /** How many records (or subjects, for a covariate) that basis holds. */
-  records: z.number().int(),
+  total: z.number().int(),
   /** How many of those have no value. */
   missing: z.number().int(),
   /** Over the values present, in the column's unit; null for code columns. DV leaves BLQ records out. */
@@ -73,7 +60,7 @@ const output = z.object({
   columns: z.array(column),
   samplingTimes: samplingTimes.extend({ unit: z.string() }),
   /** Project-relative paths of the concentration–time plots, for the user. */
-  plots: z.object({ mean: z.string(), individual: z.string() }),
+  plots,
 });
 
 /** A Dataset Profile: the aggregate view of a Dataset that the Agent may see (ADR-0002). */
@@ -83,7 +70,7 @@ export type DatasetProfile = z.output<typeof output>;
 const engineResult = z.object({
   statistics: z.array(statistics),
   samplingTimes,
-  plots: z.object({ mean: z.string(), individual: z.string() }),
+  plots,
 });
 
 export const profileDataset = defineTool({
@@ -103,11 +90,11 @@ export const profileDataset = defineTool({
       return unit;
     };
     const units = { time: unitOf("TIME"), concentration: unitOf("DV") };
-    const summarised = selected.columns.flatMap((c) => (c.values === null ? [] : [c.values]));
+    const toSummarise = selected.columns.flatMap((c) => (c.values === null ? [] : [c.values]));
     const raw = await r.call(
       "profile",
       {
-        statistics: summarised,
+        statistics: toSummarise,
         records: Object.fromEntries(
           RECORD_COLUMNS.map((name) => [name, dataset.values[name] ?? []]),
         ),
@@ -116,13 +103,14 @@ export const profileDataset = defineTool({
       signal === undefined ? {} : { signal },
     );
     const result = engineResult.parse(raw);
-    if (result.statistics.length !== summarised.length) {
+    if (result.statistics.length !== toSummarise.length) {
       throw new Error("The R engine returned statistics for the wrong number of columns.");
     }
-    const statisticsOf = [...result.statistics];
+    // R returns statistics in the order the columns with values were sent.
+    let next = 0;
     const columns = selected.columns.map(({ values, ...described }) => ({
       ...described,
-      statistics: values === null ? null : (statisticsOf.shift() ?? null),
+      statistics: values === null ? null : (result.statistics[next++] ?? null),
     }));
     const { records, subjects, doses, observations, blq, perSubject } = selected;
     const belowLimit = blq > 0 ? ` (${String(blq)} BLQ)` : "";
