@@ -52,6 +52,7 @@ export function parseNcaOptions(args: readonly string[]): unknown {
       "auc-method": { type: "string" },
       "infusion-duration": { type: "string" },
       tau: { type: "string" },
+      "blq-rule": { type: "string" },
       "lambda-z": { type: "string", multiple: true, default: [] },
     },
   });
@@ -63,6 +64,7 @@ export function parseNcaOptions(args: readonly string[]): unknown {
       ? {}
       : { infusionDuration: time("infusion-duration", values["infusion-duration"]) }),
     ...(values.tau === undefined ? {} : { tau: time("tau", values.tau) }),
+    ...(values["blq-rule"] === undefined ? {} : { blqRule: values["blq-rule"] }),
     ...(points.length > 0 ? { lambdaZPoints: points } : {}),
   };
 }
