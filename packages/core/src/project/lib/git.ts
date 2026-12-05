@@ -10,6 +10,10 @@ const BASE_CONFIG = [
   "commit.gpgsign=false",
   "-c",
   "init.defaultBranch=main",
+  // Files are stored byte for byte, so a Project read back from its history
+  // (a rerun) sees exactly what the Run read from disk.
+  "-c",
+  "core.autocrlf=false",
 ];
 
 /** Used only when the user has no git identity configured. */
@@ -53,7 +57,14 @@ export class GitRepository {
 
   /** The latest commit that added `path`, or null if none did. */
   async commitAdding(path: string): Promise<string | null> {
-    const out = await this.#git("log", "--format=%H", "--diff-filter=A", "--", path);
+    const out = await this.#git(
+      "log",
+      "--no-renames",
+      "--format=%H",
+      "--diff-filter=A",
+      "--",
+      path,
+    );
     const latest = out.split("\n", 1)[0]?.trim() ?? "";
     return latest === "" ? null : latest;
   }
@@ -65,11 +76,17 @@ export class GitRepository {
 
   /** The names of the entries of a folder at a revision; empty when it has no such folder. */
   async list(revision: string, folder: string): Promise<string[]> {
-    const out = await this.#git("ls-tree", "--name-only", revision, `${folder}/`);
+    const out = await this.#git(
+      "ls-tree",
+      "-z",
+      "--name-only",
+      revision,
+      folder === "" ? "." : `${folder}/`,
+    );
     return out
-      .split("\n")
-      .filter((line) => line !== "")
-      .map((line) => line.slice(line.lastIndexOf("/") + 1));
+      .split("\0")
+      .filter((entry) => entry !== "")
+      .map((entry) => entry.slice(entry.lastIndexOf("/") + 1));
   }
 
   /** Whether `path` exists at a revision. */

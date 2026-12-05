@@ -1,3 +1,5 @@
+import type { RunDraft } from "../../project/index.ts";
+
 /** One place where a rerun's outcome differs from the recorded one. */
 export interface RunDifference {
   /** Where, such as `output.subjects[0].cmax`, `files["dataset/dataset.csv"]` or `status`. */
@@ -10,9 +12,11 @@ export interface RunDifference {
 
 /** What is compared between a Run and its rerun: everything the Run produced. */
 export interface ComparableOutcome {
-  readonly status: "succeeded" | "failed";
+  readonly status: RunDraft["status"];
+  readonly summary: string;
   readonly output?: unknown;
   readonly error?: { readonly message: string };
+  readonly datasetFingerprint: string | null;
   /** File contents by Project-relative path. */
   readonly files: Readonly<Record<string, string>>;
 }
@@ -47,7 +51,7 @@ function walk(path: string, recorded: unknown, rerun: unknown, found: RunDiffere
 
 /**
  * Every leaf where two outcomes differ, compared exactly (no tolerance), in
- * the order status, output, error, files. Both are compared as JSON, the form
+ * the order status, summary, output, error, Dataset fingerprint, files. Both are compared as JSON, the form
  * a Run is stored in.
  */
 export function compareOutcomes(
@@ -58,8 +62,10 @@ export function compareOutcomes(
     JSON.parse(
       JSON.stringify({
         status: outcome.status,
+        summary: outcome.summary,
         output: outcome.output,
         error: outcome.error,
+        datasetFingerprint: outcome.datasetFingerprint,
         files: outcome.files,
       }),
     );

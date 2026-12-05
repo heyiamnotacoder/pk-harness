@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
-import { openProject, type RerunReport, type RunRecord } from "@pkh/core";
-import { formatOutput, table } from "./format.ts";
+import { openProject, tools, type RerunReport, type RunRecord } from "@pkh/core";
+import { formatOutput, indent, table } from "./format.ts";
 import type { CliIo } from "./io.ts";
 import { withRunner } from "./run.ts";
 import { UsageError } from "./usage.ts";
@@ -42,11 +42,14 @@ function software(run: RunRecord): string {
   return `pk-harness ${pkh}; R ${r.version} with ${packages.join(", ")}`;
 }
 
-function indent(text: string): string {
-  return text
-    .split("\n")
-    .map((line) => `  ${line}`)
-    .join("\n");
+/**
+ * A succeeded Run's results: formatted when the Tool still has the version
+ * that recorded them (the format reads the current output shape), else as
+ * the recorded JSON.
+ */
+function results(run: RunRecord): string {
+  if (tools.get(run.tool.name)?.version === run.tool.version) return formatOutput(run);
+  return `Output (recorded by ${run.tool.name} ${run.tool.version}):\n${indent(JSON.stringify(run.output, null, 2))}\n`;
 }
 
 /** `pkh show <run>`: one Run in full. */
@@ -67,7 +70,7 @@ export async function showRun(args: readonly string[], io: CliIo): Promise<numbe
   const result =
     run.status === "failed"
       ? `Error:\n${indent(run.error?.message ?? "unknown error")}\n`
-      : formatOutput(run);
+      : results(run);
   io.stdout(`${lines.join("\n")}\n${result === "" ? "" : `\n${result}`}`);
   return 0;
 }

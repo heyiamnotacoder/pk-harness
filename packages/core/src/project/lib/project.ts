@@ -85,6 +85,11 @@ export async function openProject(dir: string): Promise<Project> {
   );
 }
 
+/** A Project path as git and Run records spell it, whatever the operating system. */
+function forwardSlashes(path: string): string {
+  return path.split(sep).join("/");
+}
+
 class FolderProject implements Project {
   readonly root: string;
   readonly #git: GitRepository;
@@ -164,12 +169,7 @@ class FolderProject implements Project {
     const git = this.#git;
     const relative = (path: string) => {
       const absolute = this.#resolve(path);
-      return absolute === this.root
-        ? ""
-        : absolute
-            .slice(this.root.length + 1)
-            .split(sep)
-            .join("/");
+      return absolute === this.root ? "" : forwardSlashes(absolute.slice(this.root.length + 1));
     };
     return createReader({
       read: async (path) =>
@@ -192,7 +192,7 @@ class FolderProject implements Project {
 
   /** Normalise a Project-relative path a Run may write, refusing anything outside its own files. */
   #checkWritable(path: string): string {
-    const normalized = normalize(path).split(sep).join("/");
+    const normalized = forwardSlashes(normalize(path));
     // Compared case-insensitively: macOS and Windows file systems ignore case.
     const lower = normalized.toLowerCase();
     const top = lower.split("/")[0];

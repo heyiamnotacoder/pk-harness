@@ -25,7 +25,7 @@ function describeColumns(
   return columns.map((c) => (c.unit === null ? c.name : `${c.name} (${c.unit})`)).join(", ");
 }
 
-function indent(text: string): string {
+export function indent(text: string): string {
   return text
     .split("\n")
     .map((line) => `  ${line}`)
@@ -219,7 +219,11 @@ function formatNca(output: NcaOutput): string {
   );
 }
 
-/** How a successful Run's output is shown on the command line; empty for Tools without a format. */
+/**
+ * How a successful Run's output is shown on the command line; empty for Tools
+ * without a format. The output must match the Tool's current output schema:
+ * a Run fresh from the runner, or one recorded by the same Tool version.
+ */
 export function formatOutput(run: RunRecord): string {
   switch (run.tool.name) {
     case "import-dataset":

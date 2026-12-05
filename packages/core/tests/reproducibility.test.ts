@@ -27,6 +27,7 @@ describe.runIf(inject("rAvailable"))("reproducing Runs", () => {
   let runner: ToolRunner;
   let project: Project;
   let nca: RunRecord;
+  let steadyState: RunRecord;
 
   beforeAll(async () => {
     runner = createRunner();
@@ -39,33 +40,43 @@ describe.runIf(inject("rAvailable"))("reproducing Runs", () => {
     expect(imported.status, imported.error?.message).toBe("succeeded");
     nca = await runner.run(project, "nca", { lambdaZPoints: [{ id: 2, times: [9, 12, 24.3] }] });
     expect(nca.status, nca.error?.message).toBe("succeeded");
+    steadyState = await runner.run(project, "nca", { tau: 24, aucMethod: "linear" });
+    expect(steadyState.status, steadyState.error?.message).toBe("succeeded");
   });
   afterAll(async () => {
     await runner.close();
   });
 
-  test("a Run's standalone R script alone reproduces its numbers, without pkharness", async () => {
-    expect(nca.script).toBe(`runs/${nca.id}/reproduce.R`);
-    const script = await project.readText(nca.script ?? "");
-    expect(script).not.toMatch(/pkharness::|library\(pkharness\)/);
+  test.each([
+    ["single-dose", () => nca],
+    ["steady-state", () => steadyState],
+  ])(
+    "a %s Run's standalone R script alone reproduces its numbers, without pkharness",
+    async (_regimen, runOf) => {
+      const ran = runOf();
+      expect(ran.script).toBe(`runs/${ran.id}/reproduce.R`);
+      const script = await project.readText(ran.script ?? "");
+      expect(script).not.toMatch(/pkharness::|library\(pkharness\)/);
 
-    // Away from the Project, and without the library the tests install pkharness into.
-    const elsewhere = await mkdtemp(join(tmpdir(), "pkh-standalone-"));
-    await copyFile(join(project.root, nca.script ?? ""), join(elsewhere, "reproduce.R"));
-    const env = { ...process.env };
-    delete env.R_LIBS;
-    await run("Rscript", ["reproduce.R", "results.json"], { cwd: elsewhere, env });
+      // Away from the Project, and without the library the tests install pkharness into.
+      const elsewhere = await mkdtemp(join(tmpdir(), "pkh-standalone-"));
+      await copyFile(join(project.root, ran.script ?? ""), join(elsewhere, "reproduce.R"));
+      const env = { ...process.env };
+      delete env.R_LIBS;
+      await run("Rscript", ["reproduce.R", "results.json"], { cwd: elsewhere, env });
 
-    const [result] = JSON.parse(await readFile(join(elsewhere, "results.json"), "utf8")) as [
-      Record<string, unknown>,
-    ];
-    const output = nca.output as NcaOutput;
-    expect(result).toEqual({
-      fitCriteria: output.fitCriteria,
-      subjects: output.subjects,
-      summary: output.summary,
-    });
-  });
+      // Every number in the Run's output comes from R; Node adds units and labels.
+      const [result] = JSON.parse(await readFile(join(elsewhere, "results.json"), "utf8")) as [
+        Record<string, unknown>,
+      ];
+      const output = ran.output as NcaOutput;
+      expect(result).toEqual({
+        fitCriteria: output.fitCriteria,
+        subjects: output.subjects,
+        summary: output.summary,
+      });
+    },
+  );
 
   test("a rerun matches exactly, even after the Dataset was replaced", async () => {
     const other = await writeDataset([

@@ -33,9 +33,11 @@ export interface ToolRunner {
   /**
    * Execute a recorded Run's Tool again with the Run's recorded input, on the
    * Project as it was just before the Run, and compare everything it
-   * produces (status, output or error, files) with the record, exactly.
-   * Records nothing and changes nothing. Throws RerunError when the Run
-   * cannot be rerun.
+   * produces (status, summary, output or error, Dataset fingerprint, files)
+   * with the record, exactly. Records nothing and changes nothing, and writes
+   * no standalone script: a Run that failed only because its script could not
+   * be written reruns as a difference. Throws RerunError when the Run cannot
+   * be rerun.
    */
   rerun(project: Project, runId: string, options?: RunOptions): Promise<RerunReport>;
   /**
@@ -101,8 +103,8 @@ type Outcome =
   | { readonly status: "succeeded"; readonly result: ToolResult<unknown> }
   | { readonly status: "failed"; readonly message: string };
 
-/** What executing a prepared call produced, before anything is recorded. */
-interface Execution {
+/** What one attempt at a prepared call produced, before anything is recorded. */
+interface Attempt {
   readonly outcome: Outcome;
   /** The R calls the Tool made, in order, whether or not it succeeded. */
   readonly rCalls: readonly RCall[];
@@ -135,11 +137,11 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
   }
 
   /** Execute a prepared call on a Project's files, catching the Tool's failure. */
-  async function execute(
+  async function attempt(
     call: PreparedCall,
     project: ProjectReader,
     signal: AbortSignal | undefined,
-  ): Promise<Execution> {
+  ): Promise<Attempt> {
     const rCalls: RCall[] = [];
     const context: ToolContext = {
       project,
@@ -157,6 +159,11 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
     } catch (error) {
       return { outcome: { status: "failed", message: messageOf(error) }, rCalls };
     }
+  }
+
+  /** The R versions to record for an attempt: those of the session, if it used R. */
+  function rVersionsFor(rCalls: readonly RCall[]): REngineVersions | null {
+    return rCalls.length > 0 && engineVersions !== undefined ? { ...engineVersions } : null;
   }
 
   /** The standalone R script that repeats a Run's R calls, written by the R engine. */
@@ -205,7 +212,7 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
       const { tool, call } = prepare(toolName, rawInput);
       const { signal } = runOptions;
       const startedAt = new Date().toISOString();
-      const { outcome: executed, rCalls } = await execute(call, project, signal);
+      const { outcome: executed, rCalls } = await attempt(call, project, signal);
 
       let outcome = executed;
       let script: string | undefined;
@@ -216,8 +223,7 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
           outcome = { status: "failed", message: messageOf(error) };
         }
       }
-      const rVersions =
-        rCalls.length > 0 && engineVersions !== undefined ? { ...engineVersions } : null;
+      const rVersions = rVersionsFor(rCalls);
 
       const common = {
         tool: { name: tool.name, version: tool.version },
@@ -226,22 +232,7 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
         input: call.recordedInput,
         versions: { pkh: options.pkhVersion, r: rVersions },
       };
-      const draft: RunDraft =
-        outcome.status === "succeeded"
-          ? {
-              ...common,
-              status: "succeeded",
-              summary: outcome.result.summary,
-              output: outcome.result.output,
-              datasetFingerprint: outcome.result.datasetFingerprint ?? null,
-            }
-          : {
-              ...common,
-              status: "failed",
-              summary: outcome.message.split("\n", 1)[0] ?? outcome.message,
-              error: { message: outcome.message },
-              datasetFingerprint: null,
-            };
+      const draft: RunDraft = { ...common, ...recordedFields(outcome) };
       const files = outcome.status === "succeeded" ? (outcome.result.files ?? []) : [];
       // Outside any try: failing to record a Run is the caller's error, not the Tool's.
       return project.recordRun(draft, files, script === undefined ? {} : { script });
@@ -265,31 +256,28 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
         call = tool.prepare(run.input);
       } catch (error) {
         throw new RerunError(
-          `Run ${run.id}'s recorded input is not valid for ${tool.name} ${tool.version}: ${(error as Error).message}`,
+          `Run ${run.id}'s recorded input is not valid for ${tool.name} ${tool.version}: ${messageOf(error)}`,
           { cause: error },
         );
       }
       const { before, after } = await project.aroundRun(run.id);
-      const { outcome, rCalls } = await execute(call, before, runOptions.signal);
-      const recordedFiles = Object.fromEntries(
-        await Promise.all(run.files.map(async (path) => [path, await after.readText(path)])),
-      ) as Record<string, string>;
+      const { outcome, rCalls } = await attempt(call, before, runOptions.signal);
+      const recordedFiles: Record<string, string> = {};
+      for (const path of run.files) recordedFiles[path] = await after.readText(path);
+      const rerunFiles: Record<string, string> = {};
+      if (outcome.status === "succeeded") {
+        for (const file of outcome.result.files ?? []) rerunFiles[file.path] = file.content;
+      }
       const differences = compareOutcomes(
         {
           status: run.status,
+          summary: run.summary,
           ...(run.output === undefined ? {} : { output: run.output }),
           ...(run.error === undefined ? {} : { error: run.error }),
+          datasetFingerprint: run.datasetFingerprint,
           files: recordedFiles,
         },
-        outcome.status === "succeeded"
-          ? {
-              status: "succeeded",
-              output: outcome.result.output,
-              files: Object.fromEntries(
-                (outcome.result.files ?? []).map((file) => [file.path, file.content]),
-              ),
-            }
-          : { status: "failed", error: { message: outcome.message }, files: {} },
+        { ...recordedFields(outcome), files: rerunFiles },
       );
       return {
         run,
@@ -298,7 +286,7 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
         versionChanges: versionChanges(run, {
           tool: tool.version,
           pkh: options.pkhVersion,
-          r: rCalls.length > 0 && engineVersions !== undefined ? engineVersions : null,
+          r: rVersionsFor(rCalls),
         }),
       };
     },
@@ -307,6 +295,26 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
       await session?.close();
       session = undefined;
     },
+  };
+}
+
+/** What an outcome puts in its Run's record. */
+function recordedFields(
+  outcome: Outcome,
+): Pick<RunDraft, "status" | "summary" | "output" | "error" | "datasetFingerprint"> {
+  if (outcome.status === "succeeded") {
+    return {
+      status: "succeeded",
+      summary: outcome.result.summary,
+      output: outcome.result.output,
+      datasetFingerprint: outcome.result.datasetFingerprint ?? null,
+    };
+  }
+  return {
+    status: "failed",
+    summary: outcome.message.split("\n", 1)[0] ?? outcome.message,
+    error: { message: outcome.message },
+    datasetFingerprint: null,
   };
 }
 
