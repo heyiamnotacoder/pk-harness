@@ -26,25 +26,31 @@ export interface Subject {
   readonly dose: number;
   /** When each dose was given. Default: one dose at time 0. */
   readonly doseTimes?: readonly number[];
+  /** Each infusion's duration, written in a DUR column when any subject has one. */
+  readonly duration?: number;
   /** A concentration is a number, or a BLQ marker such as "<1" (BLQ, LLOQ 1) or "BLQ". */
   readonly samples: readonly (readonly [time: number, concentration: number | string])[];
 }
 
 /**
  * Write subjects as a NONMEM-style CSV at full double precision, sorted by
- * time, with a dose record before an observation at the same time.
+ * time, with a dose record before an observation at the same time, and a DUR
+ * column when any subject gives its infusions' duration.
  */
 export async function writeDataset(subjects: readonly Subject[]): Promise<string> {
-  const rows = ["ID,TIME,DV,AMT,EVID,MDV"];
-  for (const { id, dose, doseTimes = [0], samples } of subjects) {
+  const dur = subjects.some((subject) => subject.duration !== undefined);
+  const cell = (value: number | undefined) =>
+    dur ? `,${value === undefined ? "." : String(value)}` : "";
+  const rows = [`ID,TIME,DV,AMT,EVID,MDV${dur ? ",DUR" : ""}`];
+  for (const { id, dose, doseTimes = [0], duration, samples } of subjects) {
     const records = [
       ...doseTimes.map((time) => ({
         time,
-        row: `${String(id)},${String(time)},.,${String(dose)},1,1`,
+        row: `${String(id)},${String(time)},.,${String(dose)},1,1${cell(duration)}`,
       })),
       ...samples.map(([time, concentration]) => ({
         time,
-        row: `${String(id)},${String(time)},${String(concentration)},0,0,0`,
+        row: `${String(id)},${String(time)},${String(concentration)},0,0,0${cell(undefined)}`,
       })),
     ];
     // Array.prototype.sort is stable, so doses stay before observations at the same time.
@@ -58,6 +64,8 @@ export async function writeDataset(subjects: readonly Subject[]): Promise<string
 export interface ImportOptions {
   readonly origin?: "public" | "simulated";
   readonly units?: Record<string, string>;
+  /** The route recorded with the Dataset. */
+  readonly route?: string;
 }
 
 /** A new Project holding the file as its Dataset. */
@@ -71,6 +79,7 @@ export async function projectWith(
     file,
     origin: options.origin ?? "simulated",
     units: options.units ?? { TIME: "h", DV: "mg/L", AMT: "mg" },
+    ...(options.route === undefined ? {} : { route: options.route }),
   });
   expect(run.status, run.error?.message).toBe("succeeded");
   return project;

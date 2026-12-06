@@ -1,7 +1,7 @@
 ---
 name: nca
 description: Non-compartmental analysis (NCA) of the Project's Dataset, single dose or steady state: checking the Dataset, choosing route, dosing interval, AUC method and λz points, flagging poor fits, handling BLQ values and reporting.
-version: 1.3.0
+version: 1.4.0
 ---
 
 # Non-compartmental analysis
@@ -27,7 +27,7 @@ The `route` argument decides how the first part of the curve is treated and how 
 
 - `extravascular` (the default when the Dataset records no route): oral, subcutaneous, intramuscular and every other route with absorption. The Run reports CL/F and Vz/F, because the bioavailability F is unknown.
 - `iv-bolus`: an intravenous bolus. C0 is back-extrapolated from the first concentrations after the dose, and the Run reports CL and Vz.
-- `iv-infusion`: an intravenous infusion. Give `infusionDuration`, how long each infusion ran, in the Dataset's TIME unit; ask the user when you do not know it. The Run reports CL and Vz.
+- `iv-infusion`: an intravenous infusion. The Run reports CL and Vz, and records how long each infusion ran. When the Dataset has a DUR column (the Profile lists it), `nca` reads each infusion's duration from it: leave `infusionDuration` out. Otherwise give `infusionDuration`, how long every infusion ran, in the Dataset's TIME unit; ask the user when you do not know it. When the durations differ between subjects, the Run's `infusionDuration` is null and each subject's own `infusionDuration` says how long its infusion ran.
 - If neither the user nor the Dataset says the route, ask. Never assume an intravenous route: applied to an oral dose it reports CL and V as if F were 1, and `iv-bolus` also invents a C0.
 
 ## 3. Single dose or steady state

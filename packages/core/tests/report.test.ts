@@ -229,4 +229,33 @@ describe.runIf(inject("rAvailable"))("the steady-state NCA report", () => {
     expect(markdown).toMatch(/\| AUCτ \(/);
     expect(markdown).toContain("Accumulation index");
   });
+
+  test("names each subject's infusion duration when the Dataset's DUR column gives different ones", async () => {
+    const subject = (id: number, duration: number) => ({
+      id,
+      dose: 100,
+      doseTimes: [0, 12],
+      duration,
+      samples: [
+        [12, 2],
+        [13, 8],
+        [16, 5],
+        [24, 2.1],
+      ] as const,
+    });
+    const project = await projectWith(
+      runner,
+      await writeDataset([subject(1, 0.5), subject(2, 1)]),
+      {
+        route: "iv-infusion",
+      },
+    );
+    const nca = await succeeded(runner.run(project, "nca", { tau: 12 }));
+    await succeeded(runner.run(project, "report", { run: nca.id }));
+    const markdown = await read(project, `reports/nca-${nca.id}.md`);
+
+    expect(markdown).toContain(
+      "Route: iv-infusion, each subject's infusion over its own duration: subject 1 0.5 h; subject 2 1 h",
+    );
+  });
 });

@@ -2,13 +2,13 @@
 #
 # params:
 #   data              the Dataset's columns in the standard NONMEM-style layout
-#                     (ID, TIME, DV, AMT, EVID, MDV, and BLQ and LLOQ when the
-#                     Dataset has records below the limit of quantification),
-#                     one JSON array per column. Observations are the rows with
-#                     EVID 0 and MDV 0; doses are the rows with EVID 1.
+#                     (ID, TIME, DV, AMT, EVID, MDV, BLQ and LLOQ when the
+#                     Dataset has records below the limit of quantification,
+#                     and DUR for infusions), one JSON array per column.
+#                     Observations are the rows with EVID 0 and MDV 0; doses
+#                     are the rows with EVID 1. DUR is each infusion's
+#                     duration in TIME units, on every dose record.
 #   route             "extravascular", "iv-bolus" or "iv-infusion".
-#   infusionDuration  for "iv-infusion", the infusion's duration in TIME units;
-#                     null otherwise.
 #   tau               null for single-dose NCA, where each subject has exactly one
 #                     dose. Otherwise the dosing interval in TIME units: each
 #                     subject's last dose is analysed at steady state over
@@ -28,14 +28,18 @@
 # (observed), AUC%extrapolated, terminal half-life, λz, CL (CL/F) and Vz (Vz/F);
 # at steady state, the parameters in nca-steady-state.R. Both also return the
 # λz fit and its quality flags per subject, PKNCA's fit criteria, and summary
-# statistics across subjects. Times in the results (Tmax, the λz fit's first
+# statistics across subjects, and per subject the analysed infusion's
+# duration (null unless the route is "iv-infusion"). Times in the results (Tmax, the λz fit's first
 # and last time) are times after the dose. Values that cannot be computed are
 # null.
 nca <- function(params) {
   rows <- nca_rows(params$data)
   observations <- rows[rows$EVID == 0 & rows$MDV == 0, c("ID", "TIME", "DV", "BLQ", "LLOQ")]
-  doses <- rows[rows$EVID == 1, c("ID", "TIME", "AMT")]
+  doses <- rows[rows$EVID == 1, c("ID", "TIME", "AMT", "DUR")]
   check_dosed(observations, doses)
+  if (identical(params$route, "iv-infusion") && anyNA(doses$DUR)) {
+    stop("nca: every infusion's dose record needs its duration (DUR).")
+  }
   steady_state <- !is.null(params$tau)
   if (steady_state) {
     doses <- last_doses(doses)
@@ -54,7 +58,6 @@ nca <- function(params) {
   observations$LAMBDA_Z <- lambda_z_points(observations, doses, user_points)
   analysis <- list(
     route = route,
-    infusion_duration = params$infusionDuration,
     options = list(
       auc.method = if (identical(params$aucMethod, "linear")) "linear" else "lin up/log down",
       # After an IV bolus the first sample is already on the decline, so it may
@@ -81,7 +84,7 @@ nca <- function(params) {
   parameters <- if (steady_state) steady_state_parameters else single_dose_parameters
   list(
     fitCriteria = analysis$criteria,
-    subjects = subjects,
+    subjects = lapply(subjects, with_infusion_duration, doses = doses, route = route),
     summary = summarise_parameters(subjects, parameters)
   )
 }
@@ -123,7 +126,7 @@ run_pknca <- function(observations, doses, intervals, analysis) {
   dose <- if (identical(analysis$route, "extravascular")) {
     PKNCA::PKNCAdose(doses, AMT ~ TIME | ID, route = "extravascular")
   } else {
-    doses$DURATION <- if (identical(analysis$route, "iv-infusion")) analysis$infusion_duration else 0
+    doses$DURATION <- if (identical(analysis$route, "iv-infusion")) doses$DUR else 0
     PKNCA::PKNCAdose(doses, AMT ~ TIME | ID, route = "intravascular", duration = "DURATION")
   }
   nca_data <- PKNCA::PKNCAdata(conc, dose, intervals = intervals, options = analysis$options)
@@ -131,6 +134,14 @@ run_pknca <- function(observations, doses, intervals, analysis) {
   # global auc.method rather than the one given to PKNCAdata, so set it globally
   # too while this analysis runs.
   with_pknca_options(analysis$options, as.data.frame(PKNCA::pk.nca(nca_data)))
+}
+
+# A subject's results with its analysed dose's infusion duration: NA unless
+# the doses are infusions.
+with_infusion_duration <- function(subject, doses, route) {
+  infused <- identical(route, "iv-infusion")
+  subject$infusionDuration <- if (infused) doses$DUR[doses$ID == subject$id][1L] else NA_real_
+  subject
 }
 
 # A function giving one subject's value of a PKNCA parameter, NA when absent.
@@ -248,6 +259,8 @@ nca_rows <- function(data) {
   # Without BLQ records the Dataset has no BLQ and LLOQ columns.
   rows$BLQ <- if (is.null(data$BLQ)) 0 else as.numeric(data$BLQ)
   rows$LLOQ <- if (is.null(data$LLOQ)) NA_real_ else as.numeric(data$LLOQ)
+  # Only infusions have a DUR column.
+  rows$DUR <- if (is.null(data$DUR)) NA_real_ else as.numeric(data$DUR)
   rows
 }
 

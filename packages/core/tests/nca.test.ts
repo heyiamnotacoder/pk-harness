@@ -306,6 +306,7 @@ describe.runIf(inject("rAvailable"))("one-compartment IV infusion, analytical", 
   test("λz is exact, CL and Vz are not divided by F, and the duration is recorded", async () => {
     const output = await nca(project, { route: "iv-infusion", infusionDuration: duration });
     expect(output).toMatchObject({ route: "iv-infusion", infusionDuration: duration });
+    expect(subjectOf(output, 1).infusionDuration).toBe(duration);
     expect(output.labels).toEqual({ cl: "CL", vz: "Vz" });
     const s = subjectOf(output, 1);
     expect(s.tmax).toBe(duration);
@@ -327,12 +328,62 @@ describe.runIf(inject("rAvailable"))("one-compartment IV infusion, analytical", 
   });
 
   test("an infusion needs its duration, and other routes take none", async () => {
-    await expect(runner.run(project, "nca", { route: "iv-infusion" })).rejects.toThrow(
-      /infusionDuration/,
+    const failure = async (input: object) =>
+      (await runner.run(project, "nca", input)).error?.message;
+    expect(await failure({ route: "iv-infusion" })).toMatch(
+      /An iv-infusion Dataset without a DUR column needs infusionDuration/,
     );
-    await expect(
-      runner.run(project, "nca", { route: "iv-bolus", infusionDuration: 1 }),
-    ).rejects.toThrow(/infusionDuration/);
+    expect(await failure({ route: "iv-bolus", infusionDuration: 1 })).toMatch(
+      /infusionDuration applies to iv-infusion doses only/,
+    );
+    expect(subjectOf(await nca(project, { route: "iv-bolus" }), 1).infusionDuration).toBeNull();
+  });
+
+  describe("with each infusion's duration in the Dataset's DUR column", () => {
+    const subject = (id: number, infusion: number) => ({
+      id,
+      dose: 100,
+      duration: infusion,
+      samples: times.map((t) => [t, concentration(t)] as const),
+    });
+
+    test("NCA reads it, with the same results as when it is given", async () => {
+      const fromDur = await projectWith(await writeDataset([subject(1, duration)]), {
+        route: "iv-infusion",
+      });
+      const output = await nca(fromDur, {});
+      expect(output).toMatchObject({ route: "iv-infusion", infusionDuration: duration });
+      const given = await nca(project, { route: "iv-infusion", infusionDuration: duration });
+      expect(output.subjects).toEqual(given.subjects);
+    });
+
+    test("durations that differ are recorded per subject", async () => {
+      const varied = await projectWith(await writeDataset([subject(1, 1), subject(2, 2)]), {
+        route: "iv-infusion",
+      });
+      const output = await nca(varied, {});
+      expect(output.infusionDuration).toBeNull();
+      expect(output.subjects.map((s) => s.infusionDuration)).toEqual([1, 2]);
+    });
+
+    test("it is refused given twice, on another route, or with a dose left without one", async () => {
+      const file = await writeDataset([subject(1, duration)]);
+      const failure = async (route: string | undefined, input: object) => {
+        const imported = await projectWith(file, route === undefined ? {} : { route });
+        return (await runner.run(imported, "nca", input)).error?.message;
+      };
+      expect(await failure("iv-infusion", { infusionDuration: 1 })).toMatch(
+        /The Dataset gives each infusion's duration in DUR: leave infusionDuration out\./,
+      );
+      expect(await failure(undefined, { route: "iv-bolus" })).toMatch(
+        /DUR column gives infusion durations, but its doses are given as iv-bolus/,
+      );
+      // With no route recorded, the route asked for decides.
+      expect(await failure(undefined, { route: "iv-infusion" })).toBeUndefined();
+      const gap = await writeDataset([subject(1, duration), { ...subject(2, 0) }]);
+      const run = await runner.run(await projectWith(gap, { route: "iv-infusion" }), "nca", {});
+      expect(run.error?.message).toMatch(/1 dose record has no DUR above 0/);
+    });
   });
 });
 
