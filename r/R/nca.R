@@ -27,11 +27,11 @@
 # After a single dose, returns per subject Cmax, Tmax, AUClast, AUCinf
 # (observed), AUC%extrapolated, terminal half-life, λz, CL (CL/F) and Vz (Vz/F);
 # at steady state, the parameters in nca-steady-state.R. Both also return the
-# λz fit and its quality flags per subject, PKNCA's fit criteria, and summary
-# statistics across subjects, and per subject the analysed infusion's
-# duration (null unless the route is "iv-infusion"). Times in the results (Tmax, the λz fit's first
-# and last time) are times after the dose. Values that cannot be computed are
-# null.
+# λz fit, its quality flags and the analysed dose's infusion duration (null
+# unless the route is "iv-infusion") per subject, PKNCA's fit criteria, and
+# summary statistics across subjects. Times in the results (Tmax, the λz fit's
+# first and last time) are times after the dose. Values that cannot be
+# computed are null.
 nca <- function(params) {
   rows <- nca_rows(params$data)
   observations <- rows[rows$EVID == 0 & rows$MDV == 0, c("ID", "TIME", "DV", "BLQ", "LLOQ")]

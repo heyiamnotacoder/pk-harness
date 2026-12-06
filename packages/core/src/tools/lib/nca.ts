@@ -229,7 +229,7 @@ function routeFor(asked: DoseRoute | undefined, recorded: DoseRoute | null): Dos
  * doses are not infusions), after checking that every infusion has one and,
  * at steady state, fits in the dosing interval.
  */
-function durationsFor(
+function checkedInfusionDurations(
   dataset: Dataset,
   route: DoseRoute,
   infusionDuration: number | undefined,
@@ -241,6 +241,15 @@ function durationsFor(
     throw new Error("An infusion cannot run longer than the dosing interval (tau).");
   }
   return durations;
+}
+
+/** A subject's results without its recorded infusion duration. */
+function withoutInfusionDuration<S extends { infusionDuration: number | null }>(
+  subject: S,
+): Omit<S, "infusionDuration"> {
+  const results: Partial<S> = { ...subject };
+  delete results.infusionDuration;
+  return results as Omit<S, "infusionDuration">;
 }
 
 /** The duration every subject's analysed infusion ran for, if they are all the same; else null. */
@@ -262,7 +271,7 @@ export const nca = defineTool({
     const columnUnits = datasetUnits(dataset);
     const dose = columnUnits.dose;
     const route = routeFor(input.route, dataset.route);
-    const durations = durationsFor(dataset, route, input.infusionDuration, input.tau);
+    const durations = checkedInfusionDurations(dataset, route, input.infusionDuration, input.tau);
     const blqRule = blqRuleFor(input.blqRule, dataset);
     const units = pkParameterUnits(columnUnits);
     const raw = await r.call(
@@ -293,11 +302,9 @@ export const nca = defineTool({
     const flaggedOf = (subjects: readonly { flags: readonly string[] }[]) =>
       String(subjects.filter((s) => s.flags.length > 0).length);
     const described = [
-      route !== "iv-infusion"
+      infusionDuration === null
         ? route
-        : infusionDuration === null
-          ? "iv-infusion, durations by subject"
-          : `iv-infusion over ${String(infusionDuration)} ${units.time.symbol}`,
+        : `${route} over ${String(infusionDuration)} ${units.time.symbol}`,
       input.aucMethod,
       ...(blqRule === null ? [] : [`BLQ ${blqRule.name}`]),
     ].join(", ");
@@ -356,6 +363,8 @@ export const nca = defineTool({
       datasetFingerprint: fingerprint,
     };
   },
-  // Per-subject results under the Dataset's pseudonymous IDs (ADR-0002).
-  agentView: (result) => result,
+  // Per-subject results under the Dataset's pseudonymous IDs (ADR-0002). A
+  // subject's infusion duration is a recorded value, not a result, so the
+  // Agent sees only the Run-wide one.
+  agentView: (result) => ({ ...result, subjects: result.subjects.map(withoutInfusionDuration) }),
 });

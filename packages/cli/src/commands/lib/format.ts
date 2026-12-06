@@ -214,7 +214,11 @@ function formatNca(output: NcaOutput): string {
       ? `${output.route} over ${show(output.infusionDuration)} ${time}`
       : output.subjects.some((s) => s.infusionDuration !== null)
         ? `${output.route}, each subject's infusion over ${output.subjects
-            .map((s) => `${show(s.infusionDuration)} ${time} (subject ${String(s.id)})`)
+            .flatMap((s) =>
+              s.infusionDuration === null
+                ? []
+                : [`${show(s.infusionDuration)} ${time} (subject ${String(s.id)})`],
+            )
             .join(", ")}`
         : output.route;
   const blq =

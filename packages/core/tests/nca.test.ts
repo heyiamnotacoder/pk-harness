@@ -3,7 +3,7 @@
 // published Phoenix WinNonlin results on public datasets.
 import { readFile, writeFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
-import { createRunner, type Project, type ToolRunner } from "@pkh/core";
+import { createRunner, tools, type Project, type ToolRunner } from "@pkh/core";
 import {
   benchmarks,
   EXACT,
@@ -364,6 +364,10 @@ describe.runIf(inject("rAvailable"))("one-compartment IV infusion, analytical", 
       const output = await nca(varied, {});
       expect(output.infusionDuration).toBeNull();
       expect(output.subjects.map((s) => s.infusionDuration)).toEqual([1, 2]);
+      // A duration is a recorded value, not a result: the Agent sees none per subject (ADR-0002).
+      const view = tools.get("nca")?.agentView(output) as SingleDoseNca;
+      expect(view.subjects.every((s) => !("infusionDuration" in s))).toBe(true);
+      expect(view.infusionDuration).toBeNull();
     });
 
     test("it is refused given twice, on another route, or with a dose left without one", async () => {

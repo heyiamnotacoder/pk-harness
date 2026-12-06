@@ -35,7 +35,7 @@ export function infusionDurations(
         : ["infusionDuration applies to iv-infusion doses only."]),
       ...(onDoses.some((d) => (d ?? 0) > 0)
         ? [
-            `The Dataset's DUR column gives infusion durations, but its doses are ${route === null ? "recorded with no route" : `given as ${route}`}: import it again with the iv-infusion route, or without DUR.`,
+            `The Dataset's DUR column gives infusion durations, but its doses are ${route === null ? "recorded with no route" : `given as ${route}`}: use the iv-infusion route, or import the Dataset again without DUR.`,
           ]
         : []),
     ];

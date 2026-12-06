@@ -26,8 +26,8 @@ export interface Subject {
   readonly dose: number;
   /** When each dose was given. Default: one dose at time 0. */
   readonly doseTimes?: readonly number[];
-  /** Each infusion's duration, written in a DUR column when any subject has one. */
-  readonly duration?: number;
+  /** Each infusion's duration, or one per dose, written in a DUR column when any subject has one. */
+  readonly duration?: number | readonly number[];
   /** A concentration is a number, or a BLQ marker such as "<1" (BLQ, LLOQ 1) or "BLQ". */
   readonly samples: readonly (readonly [time: number, concentration: number | string])[];
 }
@@ -44,9 +44,9 @@ export async function writeDataset(subjects: readonly Subject[]): Promise<string
   const rows = [`ID,TIME,DV,AMT,EVID,MDV${dur ? ",DUR" : ""}`];
   for (const { id, dose, doseTimes = [0], duration, samples } of subjects) {
     const records = [
-      ...doseTimes.map((time) => ({
+      ...doseTimes.map((time, i) => ({
         time,
-        row: `${String(id)},${String(time)},.,${String(dose)},1,1${cell(duration)}`,
+        row: `${String(id)},${String(time)},.,${String(dose)},1,1${cell(typeof duration === "object" ? duration[i] : duration)}`,
       })),
       ...samples.map(([time, concentration]) => ({
         time,
