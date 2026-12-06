@@ -210,9 +210,17 @@ function formatNca(output: NcaOutput): string {
   const method = output.aucMethod === "linear" ? "linear trapezoidal" : "linear-up/log-down";
   const time = output.units.tmax;
   const route =
-    output.infusionDuration === null
-      ? output.route
-      : `${output.route} over ${show(output.infusionDuration)} ${time}`;
+    output.infusionDuration !== null
+      ? `${output.route} over ${show(output.infusionDuration)} ${time}`
+      : output.subjects.some((s) => s.infusionDuration !== null)
+        ? `${output.route}, each subject's infusion over ${output.subjects
+            .flatMap((s) =>
+              s.infusionDuration === null
+                ? []
+                : [`${show(s.infusionDuration)} ${time} (subject ${String(s.id)})`],
+            )
+            .join(", ")}`
+        : output.route;
   const blq =
     output.blqRule === null
       ? ""
