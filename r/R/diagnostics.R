@@ -6,7 +6,7 @@
 # estimates), the VPC options and which plots to rasterise. Here the data are
 # prepared as for the fit, the Model is evaluated at its final estimates
 # (FOCEi with no outer iteration: θ, Ω and σ stay as fitted and each
-# subject's η is estimated again, so for a FOCEi fit the objective function is
+# subject's \u03b7 is estimated again, so for a FOCEi fit the objective function is
 # the fit's own), nlmixr2 adds CWRES and NPDE, and the Model is simulated for
 # the VPC. Both simulations are seeded, so a diagnosis repeats exactly.
 #
@@ -47,7 +47,10 @@ diagnose_model <- function(params) {
   table$ID <- as.numeric(as.character(table$ID))
   censored <- if (is.null(table$CENS)) rep(FALSE, nrow(table)) else table$CENS != 0
   observed <- table[!censored, , drop = FALSE]
-  # Censored records hold their LLOQ as DV; the VPC censors at the lowest one.
+  # nlmixr2 imputes a censored record's DV for its NPDE and keeps the record's
+  # LLOQ as upperLim. Plots and the VPC show censored records at their LLOQ;
+  # the VPC censors the simulated observations at the lowest one.
+  if (any(censored)) table$DV[censored] <- table$upperLim[censored]
   lloq <- if (any(censored)) min(table$DV[censored]) else NULL
   simulated <- simulate_observations(fit, vpc, nrow(table), lloq)
   vpc_records <- data.frame(TIME = table$TIME, DV = table$DV, censored = censored)
@@ -270,8 +273,8 @@ npde_summary <- function(npde) {
   )
 }
 
-# The parameters with between-subject variability, by their η's name, with
-# each subject's estimated η (one value per subject).
+# The parameters with between-subject variability, by their \u03b7's name, with
+# each subject's estimated \u03b7 (one value per subject).
 random_effects_of <- function(fit, parameters) {
   table <- as.data.frame(fit)
   first <- !duplicated(table$ID)
@@ -279,8 +282,8 @@ random_effects_of <- function(fit, parameters) {
   lapply(stats::setNames(with_eta, with_eta), function(p) table[[eta_name(p)]][first])
 }
 
-# η and ε shrinkage as nlmixr2 reports them (SD-based, %), as fit-model does:
-# 100 × (1 − SD of the η estimates / ω), and 100 × (1 − SD of IWRES).
+# \u03b7 and ε shrinkage as nlmixr2 reports them (SD-based, %), as fit-model does:
+# 100 × (1 − SD of the \u03b7 estimates / ω), and 100 × (1 − SD of IWRES).
 shrinkage_summary <- function(fit, random_effects) {
   shrink <- fit$shrink
   row <- "sd shrinkage (%)"
@@ -329,7 +332,7 @@ diagnostic_plots <- function(table, observed, vpc_bins, random_effects, params) 
       svg = svg_plot(list(
         residual_panel(observed$TIME, observed$CWRES, "CWRES against time", axes$time, points),
         residual_panel(observed$PRED, observed$CWRES, "CWRES against population prediction", axes$pred, points)
-      ), note = "Dashed lines at ±2; a Model without misspecification scatters evenly around 0.")
+      ), note = "Dashed lines at \u00b12; a Model without misspecification scatters evenly around 0.")
     ),
     list(
       name = "random-effects", title = "Distributions of the random effects",
@@ -359,15 +362,15 @@ random_effects_plot <- function(random_effects) {
     breaks <- pretty(values, n = 10)
     counts <- tabulate(bin_of(values, breaks), nbins = length(breaks) - 1L)
     list(
-      title = sprintf("η of %s", p), xlab = sprintf("η (%s)", p), ylab = "Subjects",
+      title = sprintf("\u03b7 of %s", p), xlab = sprintf("\u03b7 (%s)", p), ylab = "Subjects",
       rects = list(left = breaks[-length(breaks)], right = breaks[-1], top = counts, colour = plot_style$blue)
     )
   })
   if (length(panels) == 0L) {
-    panels <- list(list(title = "Random effects", xlab = "η", ylab = "Subjects", series = list(),
+    panels <- list(list(title = "Random effects", xlab = "\u03b7", ylab = "Subjects", series = list(),
                         empty = "The Model has no between-subject variability"))
   }
-  svg_plot(panels, note = "Each subject's estimated random effect (η); one panel per parameter with variability.",
+  svg_plot(panels, note = "Each subject's estimated random effect (\u03b7); one panel per parameter with variability.",
            columns = min(length(panels), 3L))
 }
 
