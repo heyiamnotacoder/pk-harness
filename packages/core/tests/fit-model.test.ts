@@ -172,7 +172,9 @@ describe.runIf(inject("rAvailable"))("refusing an infusion fit", () => {
   });
 });
 
-describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
+// A fit takes seconds alone, but SAEM with a rerun takes over 30 s when CI
+// runs other fits (such as the CLI's) at the same time on two cores.
+describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", { timeout: 120_000 }, () => {
   let oral: Project;
   beforeAll(async () => {
     oral = await oralProject();

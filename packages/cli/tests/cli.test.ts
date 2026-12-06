@@ -236,9 +236,9 @@ describe.runIf(inject("fitAvailable"))("pkh fit", () => {
         residualError: { type: "combined" },
       }),
     );
-    const fit = await pkh(dir, "fit", "spec.json", "--estimation", "saem", "--seed", "7");
+    const fit = await pkh(dir, "fit", "spec.json", "--estimation", "focei", "--time-limit", "10");
     expect(fit.stderr).toBe("");
-    expect(fit.stdout).toMatch(/^Run 0002 fit-model: SAEM fit of a one-compartment Model/);
+    expect(fit.stdout).toMatch(/^Run 0002 fit-model: FOCEi fit of a one-compartment Model/);
     expect(fit.stdout).toMatch(/\nCL\s+\d[\d.]*\s+L\/h\s/);
     expect(fit.stdout).toMatch(/\nFiles: runs\/0002\/model\.R, /);
     expect(await pkh(dir, "rerun", "2")).toMatchObject({
