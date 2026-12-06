@@ -88,7 +88,7 @@ describe.runIf(inject("fitAvailable"))("diagnosing Models of a two-compartment D
 
   test("the true Model shows no residual trend and VPC coverage near nominal", () => {
     const { summary } = output(diagnosisTrue);
-    expect(summary.counts).toEqual({ subjects: 20, observations: 240, censoredLeftOut: 0 });
+    expect(summary.counts).toEqual({ subjects: 20, observations: 240, censored: 0 });
     const residuals = summary.residuals;
     expect(Math.abs(residuals?.mean ?? Infinity)).toBeLessThan(0.2);
     expect(residuals?.sd).toBeGreaterThan(0.8);
@@ -195,6 +195,35 @@ describe.runIf(inject("fitAvailable"))("diagnosing Models of a two-compartment D
       [6, 24],
       [24, 48],
     ]);
+  }, 120_000);
+
+  test("simulates censored records at the LLOQ, as the fit censored them", async () => {
+    const censoredProject = await initProject(await mkdtemp(join(tmpdir(), "pkh-diagnose-")));
+    await succeeded(
+      runner.run(censoredProject, "import-dataset", {
+        file: await simulate({ ...TWO_COMPARTMENT_IV, lloq: 0.2 }),
+        origin: "simulated",
+        units: { TIME: "h", DV: "mg/L", AMT: "mg", WT: "kg" },
+        route: "iv-bolus",
+      }),
+    );
+    const fit = await succeeded(
+      runner.run(censoredProject, "fit-model", { model: twoCompartments, blq: "censored" }),
+    );
+    const run = await succeeded(
+      runner.run(censoredProject, "diagnose-model", {
+        model: fit.id,
+        vpc: { simulations: 200 },
+      }),
+    );
+    const { counts, vpc } = output(run).summary;
+    expect(counts.censored).toBeGreaterThan(20);
+    expect(vpc.censoredAtLloq).toBe(true);
+    // The true Model predicts about as many records below the LLOQ as were observed.
+    const late = vpc.bins.at(-1)?.belowLloq;
+    expect(late?.observed).toBeGreaterThan(0.5);
+    expect(Math.abs((late?.observed ?? 0) - (late?.simulated ?? Infinity))).toBeLessThan(0.25);
+    expect(vpc.outside).toBeLessThan(0.15);
   }, 120_000);
 
   test("refuses a Run that fitted nothing, and a Model fitted to another Dataset", async () => {

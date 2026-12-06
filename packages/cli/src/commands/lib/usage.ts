@@ -21,3 +21,24 @@ export function pairs(
   }
   return result;
 }
+
+/** A number option, or undefined when not given. */
+export function number(value: string | undefined, option: string): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  if (value.trim() === "" || !Number.isFinite(parsed)) {
+    throw new UsageError(`--${option} takes a number; got "${value}".`);
+  }
+  return parsed;
+}
+
+/** Only the entries that are set, so absent options never reach the Tool as undefined. */
+export function defined(record: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(record).filter(
+      ([, value]) =>
+        value !== undefined &&
+        !(typeof value === "object" && value !== null && Object.keys(value).length === 0),
+    ),
+  );
+}

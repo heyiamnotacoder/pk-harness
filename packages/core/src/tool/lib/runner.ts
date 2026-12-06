@@ -135,19 +135,17 @@ interface Attempt {
   readonly rCalls: readonly RCall[];
 }
 
-/** How a binary file's content is compared: by its SHA-256 digest. */
-const DIGEST_PREFIX = "sha256:";
-
-/** A Run file's content as compared by a rerun: text as it is, bytes by their digest. */
+/** A Run file's content as compared by a rerun: text as it is, bytes by their SHA-256 digest. */
 function comparableContent(content: string | Uint8Array): string {
   if (typeof content === "string") return content;
-  return `${DIGEST_PREFIX}${createHash("sha256").update(content).digest("hex")}`;
+  return `sha256:${createHash("sha256").update(content).digest("hex")}`;
 }
 
 /** Bytes as UTF-8 text, or null when they are not valid UTF-8. */
 function utf8(bytes: Uint8Array): string | null {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    // ignoreBOM keeps a leading byte order mark, as reading the file as text does.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     return null;
   }
@@ -326,19 +324,23 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
       for (const path of run.files) recordedFiles[path] = await after.readText(path);
       const rerunFiles: Record<string, string> = {};
       const rerunRunFiles: Record<string, string> = {};
+      /** The Run files the rerun gave as bytes, compared by digest on both sides. */
+      const binary = new Set<string>();
       if (outcome.status === "succeeded") {
         for (const file of outcome.result.files ?? []) rerunFiles[file.path] = file.content;
         for (const file of outcome.result.runFiles ?? []) {
+          if (typeof file.content !== "string") binary.add(file.name);
           rerunRunFiles[file.name] = comparableContent(file.content);
         }
       }
-      // A Run's own files are compared as text, or by digest when either side is bytes.
+      // A Run's own files are compared as text, or by digest when the rerun
+      // gave bytes or the recorded file is not UTF-8 text.
       const recordedRunFiles: Record<string, string> = {};
       for (const path of run.runFiles) {
         // Named as the Tool gave it, within runs/<id>/: "note.txt", "two-cmt/model.R".
         const name = path.split("/").slice(2).join("/");
         const bytes = await after.readBytes(path);
-        const text = rerunRunFiles[name]?.startsWith(DIGEST_PREFIX) === true ? null : utf8(bytes);
+        const text = binary.has(name) ? null : utf8(bytes);
         recordedRunFiles[name] = text ?? comparableContent(bytes);
       }
       const differences = compareOutcomes(

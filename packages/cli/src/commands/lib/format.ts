@@ -1,4 +1,5 @@
 import type {
+  CompareModelsOutput,
   DatasetProfile,
   DiagnoseModelOutput,
   FileProfile,
@@ -7,12 +8,13 @@ import type {
   NcaOutput,
   ReportOutput,
   RunRecord,
+  SelectModelOutput,
 } from "@pkh/core";
 
 const display = new Intl.NumberFormat("en", { maximumSignificantDigits: 5, useGrouping: false });
 
 /** Show a value to people: at most 5 significant digits. The Run keeps full precision. */
-function show(value: number | null): string {
+export function show(value: number | null): string {
   return value === null ? "–" : display.format(value);
 }
 
@@ -343,8 +345,8 @@ function formatDiagnosis(runId: string, output: DiagnoseModelOutput): string {
   const { residuals, npde, vpc } = summary;
   lines.push(
     `Observations: ${String(summary.counts.observations)} from ${String(summary.counts.subjects)} subjects` +
-      (summary.counts.censoredLeftOut > 0
-        ? ` (${String(summary.counts.censoredLeftOut)} censored records left out)`
+      (summary.counts.censored > 0
+        ? `; ${String(summary.counts.censored)} censored records, left out of residuals and NPDE and kept at the LLOQ in the VPC`
         : ""),
   );
   if (residuals !== null) {
@@ -371,12 +373,23 @@ function formatDiagnosis(runId: string, output: DiagnoseModelOutput): string {
   lines.push(
     `VPC (${String(vpc.simulations)} simulations, seed ${String(vpc.seed)}): ${share(vpc.outside)} of observations outside the ${String(vpc.predictionInterval)}% prediction interval`,
     table(
-      [`Time (${units.time})`, "Observations", "Outside", "5th", "50th", "95th"],
+      [
+        `Time (${units.time})`,
+        "Observations",
+        "Outside",
+        "5th",
+        "50th",
+        "95th",
+        ...(vpc.censoredAtLloq ? ["<LLOQ observed", "<LLOQ simulated"] : []),
+      ],
       vpc.bins.map((bin) => [
         `${show(bin.lower)}–${show(bin.upper)}`,
         String(bin.observations),
         share(bin.outside),
         ...bin.percentiles.map((p) => (p.withinConfidenceInterval ? "within" : "OUTSIDE")),
+        ...(bin.belowLloq === null
+          ? []
+          : [share(bin.belowLloq.observed), share(bin.belowLloq.simulated)]),
       ]),
     ),
     `5th/50th/95th: whether the observed percentile lies within its simulated ${String(vpc.confidenceInterval)}% confidence interval.`,
@@ -385,6 +398,50 @@ function formatDiagnosis(runId: string, output: DiagnoseModelOutput): string {
     "",
   );
   return lines.join("\n");
+}
+
+function formatComparison(output: CompareModelsOutput): string {
+  const { first, second, change, nesting } = output;
+  const row = (name: string, pick: (m: typeof first) => number | null, delta: number | null) => [
+    name,
+    show(pick(first)),
+    show(pick(second)),
+    show(delta),
+  ];
+  const parts = [
+    `First:  ${first.reference} ${first.label ?? ""}`.trimEnd() + `\n${indent(first.description)}`,
+    `Second: ${second.reference} ${second.label ?? ""}`.trimEnd() +
+      `\n${indent(second.description)}`,
+    table(
+      ["", first.reference, second.reference, "Change"],
+      [
+        row("OFV", (m) => m.objectiveFunction, change.objectiveFunction),
+        row("AIC", (m) => m.aic, change.aic),
+        row("BIC", (m) => m.bic, change.bic),
+        row("Estimated parameters", (m) => m.estimatedParameters, change.estimatedParameters),
+      ],
+    ),
+  ];
+  if (nesting === null) {
+    parts.push("Not known to be nested, so no likelihood-ratio test.");
+  } else {
+    const effects = nesting.addedEffects
+      .map((e) => `${e.column} on ${e.parameter} (${e.form})`)
+      .join(", ");
+    const test = nesting.likelihoodRatio;
+    parts.push(
+      `${nesting.full} is ${nesting.reduced} plus ${effects}: ${String(nesting.degreesOfFreedom)} degrees of freedom.`,
+      test === null
+        ? "No likelihood-ratio test: a fit gave no objective function."
+        : `Likelihood-ratio test: statistic ${show(test.statistic)}, p = ${show(test.pValue)}.`,
+    );
+  }
+  return `${parts.join("\n\n")}\n`;
+}
+
+function formatSelection(output: SelectModelOutput): string {
+  const previous = output.previous === null ? "" : `Replaces ${output.previous}.\n`;
+  return `${previous}Reason: ${output.reason}\nWritten to models/current.json; nothing was deleted.\n`;
 }
 
 /**
@@ -404,6 +461,10 @@ export function formatOutput(run: RunRecord): string {
       return formatNca(run.output as NcaOutput);
     case "diagnose-model":
       return formatDiagnosis(run.id, run.output as DiagnoseModelOutput);
+    case "compare-models":
+      return formatComparison(run.output as CompareModelsOutput);
+    case "select-model":
+      return formatSelection(run.output as SelectModelOutput);
     case "report": {
       const { files } = run.output as ReportOutput;
       return `HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;

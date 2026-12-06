@@ -1,19 +1,10 @@
 import { parseArgs } from "node:util";
-import { UsageError } from "./usage.ts";
-
-/** Read a number option; the Tool checks its range. */
-function number(option: string, value: string): number {
-  const parsed = value.trim() === "" ? Number.NaN : Number(value);
-  if (!Number.isFinite(parsed)) {
-    throw new UsageError(`--${option} takes a number; got "${value}".`);
-  }
-  return parsed;
-}
+import { defined, number, UsageError } from "./usage.ts";
 
 /** `pkh diagnose <model> [--simulations n] [--seed n] [--bins n | --breaks t1,t2,...]`. */
 export function parseDiagnoseOptions(args: readonly string[]): {
   model: string;
-  vpc: { simulations?: number; seed?: number; bins?: number; breaks?: number[] };
+  vpc: Record<string, unknown>;
 } {
   const { values, positionals } = parseArgs({
     args: [...args],
@@ -33,15 +24,11 @@ export function parseDiagnoseOptions(args: readonly string[]): {
   }
   return {
     model,
-    vpc: {
-      ...(values.simulations === undefined
-        ? {}
-        : { simulations: number("simulations", values.simulations) }),
-      ...(values.seed === undefined ? {} : { seed: number("seed", values.seed) }),
-      ...(values.bins === undefined ? {} : { bins: number("bins", values.bins) }),
-      ...(values.breaks === undefined
-        ? {}
-        : { breaks: values.breaks.split(",").map((time) => number("breaks", time)) }),
-    },
+    vpc: defined({
+      simulations: number(values.simulations, "simulations"),
+      seed: number(values.seed, "seed"),
+      bins: number(values.bins, "bins"),
+      breaks: values.breaks?.split(",").map((time) => number(time, "breaks")),
+    }),
   };
 }

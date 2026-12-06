@@ -19,11 +19,21 @@ import {
 } from "../../model/index.ts";
 import type { ProjectReader, RunFile } from "../../project/index.ts";
 import { defineTool } from "../../tool/index.ts";
-import { fitRecords, fitUnits, modelRequest } from "./fit-request.ts";
+import { DEFAULT_SEED, fitRecords, fitUnits, modelRequest } from "./fit-request.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
-/** The VPC's (and NPDE's) seed when the input gives none, recorded with the diagnosis. */
-const DEFAULT_SEED = 1;
+/**
+ * The plots whose PNG the Agent may be shown (agentImages), where the Dataset
+ * Origin allows it: the goodness-of-fit plots and the first page of
+ * individual fits. R rasterises only these.
+ */
+const AGENT_PLOTS = [
+  "observed-vs-predicted",
+  "residuals",
+  "random-effects",
+  "vpc",
+  "individual-fits-01",
+] as const;
 
 const vpcOptions = z
   .object({
@@ -37,6 +47,8 @@ const vpcOptions = z
     seed: z
       .number()
       .int()
+      .min(-(2 ** 31) + 1)
+      .max(2 ** 31 - 1)
       .default(DEFAULT_SEED)
       .describe(`The simulations' random seed. Default: ${String(DEFAULT_SEED)}.`),
     bins: z
@@ -105,10 +117,10 @@ const predictionError = z.object({ bias: z.number(), precision: z.number() }).nu
 export const diagnosticSummary = z.object({
   counts: z.object({
     subjects: count,
-    /** Observations diagnosed. */
+    /** Observations above the LLOQ: the residuals, NPDE and prediction errors are theirs. */
     observations: count,
-    /** Records censored at the LLOQ, left out of every statistic below. */
-    censoredLeftOut: count,
+    /** Records censored at the LLOQ: left out of the residuals, NPDE and prediction errors, kept at the LLOQ in the VPC. */
+    censored: count,
   }),
   residuals: z
     .object({
@@ -120,7 +132,7 @@ export const diagnosticSummary = z.object({
       /** In the VPC's time bins. */
       time: residualTrend(bin),
       /**
-       * In 6 bins of about equal counts of the population prediction, lowest
+       * In up to 6 bins of about equal counts (at least 5 observations each) of the population prediction, lowest
        * first, without their ranges: the outer ones would be records' predictions.
        */
       prediction: residualTrend({ observations: count }),
@@ -154,12 +166,20 @@ export const diagnosticSummary = z.object({
     predictionInterval: z.number(),
     /** Width of each simulated percentile's confidence interval, in %. */
     confidenceInterval: z.number(),
+    /**
+     * True when the fit censored records: censored observations then count at
+     * the LLOQ, and simulated observations below it are censored there too.
+     */
+    censoredAtLloq: z.boolean(),
     /** Share of all observations outside their bin's prediction interval. */
     outside: optionalNumber,
+    /** Each bin holds at least 5 observations: sparser bins are merged with a neighbour. */
     bins: z.array(
       z.object({
         ...bin,
         outside: z.number(),
+        /** Shares below the LLOQ of the observations and of the simulated observations; null when nothing was censored. */
+        belowLloq: z.object({ observed: z.number(), simulated: z.number() }).nullable(),
         /** Whether each observed percentile (5th, 50th, 95th) lies within its simulated confidence interval. */
         percentiles: z.array(
           z.object({ percentile: z.number(), withinConfidenceInterval: z.boolean() }),
@@ -262,6 +282,7 @@ export const diagnoseModel = defineTool({
           bins: input.vpc.bins ?? null,
           breaks: input.vpc.breaks ?? [],
         },
+        rasterise: AGENT_PLOTS,
       },
       { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
     );
@@ -295,5 +316,8 @@ export const diagnoseModel = defineTool({
   // The Diagnostic Summary is aggregates only, and the plots are named, not
   // shown (ADR-0002); their PNGs reach the Agent only through agentImages.
   agentView: (result) => result,
-  agentImages: (result) => result.plots.flatMap((plot) => (plot.png === null ? [] : [plot.png])),
+  agentImages: (result) =>
+    result.plots.flatMap((plot) =>
+      plot.png !== null && AGENT_PLOTS.some((name) => plot.png === `${name}.png`) ? [plot.png] : [],
+    ),
 });

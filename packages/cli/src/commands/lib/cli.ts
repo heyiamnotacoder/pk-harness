@@ -13,12 +13,13 @@ import {
 } from "@pkh/core";
 import { ProviderError, TranscriptError } from "@pkh/harness";
 import { chat } from "./chat.ts";
+import { parseDiagnoseOptions } from "./diagnose-options.ts";
 import { doctor } from "./doctor.ts";
 import { importDataset } from "./import.ts";
 import { parseImportOptions } from "./import-options.ts";
 import type { CliIo } from "./io.ts";
 import { login, logout } from "./login.ts";
-import { parseDiagnoseOptions } from "./diagnose-options.ts";
+import { compareModels, listModels, selectModel } from "./models.ts";
 import { parseNcaOptions } from "./nca-options.ts";
 import { report, withRunner } from "./run.ts";
 import { listRuns, rerunRun, showRun } from "./runs.ts";
@@ -99,6 +100,16 @@ Commands:
   report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
                          and as one self-contained HTML file with its plots, under reports/.
                          Every number in it is filled in from the Run.
+  models                 Show the Model History: each fitted Model (and failed fit) under the
+                         Model it was derived from, with its OFV, AIC, BIC and number of
+                         estimated parameters; * marks the Current Model.
+  compare <A> <B>        Compare two Models, such as \`pkh compare 0004 0007\`: the change in
+                         OFV, AIC, BIC and estimated parameters, and the likelihood-ratio
+                         test when B is A plus covariate effects (or the other way round).
+  select <model>         Make a Model the Current Model; choosing an earlier one rolls back,
+                         deleting nothing. Writes models/current.json. Asks first.
+      --reason <text>      Why it is chosen (required); recorded with the choice.
+      -y, --yes            Choose it without asking.
   runs                   List the Project's Runs, oldest first.
   show <run>             Show one Run: its input, software versions, files, standalone R
                          script, and its results or error.
@@ -159,6 +170,12 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await runTool("report", parseReportOptions(rest), io);
       case "runs":
         return await listRuns(rest, io);
+      case "models":
+        return await listModels(rest, io);
+      case "compare":
+        return await compareModels(rest, io);
+      case "select":
+        return await selectModel(rest, io);
       case "show":
         return await showRun(rest, io);
       case "rerun":

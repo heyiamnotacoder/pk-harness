@@ -402,3 +402,74 @@ describe.each(["strict", "open"] as const)("a destructive Tool in %s mode", (mod
     expect(outcome(events)).toMatchObject({ kind: "run", status: "succeeded" });
   });
 });
+
+describe.each(["strict", "open"] as const)("select-model in %s mode", (mode) => {
+  /** A fitted Model, recorded as fit-model would record it. */
+  async function recordFit(): Promise<string> {
+    const record = await project.recordRun(
+      {
+        tool: { name: "fit-model", version: "0.1.0" },
+        status: "succeeded",
+        summary: "FOCEi fit",
+        startedAt: "2026-12-06T00:00:00Z",
+        finishedAt: "2026-12-06T00:00:01Z",
+        input: {},
+        output: {
+          fittedModel: {
+            label: "base",
+            description: "One-compartment Model.",
+            custom: false,
+            basedOn: null,
+            datasetFingerprint: "sha256:data",
+            estimation: { method: "focei", seed: null },
+            blq: null,
+            objectiveFunction: 100,
+            aic: 110,
+            bic: 120,
+            estimatedParameters: 5,
+            subjects: 10,
+            observations: 100,
+          },
+        },
+        versions: { pkh: "0.0.0-test", r: null },
+        datasetFingerprint: "sha256:data",
+      },
+      [],
+    );
+    return record.id;
+  }
+
+  const selecting = (model: string) => ({
+    toolCalls: [{ name: "select-model", input: { model, reason: "Best diagnostics." } }],
+  });
+
+  test("asks the user before choosing the Current Model, and changes nothing when declined", async () => {
+    const model = await recordFit();
+    const { session } = open([selecting(model), { text: "Kept." }]);
+    await session.setMode(mode);
+
+    const events = await drain(session, "Use the base Model.", answering(session, "deny"));
+
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "approval_requested",
+        request: expect.objectContaining({
+          action: { kind: "tool", name: "select-model", destructive: true },
+        }) as unknown,
+      }),
+    );
+    expect(outcome(events)).toMatchObject({ kind: "not_run", reason: "declined" });
+    expect(await exists("models/current.json")).toBe(false);
+  });
+
+  test("chooses it when the user confirms", async () => {
+    const model = await recordFit();
+    const { session } = open([selecting(model), { text: "Done." }]);
+    await session.setMode(mode);
+
+    const events = await drain(session, "Use the base Model.", answering(session, "allow"));
+
+    expect(outcome(events)).toMatchObject({ kind: "run", status: "succeeded" });
+    expect(await exists("models/current.json")).toBe(true);
+  });
+});
