@@ -16,6 +16,7 @@ export { describeModel } from "./lib/describe.ts";
 export { modelUnits } from "./lib/units.ts";
 export {
   BLQ_HANDLING,
+  candidateName,
   ESTIMATION_METHODS,
   fittedModel,
   formatModelReference,
@@ -23,3 +24,5 @@ export {
   parseModelReference,
 } from "./lib/fitted.ts";
 export type { BlqHandling, EstimationMethod, FittedModel, ModelReference } from "./lib/fitted.ts";
+export { failedCandidatesIn, findFittedModel, fittedModelsIn, MODEL_FILES } from "./lib/runs.ts";
+export type { FailedCandidate, ModelInRun } from "./lib/runs.ts";
