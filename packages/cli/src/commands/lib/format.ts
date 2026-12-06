@@ -1,6 +1,7 @@
 import type {
   DatasetProfile,
   FileProfile,
+  FitModelOutput,
   ImportDatasetOutput,
   ImportDatasetPreview,
   NcaOutput,
@@ -325,6 +326,59 @@ function formatFileProfile(profile: FileProfile): string {
   return `${parts.join("\n\n")}\n`;
 }
 
+function formatFit(output: FitModelOutput, runFiles: readonly string[]): string {
+  const parameters = table(
+    ["Parameter", "Estimate", "Unit", "RSE%", "95% CI", "CV%", "Shrinkage%"],
+    output.parameters.map((p) => [
+      p.name,
+      show(p.estimate),
+      p.unit,
+      p.fixed ? "fixed" : show(p.rse),
+      p.ciLower === null ? "–" : `${show(p.ciLower)}–${show(p.ciUpper)}`,
+      show(p.variability?.cv ?? null),
+      show(p.variability?.shrinkage ?? null),
+    ]),
+  );
+  const effects =
+    output.covariateEffects.length === 0
+      ? []
+      : [
+          table(
+            ["Covariate effect", "Form", "Estimate", "RSE%", "95% CI"],
+            output.covariateEffects.map((e) => [
+              `${e.column}${e.level === null ? "" : ` = ${show(e.level)}`} on ${e.parameter}`,
+              e.form,
+              show(e.estimate),
+              e.fixed ? "fixed" : show(e.rse),
+              e.ciLower === null ? "–" : `${show(e.ciLower)}–${show(e.ciUpper)}`,
+            ]),
+          ),
+        ];
+  const { additive, proportional } = output.residualError;
+  const residual = [
+    ...(additive === undefined ? [] : [`additive ${show(additive.estimate)} ${additive.unit}`]),
+    ...(proportional === undefined ? [] : [`proportional ${show(proportional.estimate)}`]),
+  ].join(", ");
+  const model = output.fittedModel;
+  const { convergence } = output;
+  const covariance =
+    convergence.covarianceStep === "succeeded"
+      ? `covariance step succeeded (condition number ${show(convergence.conditionNumber)})`
+      : "covariance step failed";
+  return (
+    [
+      `OFV ${show(model.objectiveFunction)}, AIC ${show(model.aic)}, BIC ${show(model.bic)}; ${String(model.estimatedParameters)} estimated parameters; ${covariance}.`,
+      parameters,
+      ...effects,
+      `Residual error: ${residual}.`,
+      ...(convergence.warnings.length === 0
+        ? []
+        : [`Warnings:\n${convergence.warnings.map((w) => `- ${w}`).join("\n")}`]),
+      `Files: ${runFiles.join(", ")}`,
+    ].join("\n\n") + "\n"
+  );
+}
+
 /**
  * How a successful Run's output is shown on the command line; empty for Tools
  * without a format. The output must match the Tool's current output schema:
@@ -340,6 +394,8 @@ export function formatOutput(run: RunRecord): string {
       return formatFileProfile(run.output as FileProfile);
     case "nca":
       return formatNca(run.output as NcaOutput);
+    case "fit-model":
+      return formatFit(run.output as FitModelOutput, run.runFiles);
     case "report": {
       const { files } = run.output as ReportOutput;
       return `HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;

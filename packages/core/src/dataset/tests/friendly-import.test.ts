@@ -46,6 +46,12 @@ describe("suggestMapping", () => {
     ]);
   });
 
+  test("suggests DUR for an infusion's duration, which takes TIME's unit", () => {
+    expect(suggestMapping(["Infusion duration (h)", "TINF"], {})).toEqual([
+      { standard: "DUR", column: "Infusion duration (h)", unit: null },
+    ]);
+  });
+
   test("does not suggest a unit the header holds if it is the wrong kind", () => {
     expect(suggestMapping(["Time (mg)"], {})).toEqual([
       { standard: "TIME", column: "Time (mg)", unit: null },

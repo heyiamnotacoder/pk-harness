@@ -16,9 +16,11 @@ export const DATASET_ORIGINS = ["patient-derived", "public", "simulated"] as con
 export type DatasetOrigin = (typeof DATASET_ORIGINS)[number];
 
 /**
- * The standard NONMEM-style columns (D35), in their stored order. BLQ (1 for a
- * record below the lower limit of quantification) and LLOQ (that limit, in
- * DV's unit) are present only when the Dataset has BLQ records or a BLQ flag.
+ * The standard NONMEM-style columns (D35), in their stored order. DUR (an
+ * infusion's duration, in TIME's unit, on its dose record) is optional. BLQ
+ * (1 for a record below the lower limit of quantification) and LLOQ (that
+ * limit, in DV's unit) are present only when the Dataset has BLQ records or a
+ * BLQ flag.
  */
 export const STANDARD_COLUMNS = [
   "ID",
@@ -28,6 +30,7 @@ export const STANDARD_COLUMNS = [
   "EVID",
   "MDV",
   "CMT",
+  "DUR",
   "BLQ",
   "LLOQ",
 ] as const;
@@ -37,7 +40,7 @@ export type StandardColumn = (typeof STANDARD_COLUMNS)[number];
 export const DOSE_ROUTES = ["extravascular", "iv-bolus", "iv-infusion"] as const;
 export type DoseRoute = (typeof DOSE_ROUTES)[number];
 
-/** Units each standard value column accepts. LLOQ takes DV's unit; the others take no unit. */
+/** Units each standard value column accepts. DUR takes TIME's unit and LLOQ DV's; the others take no unit. */
 export const STANDARD_UNITS: Partial<Record<StandardColumn, readonly BaseDimension[]>> = {
   TIME: ["time"],
   DV: ["concentration"],
@@ -154,9 +157,15 @@ function resolveColumns(table: Table, options: BuildDatasetOptions, problems: st
   return sources;
 }
 
+/** Standard columns in the unit of another column, which is set once that one's unit is known. */
+const UNIT_OF: Partial<Record<StandardColumn, StandardColumn>> = { DUR: "TIME", LLOQ: "DV" };
+
 function resolveUnit(name: string, given: string | undefined, problems: string[]): Unit | null {
-  if (name === "LLOQ") {
-    if (given !== undefined) problems.push("Column LLOQ takes DV's unit; give that one instead.");
+  const sameAs = isStandard(name) ? UNIT_OF[name] : undefined;
+  if (sameAs !== undefined) {
+    if (given !== undefined) {
+      problems.push(`Column ${name} takes ${sameAs}'s unit; give that one instead.`);
+    }
     return null;
   }
   const standard = isStandard(name);
@@ -340,6 +349,14 @@ function checkConsistency(
     );
   }
   problems.push(...backwards);
+  const negative = (values.DUR ?? []).flatMap((duration, row) =>
+    duration !== null && duration < 0 ? [row] : [],
+  );
+  if (negative.length > 0) {
+    problems.push(
+      `Column ${label("DUR")}: ${rowList(negative)} ${negative.length === 1 ? "is" : "are"} negative; an infusion's duration is 0 or more.`,
+    );
+  }
   if (dosedByOption) return;
   for (const [id, row] of firstRow) {
     if (!dosed.has(id)) {
@@ -381,6 +398,7 @@ function addDoses(values: Values, rowCount: number, dose: SingleDose): Values {
         EVID: 1,
         MDV: 1,
         CMT: null,
+        DUR: null,
         BLQ: 0,
         LLOQ: null,
       };
@@ -432,6 +450,7 @@ export function buildDataset(table: Table, options: BuildDatasetOptions): Datase
   const rowCount = table.rows.length;
   if (blqFound) units.set("BLQ", null);
   if (blqFound || units.has("LLOQ")) units.set("LLOQ", units.get("DV") ?? null);
+  if (units.has("DUR")) units.set("DUR", units.get("TIME") ?? null);
   if (options.dose !== undefined) {
     values.ID ??= Array<number | null>(rowCount).fill(1);
     values.AMT = Array<number | null>(rowCount).fill(0);
