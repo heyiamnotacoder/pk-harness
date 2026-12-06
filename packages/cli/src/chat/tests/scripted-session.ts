@@ -37,6 +37,7 @@ export const INFO: ConnectionInfo = {
   credential: "api_key",
   price: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   contextWindow: 1_000_000,
+  imagesInToolResults: true,
 };
 
 export class ScriptedSession implements Session {

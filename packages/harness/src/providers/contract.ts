@@ -49,11 +49,25 @@ export interface AssistantMessage {
   readonly native?: NativeContent;
 }
 
+/** An image a tool result shows the language model, such as a diagnostic plot. */
+export interface ToolImage {
+  /** Where the image is in the Project, such as `runs/0007/vpc.png`: what transcripts keep of it. */
+  readonly path: string;
+  readonly mediaType: "image/png";
+  /** The image's bytes, base64-encoded. */
+  readonly data: string;
+}
+
 export interface ToolResult {
   /** The `ToolCall.id` this result answers. */
   readonly callId: string;
   readonly content: string;
   readonly isError: boolean;
+  /**
+   * Images shown with the content. Only a connection whose `imagesInToolResults`
+   * is true sends them; any other sends the content alone.
+   */
+  readonly images?: readonly ToolImage[];
 }
 
 /** The results of every tool call in the preceding assistant turn. */
@@ -158,6 +172,8 @@ export interface ConnectionInfo {
    * the conversation is never compacted (D31).
    */
   readonly contextWindow: number | null;
+  /** Whether the connection sends a tool result's images to the language model. */
+  readonly imagesInToolResults: boolean;
 }
 
 /** A connection to one language model at one provider. */

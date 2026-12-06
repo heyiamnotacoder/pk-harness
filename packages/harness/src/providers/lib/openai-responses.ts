@@ -11,6 +11,7 @@ import type {
   ProviderConnection,
   StopReason,
   ToolCall,
+  ToolResult,
   TurnEvent,
   TurnRequest,
 } from "../contract.ts";
@@ -144,6 +145,25 @@ function requestParams(
   };
 }
 
+/** The result's text, or its text and then each image after its path. */
+function toolResultOutput(
+  result: ToolResult,
+): string | OpenAI.Responses.ResponseFunctionCallOutputItemList {
+  const text = toolResultText(result);
+  const images = result.images ?? [];
+  if (images.length === 0) return text;
+  return [
+    { type: "input_text", text },
+    ...images.flatMap((image) => [
+      { type: "input_text" as const, text: image.path },
+      {
+        type: "input_image" as const,
+        image_url: `data:${image.mediaType};base64,${image.data}`,
+      },
+    ]),
+  ];
+}
+
 function toInputItems(message: Message, planRoute: boolean): InputItem[] {
   switch (message.role) {
     case "user":
@@ -152,7 +172,7 @@ function toInputItems(message: Message, planRoute: boolean): InputItem[] {
       return message.results.map((result) => ({
         type: "function_call_output" as const,
         call_id: result.callId,
-        output: toolResultText(result),
+        output: toolResultOutput(result),
       }));
     case "assistant":
       if (message.native?.format === "openai-responses") {

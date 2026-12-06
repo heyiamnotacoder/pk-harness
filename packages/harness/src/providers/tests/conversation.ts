@@ -1,10 +1,23 @@
 // The conversation every provider test replays: one Tool, one question, one Tool result.
 import type { CredentialStore } from "../credentials.ts";
-import type { AssistantTurn, Message, ToolDefinition, TurnEvent, TurnRequest } from "../index.ts";
+import type {
+  AssistantTurn,
+  Message,
+  ToolDefinition,
+  ToolImage,
+  TurnEvent,
+  TurnRequest,
+} from "../index.ts";
 
 export const SYSTEM = "You are a pharmacometrics assistant. Every number comes from a Tool.";
 export const QUESTION: Message = { role: "user", text: "Run an NCA on the theophylline dataset." };
 export const NCA_RESULT = '{"subjects":12,"cmax":{"median":8.6,"unit":"mg/L"}}';
+/** A one-pixel PNG, standing in for a diagnostic plot. */
+export const PLOT: ToolImage = {
+  path: "runs/0003/vpc.png",
+  mediaType: "image/png",
+  data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+};
 
 export const NCA_TOOL: ToolDefinition = {
   name: "nca",
