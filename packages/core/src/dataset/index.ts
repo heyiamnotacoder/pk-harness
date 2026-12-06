@@ -1,6 +1,8 @@
 export { DatasetError } from "./lib/errors.ts";
 export {
   buildDataset,
+  covariateColumns,
+  datasetUnits,
   DATASET_ORIGINS,
   DOSE_ROUTES,
   STANDARD_COLUMNS,

@@ -92,6 +92,23 @@ function isStandard(name: string): name is StandardColumn {
   return (STANDARD_COLUMNS as readonly string[]).includes(name);
 }
 
+/** The Dataset's covariate columns: every column that is not a standard one, in stored order. */
+export function covariateColumns(dataset: Dataset): string[] {
+  return dataset.columns.map((column) => column.name).filter((name) => !isStandard(name));
+}
+
+/** The units of TIME, DV and AMT, which every Dataset has. */
+export function datasetUnits(dataset: Dataset): { time: Unit; concentration: Unit; dose: Unit } {
+  const unitOf = (name: StandardColumn) => {
+    const unit = dataset.columns.find((column) => column.name === name)?.unit;
+    if (unit === undefined || unit === null) {
+      throw new Error(`The Dataset's ${name} column has no unit.`);
+    }
+    return unit;
+  };
+  return { time: unitOf("TIME"), concentration: unitOf("DV"), dose: unitOf("AMT") };
+}
+
 /** Dataset column name → index of the source column it comes from. */
 function resolveColumns(table: Table, options: BuildDatasetOptions, problems: string[]) {
   const mapping = options.mapping ?? {};

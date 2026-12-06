@@ -12,6 +12,7 @@ import {
   RTimeoutError,
   type RSession,
   type RSessionOptions,
+  pkhModelCache,
   pkhRLibrary,
   withPkhRLibrary,
 } from "../index.ts";
@@ -192,5 +193,16 @@ describe("pk-harness's R library", () => {
 
   test.runIf(process.platform === "linux")("defaults to the XDG data folder on Linux", () => {
     expect(pkhRLibrary({ XDG_DATA_HOME: "/data" })).toBe("/data/pk-harness/R");
+  });
+});
+
+describe("the compiled-Model cache", () => {
+  test("is named to R, unless the environment already names one", () => {
+    expect(withPkhRLibrary({ PKH_MODEL_CACHE: "/mine" }).PKH_MODEL_CACHE).toBe("/mine");
+    expect(withPkhRLibrary({}).PKH_MODEL_CACHE).toBe(pkhModelCache({}));
+  });
+
+  test.runIf(process.platform === "linux")("defaults to the XDG cache folder on Linux", () => {
+    expect(pkhModelCache({ XDG_CACHE_HOME: "/cache" })).toBe("/cache/pk-harness/models");
   });
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DOSE_ROUTES, type Dataset, type DoseRoute } from "../../dataset/index.ts";
+import { datasetUnits, DOSE_ROUTES, type Dataset, type DoseRoute } from "../../dataset/index.ts";
 import { pkParameterUnits } from "../../units/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { blqHandling, blqRuleFor, blqRuleInput, recordedBlqRule } from "./nca-blq.ts";
@@ -259,16 +259,11 @@ export const nca = defineTool({
   output,
   async execute(input, { project, r, signal }) {
     const { dataset, fingerprint } = await readProjectDataset(project);
-    const unitOf = (name: string) => {
-      const unit = dataset.columns.find((column) => column.name === name)?.unit;
-      if (unit === undefined || unit === null)
-        throw new Error(`The Dataset's ${name} column has no unit.`);
-      return unit;
-    };
-    const dose = unitOf("AMT");
+    const columnUnits = datasetUnits(dataset);
+    const dose = columnUnits.dose;
     const route = routeFor(input.route, dataset.route, input.infusionDuration);
     const blqRule = blqRuleFor(input.blqRule, dataset);
-    const units = pkParameterUnits({ time: unitOf("TIME"), concentration: unitOf("DV"), dose });
+    const units = pkParameterUnits(columnUnits);
     const raw = await r.call(
       "nca",
       {

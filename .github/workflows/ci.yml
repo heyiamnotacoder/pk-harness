@@ -28,9 +28,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # R and the pkharness R package's dependencies (PKNCA, jsonlite). The test
-      # setup installs pkharness itself from r/; in CI, tests that need R fail
-      # rather than skip when it is missing.
+      # R and the pkharness R package's dependencies (PKNCA, jsonlite), and the
+      # packages Model fitting loads (nlmixr2est, rxode2). The test setup
+      # installs pkharness itself from r/; in CI, tests that need R fail rather
+      # than skip when it is missing.
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
@@ -38,6 +39,7 @@ jobs:
         with:
           working-directory: r
           dependencies: '"hard"'
+          extra-packages: any::nlmixr2est any::rxode2
       # Typecheck, lint, module boundaries, formatting and tests.
       - run: pnpm check
       - run: pnpm build

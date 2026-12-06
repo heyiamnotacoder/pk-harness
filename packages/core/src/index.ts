@@ -99,6 +99,7 @@ export { parseImportMapping } from "./tools/index.ts";
 export type {
   DatasetProfile,
   FileProfile,
+  FitModelOutput,
   ImportDatasetOutput,
   ImportDatasetPreview,
   ImportMapping,

@@ -6,6 +6,7 @@ engine_methods <- list(
   profile = function(params) profile(params),
   column_statistics = function(params) column_statistics(params),
   concentration_plots = function(params) concentration_plots(params),
+  fit_model = function(params) fit_model(params),
   # The standalone R script that reproduces earlier calls (script.R).
   script = function(params) standalone_script(params)
 )
@@ -14,12 +15,16 @@ engine_methods <- list(
 # loaded ahead of the first request by a warm engine (serve.R).
 engine_packages <- c("pkharness", "PKNCA", "jsonlite")
 
+# The packages are reported with Model fitting's (fit.R) where they are
+# installed, so that a fit's Run names them; fitting loads them on first use.
 engine_versions <- function() {
+  installed <- fitting_packages[nzchar(vapply(fitting_packages, function(p) system.file(package = p), ""))]
+  packages <- c(engine_packages, installed)
   list(
     r = as.character(getRversion()),
     packages = stats::setNames(
-      lapply(engine_packages, function(p) as.character(utils::packageVersion(p))),
-      engine_packages
+      lapply(packages, function(p) as.character(utils::packageVersion(p))),
+      packages
     )
   )
 }
