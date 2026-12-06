@@ -1,5 +1,6 @@
 import type { Tool } from "../tool/index.ts";
 import { fitModel } from "./lib/fit-model.ts";
+import { fitModels } from "./lib/fit-models.ts";
 import { importDataset } from "./lib/import-dataset.ts";
 import { nca } from "./lib/nca.ts";
 import { profileDataset } from "./lib/profile-dataset.ts";
@@ -13,6 +14,7 @@ export const builtinTools: readonly Tool[] = [
   profileDataset,
   nca,
   fitModel,
+  fitModels,
   report,
 ];
 
@@ -20,6 +22,7 @@ export { DATASET_FILES, readDatasetOrigin } from "./lib/project-dataset.ts";
 export type { ImportDatasetOutput, ImportDatasetPreview } from "./lib/import-dataset.ts";
 export type { NcaOutput } from "./lib/nca.ts";
 export type { FitModelOutput } from "./lib/fit-model.ts";
+export type { FitModelsOutput } from "./lib/fit-models.ts";
 export type { DatasetProfile } from "./lib/profile-dataset.ts";
 export type { FileProfile } from "./lib/profile-file.ts";
 export type { ReportOutput } from "./lib/report.ts";

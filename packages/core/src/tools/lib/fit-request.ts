@@ -7,8 +7,12 @@
  * its parameters are fitted and reported in.
  */
 import { covariateColumns, datasetUnits, type Dataset } from "../../dataset/index.ts";
+import { z } from "zod";
 import {
+  BLQ_HANDLING,
   checkAgainstDataset,
+  ESTIMATION_METHODS,
+  modelReference,
   modelParameters,
   modelUnits,
   type BlqHandling,
@@ -20,6 +24,47 @@ import { pkParameterUnits } from "../../units/index.ts";
 
 /** SAEM's seed when the input gives none, recorded with the fit. */
 export const DEFAULT_SEED = 1;
+
+/**
+ * How Models are fitted, given beside them in a fitting Tool's input: for
+ * fit-model's one Model, and shared by every Candidate Model of fit-models.
+ */
+export const fitSettings = {
+  estimation: z
+    .enum(ESTIMATION_METHODS)
+    .default("focei")
+    .describe("focei (default) or saem, which is seeded so that a fit repeats exactly."),
+  seed: z
+    .number()
+    .int()
+    .optional()
+    .describe(`SAEM's random seed. Default: ${String(DEFAULT_SEED)}. Only with saem.`),
+  blq: z
+    .enum(BLQ_HANDLING)
+    .optional()
+    .describe(
+      "How records below the limit of quantification enter the fit: drop them (M1) or censor them at the LLOQ in the likelihood (M3). Required when the Dataset has BLQ records.",
+    ),
+  basedOn: modelReference
+    .optional()
+    .describe("The Model this one was derived from, as a Model reference such as 0007."),
+  timeLimitMinutes: z
+    .number()
+    .positive()
+    .max(24 * 60)
+    .default(60)
+    .describe("Stop the fit if it runs longer than this. Default: 60 minutes."),
+};
+
+/** A fitting Tool's input schema, holding `fitSettings`, with a seed kept to SAEM. */
+export function withSeedOnlyForSaem<
+  T extends z.ZodType<{ seed?: number | undefined; estimation: string }>,
+>(schema: T) {
+  return schema.refine((value) => value.seed === undefined || value.estimation === "saem", {
+    path: ["seed"],
+    error: "A seed applies to saem only.",
+  });
+}
 
 /** How R fits a Model: the estimation method and SAEM's seed (null for FOCEi). */
 export interface FitEstimation {

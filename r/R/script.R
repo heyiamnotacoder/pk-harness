@@ -27,7 +27,7 @@ standalone_script <- function(params) {
   }
   versions <- engine_versions()
   # Model fitting's packages are needed only by a script that fits.
-  fits <- any(vapply(calls, function(call) identical(call$method, "fit_model"), TRUE))
+  fits <- any(vapply(calls, function(call) isTRUE(call$method %in% c("fit_model", "fit_models")), TRUE))
   unused <- c("pkharness", if (!fits) fitting_packages)
   packages <- versions$packages[!(names(versions$packages) %in% unused)]
   expected <- paste(sprintf("%s = \"%s\"", names(packages), unlist(packages)), collapse = ", ")

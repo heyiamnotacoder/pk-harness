@@ -95,11 +95,21 @@ export type {
 } from "./doctor/index.ts";
 export { BLQ_MARKERS, DATASET_ORIGINS, DOSE_ROUTES, STANDARD_COLUMNS } from "./dataset/index.ts";
 export type { DatasetOrigin, DoseRoute, StandardColumn } from "./dataset/index.ts";
+/** The fitted Models a Run holds, found by Model reference ("0007", "0012/two-cmt"). */
+export {
+  failedCandidatesIn,
+  findFittedModel,
+  fittedModelsIn,
+  formatModelReference,
+  parseModelReference,
+} from "./model/index.ts";
+export type { FailedCandidate, ModelInRun, ModelReference } from "./model/index.ts";
 export { parseImportMapping } from "./tools/index.ts";
 export type {
   DatasetProfile,
   FileProfile,
   FitModelOutput,
+  FitModelsOutput,
   ImportDatasetOutput,
   ImportDatasetPreview,
   ImportMapping,

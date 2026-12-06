@@ -8,61 +8,31 @@
  * predictions are kept as the Run's own files, never in the Agent's view.
  */
 import { z } from "zod";
-import {
-  BLQ_HANDLING,
-  describeStructure,
-  ESTIMATION_METHODS,
-  modelReference,
-  modelSpecification,
-} from "../../model/index.ts";
+import { describeStructure, modelSpecification } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
-  DEFAULT_SEED,
   fitEstimation,
   fitProblems,
   fitRecords,
   fitUnits,
   hasBlqRecords,
+  fitSettings,
   modelRequest,
+  withSeedOnlyForSaem,
 } from "./fit-request.ts";
 import { engineResult, fitFiles, fitOutput, fitOutputOf, type FitOutput } from "./fit-result.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
-const input = z
-  .object({
-    model: modelSpecification.describe(
-      "The Model to fit, as a Model Specification (format 1). Initial values left out are derived from the Dataset in R and recorded with the fit.",
-    ),
-    estimation: z
-      .enum(ESTIMATION_METHODS)
-      .default("focei")
-      .describe("focei (default) or saem, which is seeded so that a fit repeats exactly."),
-    seed: z
-      .number()
-      .int()
-      .optional()
-      .describe(`SAEM's random seed. Default: ${String(DEFAULT_SEED)}. Only with saem.`),
-    blq: z
-      .enum(BLQ_HANDLING)
-      .optional()
-      .describe(
-        "How records below the limit of quantification enter the fit: drop them (M1) or censor them at the LLOQ in the likelihood (M3). Required when the Dataset has BLQ records.",
+const input = withSeedOnlyForSaem(
+  z
+    .object({
+      model: modelSpecification.describe(
+        "The Model to fit, as a Model Specification (format 1). Initial values left out are derived from the Dataset in R and recorded with the fit.",
       ),
-    basedOn: modelReference
-      .optional()
-      .describe("The Model this one was derived from, as a Model reference such as 0007."),
-    timeLimitMinutes: z
-      .number()
-      .positive()
-      .max(24 * 60)
-      .default(60)
-      .describe("Stop the fit if it runs longer than this. Default: 60 minutes."),
-  })
-  .strict()
-  .refine((value) => value.seed === undefined || value.estimation === "saem", {
-    path: ["seed"],
-    error: "A seed applies to saem only.",
-  });
+      ...fitSettings,
+    })
+    .strict(),
+);
 
 /** The output of the fit-model Tool. */
 export type FitModelOutput = FitOutput;
