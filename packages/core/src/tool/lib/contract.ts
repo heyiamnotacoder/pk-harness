@@ -89,6 +89,16 @@ export interface ToolDefinition<Input, Output, Preview = never> {
    * output only; the Agent never receives the raw output.
    */
   agentView(output: Output): unknown;
+  /**
+   * The Run's own image files (PNG, by their names in runs/<id>/) the Agent
+   * may be shown besides its agentView, such as a diagnosis's plots (D34).
+   * Images are added to the view, never in place of it, and the harness
+   * sends them only where the Dataset Origin allows (public and simulated
+   * Datasets, ADR-0002) and the language model accepts them, so a Tool lists
+   * them without knowing the Origin. Called on validated output only.
+   * Default: none.
+   */
+  agentImages?(output: Output): readonly string[];
 }
 
 /** A call to a Tool whose input has been validated, ready to execute. */
@@ -118,6 +128,8 @@ export interface Tool {
   prepare(rawInput: unknown): PreparedCall;
   /** Validate an output and return what the Agent may see of it. */
   agentView(output: unknown): unknown;
+  /** Validate an output and return the names of the Run's own PNG files the Agent may be shown (see ToolDefinition.agentImages). */
+  agentImages(output: unknown): readonly string[];
   /** Validate a preview and return what in it stops the Tool from running; empty when nothing does. */
   previewBlockers(preview: unknown): readonly string[];
 }
@@ -183,6 +195,9 @@ export function defineTool<Input, Output, Preview = never>(
     },
     agentView(output) {
       return definition.agentView(parseOutput(output));
+    },
+    agentImages(output) {
+      return definition.agentImages?.(parseOutput(output)) ?? [];
     },
     previewBlockers(preview) {
       const { preview: previewing } = definition;

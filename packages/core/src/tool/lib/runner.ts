@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { Project, ProjectReader, RunDraft, RunRecord } from "../../project/index.ts";
@@ -132,6 +133,22 @@ interface Attempt {
   readonly outcome: Outcome;
   /** The R calls the Tool made, in order, whether or not it succeeded. */
   readonly rCalls: readonly RCall[];
+}
+
+/** A Run file's content as compared by a rerun: text as it is, bytes by their SHA-256 digest. */
+function comparableContent(content: string | Uint8Array): string {
+  if (typeof content === "string") return content;
+  return `sha256:${createHash("sha256").update(content).digest("hex")}`;
+}
+
+/** Bytes as UTF-8 text, or null when they are not valid UTF-8. */
+function utf8(bytes: Uint8Array): string | null {
+  try {
+    // ignoreBOM keeps a leading byte order mark, as reading the file as text does.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -305,16 +322,26 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
       const { outcome, rCalls } = await attempt(call, before, runOptions.signal);
       const recordedFiles: Record<string, string> = {};
       for (const path of run.files) recordedFiles[path] = await after.readText(path);
-      const recordedRunFiles: Record<string, string> = {};
-      // Named as the Tool gave them, within runs/<id>/: "note.txt", "two-cmt/model.R".
-      for (const path of run.runFiles) {
-        recordedRunFiles[path.split("/").slice(2).join("/")] = await after.readText(path);
-      }
       const rerunFiles: Record<string, string> = {};
       const rerunRunFiles: Record<string, string> = {};
+      /** The Run files the rerun gave as bytes, compared by digest on both sides. */
+      const binary = new Set<string>();
       if (outcome.status === "succeeded") {
         for (const file of outcome.result.files ?? []) rerunFiles[file.path] = file.content;
-        for (const file of outcome.result.runFiles ?? []) rerunRunFiles[file.name] = file.content;
+        for (const file of outcome.result.runFiles ?? []) {
+          if (typeof file.content !== "string") binary.add(file.name);
+          rerunRunFiles[file.name] = comparableContent(file.content);
+        }
+      }
+      // A Run's own files are compared as text, or by digest when the rerun
+      // gave bytes or the recorded file is not UTF-8 text.
+      const recordedRunFiles: Record<string, string> = {};
+      for (const path of run.runFiles) {
+        // Named as the Tool gave it, within runs/<id>/: "note.txt", "two-cmt/model.R".
+        const name = path.split("/").slice(2).join("/");
+        const bytes = await after.readBytes(path);
+        const text = binary.has(name) ? null : utf8(bytes);
+        recordedRunFiles[name] = text ?? comparableContent(bytes);
       }
       const differences = compareOutcomes(
         {

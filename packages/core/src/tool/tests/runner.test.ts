@@ -101,6 +101,22 @@ const keepNote = defineTool({
   agentView: (output) => output,
 });
 
+/** Keeps a small binary file in its Run's own folder, without R. */
+const keepBytes = defineTool({
+  name: "keep-bytes",
+  description: "Keeps bytes with its Run.",
+  version: "1.0.0",
+  input: z.object({}),
+  output: z.object({}),
+  execute: () =>
+    Promise.resolve({
+      output: {},
+      summary: "Kept bytes",
+      runFiles: [{ name: "plot.png", content: Uint8Array.from([0, 255, factor]) }],
+    }),
+  agentView: (output) => output,
+});
+
 /** Reads the note back, without R. */
 const readNote = defineTool({
   name: "read-note",
@@ -156,7 +172,15 @@ function fakeSession(): RSession {
 
 function newRunner(): ToolRunner {
   return createToolRunner({
-    tools: createToolRegistry([double, broken, writeNote, keepNote, readNote, secretive]),
+    tools: createToolRegistry([
+      double,
+      broken,
+      writeNote,
+      keepNote,
+      keepBytes,
+      readNote,
+      secretive,
+    ]),
     pkhVersion: "9.9.9",
     rSession: fakeSession,
   });
@@ -293,6 +317,20 @@ describe("a Run's own files", () => {
     expect((await runner.rerun(project, "1")).differences).toEqual([
       { path: 'runFiles["note.txt"]', recorded: "hello 2", rerun: "hello 3" },
       { path: 'runFiles["copy/note.txt"]', recorded: "copy 2", rerun: "copy 3" },
+    ]);
+  });
+  test("that are binary are compared by their SHA-256 digests", async () => {
+    await runner.run(project, "keep-bytes", {});
+    expect(await project.readBytes("runs/0001/plot.png")).toEqual(Uint8Array.from([0, 255, 2]));
+    expect((await runner.rerun(project, "1")).matches).toBe(true);
+    factor = 3;
+    const { differences } = await runner.rerun(project, "1");
+    expect(differences).toEqual([
+      {
+        path: 'runFiles["plot.png"]',
+        recorded: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) as unknown,
+        rerun: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) as unknown,
+      },
     ]);
   });
 });
