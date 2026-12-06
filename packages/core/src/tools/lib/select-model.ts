@@ -50,9 +50,6 @@ export const selectModel = defineTool({
     const model = await readFittedModel(project, input.model);
     const reference = formatModelReference(model.reference);
     const previous = (await readModelHistory(project)).current?.model ?? null;
-    if (previous === reference) {
-      throw new Error(`Model ${reference} is already the Current Model.`);
-    }
     const { label, description } = model.fittedModel;
     const selection = { model: reference, previous, reason: input.reason };
     const file = { format: 1, ...selection, label };
@@ -61,7 +58,9 @@ export const selectModel = defineTool({
       summary:
         previous === null
           ? `Model ${reference} is the Current Model`
-          : `Model ${reference} is the Current Model, replacing ${previous}`,
+          : previous === reference
+            ? `Model ${reference} stays the Current Model, for a new reason`
+            : `Model ${reference} is the Current Model, replacing ${previous}`,
       files: [{ path: CURRENT_MODEL_FILE, content: `${JSON.stringify(file, null, 2)}\n` }],
     };
   },

@@ -25,7 +25,7 @@ export interface ProjectStateOptions {
 /** At most this many Runs are listed, the latest ones. */
 const LISTED_RUNS = 100;
 
-/** At most this many Models are listed in the Model History. */
+/** The latest this many Models are listed in the Model History, besides the Current Model's line. */
 const LISTED_MODELS = 100;
 
 /** The Tool whose Runs hold a Model's Diagnostic Summary, naming the Model in their input's `model`. */
@@ -95,8 +95,14 @@ function modelSection(
 ): string[] {
   if (history.models.length === 0) return [];
   const { current } = history;
-  const lines = flatten(history.roots, 0);
-  const listed = lines.slice(0, LISTED_MODELS);
+  const lines = flatten(history.roots, 0, null);
+  // The latest Models, and the Current Model with the Models it was derived from.
+  const kept = new Set(history.models.slice(-LISTED_MODELS).map((node) => node.reference));
+  const parents = new Map(lines.map(({ node, parent }) => [node.reference, parent]));
+  for (let model = current?.model ?? null; model !== null; model = parents.get(model) ?? null) {
+    kept.add(model);
+  }
+  const listed = lines.filter(({ node }) => kept.has(node.reference));
   const more = lines.length - listed.length;
   const diagnosis =
     current === null
@@ -116,7 +122,11 @@ function modelSection(
     "",
     "Model History, each Model under the one it was derived from (OFV: objective function value):",
     ...listed.map(({ node, depth }) => `${"  ".repeat(depth)}- ${modelLine(node, current?.model)}`),
-    ...(more > 0 ? [`- …and ${String(more)} more.`] : []),
+    ...(more > 0
+      ? [
+          `(${String(more)} earlier Models not listed; the list keeps the latest and the Current Model's line.)`,
+        ]
+      : []),
     ...(current === null
       ? []
       : [
@@ -128,11 +138,16 @@ function modelSection(
   ];
 }
 
+/** Each node with its depth and its parent's reference, parents before their children. */
 function flatten(
   nodes: readonly ModelHistoryNode[],
   depth: number,
-): { node: ModelHistoryNode; depth: number }[] {
-  return nodes.flatMap((node) => [{ node, depth }, ...flatten(node.children, depth + 1)]);
+  parent: string | null,
+): { node: ModelHistoryNode; depth: number; parent: string | null }[] {
+  return nodes.flatMap((node) => [
+    { node, depth, parent },
+    ...flatten(node.children, depth + 1, node.reference),
+  ]);
 }
 
 function modelLine(node: ModelHistoryNode, current: string | undefined): string {

@@ -137,3 +137,25 @@ describe("the Project State summary", () => {
     expect(text).not.toContain("Diagnostic Summary");
   });
 });
+
+test("keeps the latest Models and the Current Model's line when the history is long", async () => {
+  await record("fit-model", { output: { fittedModel: fitted({ label: "root" }) } });
+  await record("fit-model", {
+    output: { fittedModel: fitted({ basedOn: "0001", label: "chosen" }) },
+  });
+  await record("select-model", {
+    output: { model: "0002", previous: null, reason: "Early pick.", label: null, description: "" },
+  });
+  for (let i = 0; i < 101; i += 1) {
+    await record("fit-model", { output: { fittedModel: fitted({ label: `later ${String(i)}` }) } });
+  }
+
+  const text = await state();
+
+  expect(text).toContain('- 0001 "root"');
+  expect(text).toContain('  - 0002 "chosen" [CURRENT]');
+  expect(text).toContain('"later 100"');
+  expect(text).toContain('"later 1":');
+  expect(text).not.toContain('"later 0":');
+  expect(text).toContain("(1 earlier Models not listed;");
+});

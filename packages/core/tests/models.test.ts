@@ -238,7 +238,18 @@ describe("select-model", () => {
     ]);
   });
 
-  test("refuses what is not a fitted Model, the Current Model again, and no reason", async () => {
+  test("records a new reason for the Current Model", async () => {
+    const base = await recordFit(project, BASE, {});
+    await succeeded(runner.run(project, "select-model", { model: base, reason: "Only one." }));
+    const again = await succeeded(
+      runner.run(project, "select-model", { model: base, reason: "Diagnostics checked." }),
+    );
+    expect(again.output).toMatchObject({ model: base, previous: base });
+    expect(again.summary).toBe(`Model ${base} stays the Current Model, for a new reason`);
+    expect((await readModelHistory(project)).current?.reason).toBe("Diagnostics checked.");
+  });
+
+  test("refuses what is not a fitted Model and a choice without a reason", async () => {
     const base = await recordFit(project, BASE, {});
     await succeeded(runner.run(project, "select-model", { model: base, reason: "Only one." }));
     const failed = await project.recordRun(
@@ -256,9 +267,6 @@ describe("select-model", () => {
       [],
     );
 
-    expect(
-      await failure(runner.run(project, "select-model", { model: base, reason: "Again." })),
-    ).toBe(`Model ${base} is already the Current Model.`);
     expect(
       await failure(runner.run(project, "select-model", { model: failed.id, reason: "x" })),
     ).toMatch(/failed, so it holds no fitted Model/);
