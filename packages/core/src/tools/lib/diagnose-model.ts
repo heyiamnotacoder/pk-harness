@@ -313,9 +313,9 @@ export const diagnoseModel = defineTool({
       runFiles,
     };
   },
-  // The Diagnostic Summary is aggregates only, and the plots are named, not
-  // shown (ADR-0002); their PNGs reach the Agent only through agentImages.
-  agentView: (result) => result,
+  // The Diagnostic Summary is aggregates only (ADR-0002). The plots' files are
+  // the user's; their PNGs reach the Agent only through agentImages.
+  agentView: ({ model, description, units, summary }) => ({ model, description, units, summary }),
   agentImages: (result) =>
     result.plots.flatMap((plot) =>
       plot.png !== null && AGENT_PLOTS.some((name) => plot.png === `${name}.png`) ? [plot.png] : [],
