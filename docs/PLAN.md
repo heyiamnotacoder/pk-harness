@@ -72,7 +72,7 @@ Spec: issue #54, which adds the core module `model` to ARCHITECTURE.md and the C
 
 ## Milestone 4: Regimen Simulation
 
-Spec: issue #79, which adds the core module `regimen` to ARCHITECTURE.md and D42 to the roadmap. M4-1 opens with the spec, as a small milestone's first unit does. Tickets exist for both units.
+Spec: issue #79, which adds the core module `regimen` to ARCHITECTURE.md, D42 to the roadmap and to ADR-0007 the rule that a fitted Model's `model.R` is rebuilt through its checker. M4-1 opens with it. Tickets exist for both units.
 
 | Unit | Issue | Scope | Waits for |
 |---|---|---|---|
