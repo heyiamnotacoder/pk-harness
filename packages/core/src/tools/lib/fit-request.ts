@@ -1,13 +1,14 @@
 /**
  * What R fits, built the same way for every Tool that fits or rebuilds a
- * Model Specification (fit-model, fit-models, diagnose-model): the checks
- * that only the Dataset's records can answer, the records R reads, and each
- * Model's request: its Specification, the parameters its structure needs,
- * the covariate columns it uses (renamed cov1, cov2, ... in R) and the units
- * its parameters are fitted and reported in.
+ * Model (fit-model, fit-custom-model, fit-models, diagnose-model): the input
+ * that says how a Model is fitted, the checks that only the Dataset's records
+ * can answer, the records R reads, and each Specification's request: the
+ * Specification, the parameters its structure needs, the covariate columns it
+ * uses (renamed cov1, cov2, ... in R) and the units its parameters are fitted
+ * and reported in.
  */
-import { covariateColumns, datasetUnits, type Dataset } from "../../dataset/index.ts";
 import { z } from "zod";
+import { covariateColumns, datasetUnits, type Dataset } from "../../dataset/index.ts";
 import {
   BLQ_HANDLING,
   checkAgainstDataset,
@@ -25,11 +26,8 @@ import { pkParameterUnits } from "../../units/index.ts";
 /** SAEM's seed when the input gives none, recorded with the fit. */
 export const DEFAULT_SEED = 1;
 
-/**
- * How Models are fitted, given beside them in a fitting Tool's input: for
- * fit-model's one Model, and shared by every Candidate Model of fit-models.
- */
-export const fitSettings = {
+/** The input fields of a fitting Tool that say how a Model is fitted, beside the Model itself. */
+export const fittingSettings = {
   estimation: z
     .enum(ESTIMATION_METHODS)
     .default("focei")
@@ -63,14 +61,32 @@ export const fitSettings = {
     .describe("Stop the fit if it runs longer than this. Default: 60 minutes."),
 };
 
-/** A fitting Tool's input schema, holding `fitSettings`, with a seed kept to SAEM. */
-export function withSeedOnlyForSaem<
-  T extends z.ZodType<{ seed?: number | undefined; estimation: string }>,
+/** A fitting Tool's input, refined so that a seed comes only with SAEM. */
+export function withSeedRule<
+  T extends z.ZodType<{ estimation: EstimationMethod; seed?: number | undefined }>,
 >(schema: T) {
   return schema.refine((value) => value.seed === undefined || value.estimation === "saem", {
     path: ["seed"],
     error: "A seed applies to saem only.",
   });
+}
+
+/** The fitting settings of a Tool's input (`fittingSettings`), once parsed. */
+export interface FittingSettings {
+  readonly estimation: EstimationMethod;
+  readonly seed?: number | undefined;
+  readonly blq?: BlqHandling | undefined;
+  readonly infusionDuration?: number | undefined;
+  readonly basedOn?: string | undefined;
+  readonly timeLimitMinutes: number;
+}
+
+/** A fit's R call options: the input's time limit, and the Run's cancellation. */
+export function fitCallOptions(settings: FittingSettings, signal: AbortSignal | undefined) {
+  return {
+    timeoutMs: settings.timeLimitMinutes * 60_000,
+    ...(signal === undefined ? {} : { signal }),
+  };
 }
 
 /** How R fits a Model: the estimation method and SAEM's seed (null for FOCEi). */
@@ -82,73 +98,6 @@ export interface FitEstimation {
 /** The estimation an input asks for, with SAEM's default seed filled in. */
 export function fitEstimation(method: EstimationMethod, seed: number | undefined): FitEstimation {
   return { method, seed: method === "saem" ? (seed ?? DEFAULT_SEED) : null };
-}
-
-/** A fitting Tool's input settings (`fitSettings`), once parsed. */
-export interface FitSettings {
-  readonly estimation: EstimationMethod;
-  readonly seed?: number | undefined;
-  readonly blq?: BlqHandling | undefined;
-  readonly infusionDuration?: number | undefined;
-  readonly basedOn?: string | undefined;
-  readonly timeLimitMinutes: number;
-}
-
-/** How Models were fitted, which each FittedModel summary records. */
-export interface FitContext {
-  readonly basedOn: string | null;
-  readonly datasetFingerprint: string;
-  readonly estimation: FitEstimation;
-  /** How BLQ records were handled; null when the Dataset has none. */
-  readonly blq: BlqHandling | null;
-  readonly units: FitUnits;
-}
-
-export function fitContext(
-  dataset: Dataset,
-  fingerprint: string,
-  settings: FitSettings,
-): FitContext {
-  return {
-    basedOn: settings.basedOn ?? null,
-    datasetFingerprint: fingerprint,
-    estimation: fitEstimation(settings.estimation, settings.seed),
-    blq: hasBlqRecords(dataset) ? (settings.blq ?? null) : null,
-    units: fitUnits(dataset),
-  };
-}
-
-/** What R's fitting methods take besides the Models: the records and how to fit them. */
-export function fitParams(
-  dataset: Dataset,
-  context: FitContext,
-  settings: FitSettings,
-  models: readonly ModelRequest[],
-) {
-  return {
-    data: fitRecords(dataset, models, settings.infusionDuration),
-    units: context.units,
-    blq: settings.blq ?? null,
-    estimation: context.estimation,
-  };
-}
-
-/** The R call's time limit, and its cancellation. */
-export function fitCallOptions(settings: FitSettings, signal: AbortSignal | undefined) {
-  return {
-    timeoutMs: settings.timeLimitMinutes * 60_000,
-    ...(signal === undefined ? {} : { signal }),
-  };
-}
-
-/** The estimation method as people write it. */
-export function estimationName(method: EstimationMethod): string {
-  return method === "saem" ? "SAEM" : "FOCEi";
-}
-
-/** Why a Model cannot be fitted, as an error under a heading. */
-export function cannotFit(heading: string, problems: readonly string[]): Error {
-  return new Error([heading, ...problems.map((p) => `- ${p}`)].join("\n"));
 }
 
 /** The Dataset's units as R's fitting code reads them. */
@@ -276,8 +225,12 @@ export interface RecordSettings {
   readonly infusionDuration?: number | undefined;
 }
 
-/** Problems that only the Dataset's records show: missing covariates, BLQ records, infusions. */
-function recordProblems(
+/**
+ * Problems that only the Dataset's records show: covariate columns the Model
+ * uses missing for some subjects, BLQ records without a way to handle them,
+ * and infusions without a known duration.
+ */
+export function recordProblems(
   dataset: Dataset,
   columns: readonly string[],
   { blq, infusionDuration }: RecordSettings,
@@ -287,7 +240,7 @@ function recordProblems(
     const missing = subjectsWithout(dataset, column);
     if (missing > 0) {
       problems.push(
-        `${column} has no value for ${String(missing)} ${missing === 1 ? "subject" : "subjects"} with observations: fill them in and import the Dataset again, or leave the effect out.`,
+        `${column} has no value for ${String(missing)} ${missing === 1 ? "subject" : "subjects"} with observations: fill them in and import the Dataset again, or leave the column out of the Model.`,
       );
     }
   }
@@ -351,6 +304,15 @@ export function fitRecords(
   infusionDuration?: number,
 ) {
   const columns = [...new Set(models.flatMap((model) => model.covariateColumns))];
+  return recordsWith(dataset, columns, infusionDuration);
+}
+
+/** The standard columns R's fitting code reads, these covariate columns, and DUR for infusions. */
+export function recordsWith(
+  dataset: Dataset,
+  columns: readonly string[],
+  infusionDuration?: number,
+) {
   const names = ["ID", "TIME", "DV", "AMT", "EVID", "MDV", "BLQ", "LLOQ", ...columns];
   const records = Object.fromEntries(
     names

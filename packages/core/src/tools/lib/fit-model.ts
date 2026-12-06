@@ -11,26 +11,31 @@ import { z } from "zod";
 import { describeStructure, modelSpecification } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
-  cannotFit,
-  estimationName,
   fitCallOptions,
-  fitContext,
-  fitParams,
   fitProblems,
-  fitSettings,
+  fitRecords,
+  fittingSettings,
   modelRequest,
-  withSeedOnlyForSaem,
+  withSeedRule,
 } from "./fit-request.ts";
-import { engineResult, fitFiles, fitOutput, fitOutputOf, type FitOutput } from "./fit-result.ts";
+import {
+  engineResult,
+  fitFiles,
+  fitOutput,
+  fitContextOf,
+  fitOutputOf,
+  fitRunSummary,
+  type FitOutput,
+} from "./fit-result.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
-const input = withSeedOnlyForSaem(
+const input = withSeedRule(
   z
     .object({
       model: modelSpecification.describe(
         "The Model to fit, as a Model Specification (format 1). Initial values left out are derived from the Dataset in R and recorded with the fit.",
       ),
-      ...fitSettings,
+      ...fittingSettings,
     })
     .strict(),
 );
@@ -50,21 +55,31 @@ export const fitModel = defineTool({
     const spec = input.model;
     const problems = fitProblems(dataset, spec, input);
     if (problems.length > 0) {
-      throw cannotFit("This Specification cannot be fitted to the Dataset:", problems);
+      throw new Error(
+        [
+          "This Specification cannot be fitted to the Dataset:",
+          ...problems.map((p) => `- ${p}`),
+        ].join("\n"),
+      );
     }
-    const context = fitContext(dataset, fingerprint, input);
+
+    const context = fitContextOf(dataset, fingerprint, input);
     const request = modelRequest(dataset, spec);
     const raw = await r.call(
       "fit_model",
-      { ...fitParams(dataset, context, input, [request]), ...request },
+      {
+        data: fitRecords(dataset, [request], input.infusionDuration),
+        ...request,
+        units: context.units,
+        blq: input.blq ?? null,
+        estimation: context.estimation,
+      },
       fitCallOptions(input, signal),
     );
     const result = engineResult.parse(raw);
-    const ofv =
-      result.objectiveFunction === null ? "no OFV" : `OFV ${result.objectiveFunction.toFixed(2)}`;
     return {
       output: fitOutputOf(spec, result, context),
-      summary: `${estimationName(input.estimation)} fit of a ${describeStructure(spec.structure)} to ${String(result.counts.subjects)} subjects: ${ofv}`,
+      summary: fitRunSummary(context.estimation, describeStructure(spec.structure), result),
       datasetFingerprint: fingerprint,
       runFiles: fitFiles(result),
     };

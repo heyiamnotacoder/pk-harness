@@ -12,21 +12,54 @@ import {
   describeModel,
   fittedModel,
   MODEL_FILES,
+  type FittedModel,
   MODEL_PARAMETERS,
   modelSpecification,
   type ModelSpecification,
 } from "../../model/index.ts";
 import type { RunFile } from "../../project/index.ts";
-import type { FitContext } from "./fit-request.ts";
+import type { Dataset } from "../../dataset/index.ts";
+import {
+  fitEstimation,
+  fitUnits,
+  hasBlqRecords,
+  type FitEstimation,
+  type FittingSettings,
+  type FitUnits,
+} from "./fit-request.ts";
 
 /** A number the fit may not give, such as an SE when the covariance step failed. */
-const optionalNumber = z.number().nullable();
+export const optionalNumber = z.number().nullable();
 
 /** An initial value, and how it was derived when the Specification left it out. */
 const derivedBy = z.string().nullable();
 
+/** What R returns for every fit, whatever its Model (fit_summary in r/R/fit.R). */
+export const fitSummary = z.object({
+  objectiveFunction: optionalNumber,
+  aic: optionalNumber,
+  bic: optionalNumber,
+  estimatedParameters: z.number().int(),
+  convergence: z.object({
+    covarianceStep: z.enum(["succeeded", "failed"]),
+    conditionNumber: optionalNumber,
+    warnings: z.array(z.string()),
+  }),
+  counts: z.object({
+    subjects: z.number().int(),
+    observations: z.number().int(),
+    censored: z.number().int(),
+    dropped: z.number().int(),
+  }),
+  modelCode: z.string(),
+  predictions: z.string(),
+  covariance: z.string().nullable(),
+});
+
+export type FitSummary = z.output<typeof fitSummary>;
+
 /** What R's fit_model returns for one Model. */
-export const engineResult = z.object({
+export const engineResult = fitSummary.extend({
   initialValues: z.object({
     parameters: z.array(
       z.object({ name: z.enum(MODEL_PARAMETERS), value: z.number(), unit: z.string(), derivedBy }),
@@ -89,21 +122,6 @@ export const engineResult = z.object({
     additive: z.object({ estimate: z.number(), unit: z.string(), rse: optionalNumber }).optional(),
     proportional: z.object({ estimate: z.number(), rse: optionalNumber }).optional(),
   }),
-  objectiveFunction: optionalNumber,
-  aic: optionalNumber,
-  bic: optionalNumber,
-  estimatedParameters: z.number().int(),
-  convergence: z.object({
-    covarianceStep: z.enum(["succeeded", "failed"]),
-    conditionNumber: optionalNumber,
-    warnings: z.array(z.string()),
-  }),
-  counts: z.object({
-    subjects: z.number().int(),
-    observations: z.number().int(),
-    censored: z.number().int(),
-    dropped: z.number().int(),
-  }),
   individual: z.array(
     z.object({
       id: z.number(),
@@ -111,9 +129,6 @@ export const engineResult = z.object({
       randomEffects: z.record(z.string(), optionalNumber),
     }),
   ),
-  modelCode: z.string(),
-  predictions: z.string(),
-  covariance: z.string().nullable(),
 });
 
 export type EngineResult = z.output<typeof engineResult>;
@@ -195,7 +210,7 @@ function asFitted(spec: ModelSpecification, initial: EngineResult["initialValues
 }
 
 /** The Run's own files, in the Run's folder or a folder of its own (a Candidate Model's): the fitted Model as code, its covariance matrix and the predictions. */
-export function fitFiles(result: EngineResult, folder: string | null = null): RunFile[] {
+export function fitFiles(result: FitSummary, folder: string | null = null): RunFile[] {
   const name = (file: string) => (folder === null ? file : `${folder}/${file}`);
   return [
     { name: name(MODEL_FILES.model), content: `${result.modelCode}\n` },
@@ -206,6 +221,83 @@ export function fitFiles(result: EngineResult, folder: string | null = null): Ru
   ];
 }
 
+/** A fit's Run summary: "FOCEi fit of a <model> to 24 subjects: OFV 123.45". */
+export function fitRunSummary(
+  estimation: FitEstimation,
+  model: string,
+  result: FitSummary,
+): string {
+  const ofv =
+    result.objectiveFunction === null ? "no OFV" : `OFV ${result.objectiveFunction.toFixed(2)}`;
+  const method = estimation.method === "saem" ? "SAEM" : "FOCEi";
+  return `${method} fit of a ${model} to ${String(result.counts.subjects)} subjects: ${ofv}`;
+}
+
+/** How a Specification was fitted, which the FittedModel summary records. */
+export interface FitContext {
+  readonly basedOn: string | null;
+  readonly datasetFingerprint: string;
+  readonly estimation: FitEstimation;
+  /** How BLQ records were handled; null when the Dataset has none. */
+  readonly blq: FitOutput["fittedModel"]["blq"];
+  readonly units: FitUnits;
+}
+
+/** How a fitting Tool's input fits Models to the Dataset, as each FittedModel records it. */
+export function fitContextOf(
+  dataset: Dataset,
+  datasetFingerprint: string,
+  settings: FittingSettings,
+): FitContext {
+  return {
+    basedOn: settings.basedOn ?? null,
+    datasetFingerprint,
+    estimation: fitEstimation(settings.estimation, settings.seed),
+    blq: hasBlqRecords(dataset) ? (settings.blq ?? null) : null,
+    units: fitUnits(dataset),
+  };
+}
+
+/** What a FittedModel summary says of the Model itself, beside how it was fitted. */
+export interface ModelIdentity {
+  readonly label: string | null;
+  readonly description: string;
+  readonly custom: boolean;
+  /** A Custom Model's text. */
+  readonly code?: string;
+}
+
+/** The FittedModel summary of a fit, from the Model, how it was fitted and what R returned. */
+export function fittedModelOf(
+  model: ModelIdentity,
+  result: FitSummary,
+  context: FitContext,
+): FittedModel {
+  return {
+    ...model,
+    basedOn: context.basedOn,
+    datasetFingerprint: context.datasetFingerprint,
+    estimation: context.estimation,
+    blq: context.blq,
+    objectiveFunction: result.objectiveFunction,
+    aic: result.aic,
+    bic: result.bic,
+    estimatedParameters: result.estimatedParameters,
+    subjects: result.counts.subjects,
+    observations: result.counts.observations,
+  };
+}
+
+/** The units a Model was fitted in, as a fit's output states them. */
+export function fittedUnits(units: FitUnits) {
+  return { time: units.time, concentration: units.concentration, amount: units.doseBasis };
+}
+
+/** BLQ records censored or dropped, as a fit's output states them. */
+export function blqCounts(result: FitSummary) {
+  return { censored: result.counts.censored, dropped: result.counts.dropped };
+}
+
 /** The output for one Specification from what R returned for it. */
 export function fitOutputOf(
   spec: ModelSpecification,
@@ -213,34 +305,20 @@ export function fitOutputOf(
   context: FitContext,
 ): FitOutput {
   return {
-    fittedModel: {
-      label: spec.label ?? null,
-      description: describeModel(spec),
-      custom: false,
-      basedOn: context.basedOn,
-      datasetFingerprint: context.datasetFingerprint,
-      estimation: context.estimation,
-      blq: context.blq,
-      objectiveFunction: result.objectiveFunction,
-      aic: result.aic,
-      bic: result.bic,
-      estimatedParameters: result.estimatedParameters,
-      subjects: result.counts.subjects,
-      observations: result.counts.observations,
-    },
+    fittedModel: fittedModelOf(
+      { label: spec.label ?? null, description: describeModel(spec), custom: false },
+      result,
+      context,
+    ),
     specification: asFitted(spec, result.initialValues),
-    units: {
-      time: context.units.time,
-      concentration: context.units.concentration,
-      amount: context.units.doseBasis,
-    },
+    units: fittedUnits(context.units),
     initialValues: result.initialValues,
     parameters: result.parameters,
     covariateEffects: result.covariateEffects,
     correlations: result.correlations,
     residualError: result.residualError,
     convergence: result.convergence,
-    counts: { censored: result.counts.censored, dropped: result.counts.dropped },
+    counts: blqCounts(result),
     individualParameters: result.individual,
   };
 }

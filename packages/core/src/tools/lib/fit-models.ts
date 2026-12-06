@@ -17,17 +17,14 @@ import {
 } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
-  cannotFit,
-  estimationName,
   fitCallOptions,
-  fitContext,
-  fitParams,
   fitProblems,
-  fitSettings,
+  fitRecords,
+  fittingSettings,
   modelRequest,
-  withSeedOnlyForSaem,
+  withSeedRule,
 } from "./fit-request.ts";
-import { engineResult, fitFiles, fitOutput, fitOutputOf } from "./fit-result.ts";
+import { engineResult, fitContextOf, fitFiles, fitOutput, fitOutputOf } from "./fit-result.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /** Candidates in one call: more would only queue behind the machine's cores. */
@@ -44,7 +41,7 @@ const candidate = z
   })
   .strict();
 
-const input = withSeedOnlyForSaem(
+const input = withSeedRule(
   z
     .object({
       candidates: z
@@ -54,7 +51,7 @@ const input = withSeedOnlyForSaem(
         .describe(
           `The Candidate Models to fit side by side, 2 to ${String(MAX_CANDIDATES)}, each with a name of its own.`,
         ),
-      ...fitSettings,
+      ...fittingSettings,
     })
     .strict()
     .superRefine((value, ctx) => {
@@ -178,16 +175,22 @@ export const fitModels = defineTool({
       const problems = fitProblems(dataset, model, input);
       return problems.length === 0
         ? []
-        : [cannotFit(`Candidate Model ${name} cannot be fitted to the Dataset:`, problems).message];
+        : [
+            `Candidate Model ${name} cannot be fitted to the Dataset:`,
+            ...problems.map((p) => `- ${p}`),
+          ];
     });
     if (refused.length > 0) throw new Error(refused.join("\n"));
 
-    const context = fitContext(dataset, fingerprint, input);
+    const context = fitContextOf(dataset, fingerprint, input);
     const requests = input.candidates.map(({ model }) => modelRequest(dataset, model));
     const raw = await r.call(
       "fit_models",
       {
-        ...fitParams(dataset, context, input, requests),
+        data: fitRecords(dataset, requests, input.infusionDuration),
+        units: context.units,
+        blq: input.blq ?? null,
+        estimation: context.estimation,
         candidates: input.candidates.map(({ name }, index) => ({ name, ...requests[index] })),
       },
       fitCallOptions(input, signal),
@@ -208,16 +211,18 @@ export const fitModels = defineTool({
     const candidates = fitted.map(({ candidate }) => candidate);
     const succeeded = candidates.filter((c) => c.status === "succeeded").length;
     if (succeeded === 0) {
-      throw cannotFit(
-        "No Candidate Model could be fitted:",
-        candidates.map((c) => `${c.name}: ${c.status === "failed" ? c.error : ""}`),
+      throw new Error(
+        [
+          "No Candidate Model could be fitted:",
+          ...candidates.map((c) => `- ${c.name}: ${c.status === "failed" ? c.error : ""}`),
+        ].join("\n"),
       );
     }
     const table = comparison(fitted);
     const best = table[0]?.aic === null ? undefined : table[0];
     return {
       output: { candidates, comparison: table },
-      summary: `${estimationName(input.estimation)}: ${String(succeeded)} of ${String(candidates.length)} Candidate Models fitted${best === undefined ? "" : `; lowest AIC: ${best.name}`}`,
+      summary: `${input.estimation === "saem" ? "SAEM" : "FOCEi"}: ${String(succeeded)} of ${String(candidates.length)} Candidate Models fitted${best === undefined ? "" : `; lowest AIC: ${best.name}`}`,
       datasetFingerprint: fingerprint,
       runFiles: outcomes.flatMap((outcome) =>
         outcome.status === "succeeded" ? fitFiles(outcome.result, outcome.name) : [],
