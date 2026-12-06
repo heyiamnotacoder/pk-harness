@@ -1,4 +1,5 @@
 import type {
+  CompareModelsOutput,
   DatasetProfile,
   FileProfile,
   FitModelOutput,
@@ -7,12 +8,13 @@ import type {
   NcaOutput,
   ReportOutput,
   RunRecord,
+  SelectModelOutput,
 } from "@pkh/core";
 
 const display = new Intl.NumberFormat("en", { maximumSignificantDigits: 5, useGrouping: false });
 
 /** Show a value to people: at most 5 significant digits. The Run keeps full precision. */
-function show(value: number | null): string {
+export function show(value: number | null): string {
   return value === null ? "–" : display.format(value);
 }
 
@@ -390,6 +392,50 @@ function formatFit(output: FitModelOutput, runFiles: readonly string[]): string 
   );
 }
 
+function formatComparison(output: CompareModelsOutput): string {
+  const { first, second, change, nesting } = output;
+  const row = (name: string, pick: (m: typeof first) => number | null, delta: number | null) => [
+    name,
+    show(pick(first)),
+    show(pick(second)),
+    show(delta),
+  ];
+  const parts = [
+    `First:  ${first.reference} ${first.label ?? ""}`.trimEnd() + `\n${indent(first.description)}`,
+    `Second: ${second.reference} ${second.label ?? ""}`.trimEnd() +
+      `\n${indent(second.description)}`,
+    table(
+      ["", first.reference, second.reference, "Change"],
+      [
+        row("OFV", (m) => m.objectiveFunction, change.objectiveFunction),
+        row("AIC", (m) => m.aic, change.aic),
+        row("BIC", (m) => m.bic, change.bic),
+        row("Estimated parameters", (m) => m.estimatedParameters, change.estimatedParameters),
+      ],
+    ),
+  ];
+  if (nesting === null) {
+    parts.push("Not known to be nested, so no likelihood-ratio test.");
+  } else {
+    const effects = nesting.addedEffects
+      .map((e) => `${e.column} on ${e.parameter} (${e.form})`)
+      .join(", ");
+    const test = nesting.likelihoodRatio;
+    parts.push(
+      `${nesting.full} is ${nesting.reduced} plus ${effects}: ${String(nesting.degreesOfFreedom)} degrees of freedom.`,
+      test === null
+        ? "No likelihood-ratio test: a fit gave no objective function."
+        : `Likelihood-ratio test: statistic ${show(test.statistic)}, p = ${show(test.pValue)}.`,
+    );
+  }
+  return `${parts.join("\n\n")}\n`;
+}
+
+function formatSelection(output: SelectModelOutput): string {
+  const previous = output.previous === null ? "" : `Replaces ${output.previous}.\n`;
+  return `${previous}Reason: ${output.reason}\nWritten to models/current.json; nothing was deleted.\n`;
+}
+
 /**
  * How a successful Run's output is shown on the command line; empty for Tools
  * without a format. The output must match the Tool's current output schema:
@@ -407,6 +453,10 @@ export function formatOutput(run: RunRecord): string {
       return formatNca(run.output as NcaOutput);
     case "fit-model":
       return formatFit(run.output as FitModelOutput, run.runFiles);
+    case "compare-models":
+      return formatComparison(run.output as CompareModelsOutput);
+    case "select-model":
+      return formatSelection(run.output as SelectModelOutput);
     case "report": {
       const { files } = run.output as ReportOutput;
       return `HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;

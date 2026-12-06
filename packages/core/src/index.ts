@@ -96,7 +96,17 @@ export type {
 export { BLQ_MARKERS, DATASET_ORIGINS, DOSE_ROUTES, STANDARD_COLUMNS } from "./dataset/index.ts";
 export type { DatasetOrigin, DoseRoute, StandardColumn } from "./dataset/index.ts";
 export { parseImportMapping } from "./tools/index.ts";
+/** The Project's Model History and Current Model, from its Run records (D14). */
+export { readModelHistory } from "./tools/index.ts";
 export type {
+  FittedModel,
+  ModelHistory,
+  ModelHistoryLine,
+  ModelHistoryNode,
+  ModelSelection,
+} from "./model/index.ts";
+export type {
+  CompareModelsOutput,
   DatasetProfile,
   FileProfile,
   FitModelOutput,
@@ -105,4 +115,5 @@ export type {
   ImportMapping,
   NcaOutput,
   ReportOutput,
+  SelectModelOutput,
 } from "./tools/index.ts";
