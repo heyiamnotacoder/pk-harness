@@ -306,8 +306,9 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
       const recordedFiles: Record<string, string> = {};
       for (const path of run.files) recordedFiles[path] = await after.readText(path);
       const recordedRunFiles: Record<string, string> = {};
+      // Named as the Tool gave them, within runs/<id>/: "note.txt", "two-cmt/model.R".
       for (const path of run.runFiles) {
-        recordedRunFiles[path.slice(path.lastIndexOf("/") + 1)] = await after.readText(path);
+        recordedRunFiles[path.split("/").slice(2).join("/")] = await after.readText(path);
       }
       const rerunFiles: Record<string, string> = {};
       const rerunRunFiles: Record<string, string> = {};

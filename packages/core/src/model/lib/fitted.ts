@@ -23,7 +23,18 @@ export interface ModelReference {
   readonly candidate: string | null;
 }
 
-const REFERENCE = /^(\d{4,})(?:\/([a-z][a-z0-9-]*))?$/;
+/** A Candidate Model's name: lower-case letters, digits and hyphens, starting with a letter. */
+const CANDIDATE = "[a-z][a-z0-9-]*";
+
+const REFERENCE = new RegExp(`^(\\d{4,})(?:/(${CANDIDATE}))?$`);
+
+/** A Candidate Model's name, as it appears in its reference ("two-cmt" in 0012/two-cmt). */
+export const candidateName = z
+  .string()
+  .regex(
+    new RegExp(`^${CANDIDATE}$`),
+    "Name a Candidate Model with lower-case letters, digits and hyphens, starting with a letter, such as two-cmt.",
+  );
 
 /** Read "0007" or "0012/two-cmt". */
 export function parseModelReference(text: string): ModelReference {
