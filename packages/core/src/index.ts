@@ -109,6 +109,7 @@ export type {
   CompareModelsOutput,
   DatasetProfile,
   FileProfile,
+  FitCustomModelOutput,
   FitModelOutput,
   ImportDatasetOutput,
   ImportDatasetPreview,
