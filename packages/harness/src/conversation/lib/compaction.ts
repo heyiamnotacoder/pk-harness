@@ -1,5 +1,5 @@
 // When to compact the conversation (D31).
-import type { TurnRequest, Usage } from "../../providers/index.ts";
+import type { Message, TurnRequest, Usage } from "../../providers/index.ts";
 
 /** Compact once a request reaches this share of the context window, leaving room for the answer. */
 export const COMPACT_AT = 0.8;
@@ -18,12 +18,18 @@ const TOKENS_PER_IMAGE = 1500;
  */
 export function estimateTokens(request: TurnRequest): number {
   let images = 0;
-  const messages = JSON.stringify(request.messages, (key, value: unknown) => {
-    if (key !== "images" || !Array.isArray(value)) return value;
-    images += value.length;
-    return undefined;
+  const messages = request.messages.map((message): Message => {
+    if (message.role !== "tool_results") return message;
+    return {
+      ...message,
+      results: message.results.map(({ images: shown, ...result }) => {
+        images += shown?.length ?? 0;
+        return result;
+      }),
+    };
   });
-  const characters = request.system.length + messages.length + JSON.stringify(request.tools).length;
+  const characters =
+    request.system.length + JSON.stringify(messages).length + JSON.stringify(request.tools).length;
   return Math.ceil(characters / 4) + images * TOKENS_PER_IMAGE;
 }
 

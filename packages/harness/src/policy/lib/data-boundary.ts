@@ -48,8 +48,8 @@ export function runForAgent(run: RunRecord, tools: ToolRegistry): RunForAgent {
 }
 
 /**
- * The Run's images the Agent may be shown, as paths in the Project: those its
- * Tool's `agentImages` names among the files the Run kept, and only for a
+ * The Run's images the Agent may be shown, as paths in the Project: the PNG
+ * files its Tool's `agentImages` names among those the Run kept, and only for a
  * public or simulated Dataset. A patient-derived Dataset's plots, or those of
  * a Project with no Dataset, are never shown: a plot is drawn from the records.
  */
@@ -63,6 +63,7 @@ export function imagesForAgent(
   if (tool === undefined || run.status !== "succeeded") return [];
   return tool
     .agentImages(run.output)
+    .filter((name) => name.endsWith(".png"))
     .map((name) => `runs/${run.id}/${name}`)
     .filter((path) => run.runFiles.includes(path));
 }

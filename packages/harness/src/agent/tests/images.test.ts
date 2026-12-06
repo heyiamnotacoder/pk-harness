@@ -153,4 +153,5 @@ test("the transcript keeps an image by its path, and a resumed session sends it 
   );
   expect(results).toHaveLength(1);
   expect(results[0]?.images).toBeUndefined();
+  expect(results[0]?.content).toMatch(/Shown as images then, not again: runs\/0002\/vpc\.png\)$/);
 });

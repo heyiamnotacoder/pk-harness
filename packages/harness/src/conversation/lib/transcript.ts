@@ -46,7 +46,7 @@ export type RecordedMessage =
   | { readonly role: "tool_results"; readonly results: readonly RecordedToolResult[] };
 
 /** The message without its images' bytes, which stay in the Project's Run files. */
-function recorded(message: Message): RecordedMessage {
+function withoutImageBytes(message: Message): RecordedMessage {
   if (message.role !== "tool_results") return message;
   return {
     role: "tool_results",
@@ -164,7 +164,7 @@ export function startTranscript(
     message: (message, languageModel) => {
       add({
         type: "message",
-        message: recorded(message),
+        message: withoutImageBytes(message),
         ...(languageModel === undefined ? {} : { languageModel }),
       });
     },
@@ -316,8 +316,16 @@ const message: z.ZodType<Message> = z.discriminatedUnion("role", [
           isError: z.boolean(),
           images: z.array(z.object({ path: z.string() })).optional(),
         })
-        // Images were kept by path only: a resumed session does not send them again.
-        .transform(({ callId, content, isError }) => ({ callId, content, isError })),
+        // Images were kept by path only: a resumed session does not send them
+        // again, and tells the language model which it was shown.
+        .transform(({ callId, content, isError, images }) => ({
+          callId,
+          content:
+            images === undefined || images.length === 0
+              ? content
+              : `${content}\n(Shown as images then, not again: ${images.map((image) => image.path).join(", ")})`,
+          isError,
+        })),
     ),
   }),
 ]);

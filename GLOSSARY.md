@@ -71,7 +71,7 @@ The Model the user or Agent has chosen as the Project's best so far, recorded by
 _Avoid_: final model, active model
 
 **Transcript**:
-The saved record of one session with the Agent: every message as the language model saw it, the Tool calls with their Runs, the user's approvals and mode changes, and the language model, system prompt and Playbook versions. Committed to the Project.
+The saved record of one session with the Agent: every message as the language model saw it (images by their path in the Project), the Tool calls with their Runs, the user's approvals and mode changes, and the language model, system prompt and Playbook versions. Committed to the Project.
 _Avoid_: chat log, history
 
 **Project State**:

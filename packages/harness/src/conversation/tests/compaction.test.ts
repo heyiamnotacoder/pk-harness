@@ -1,9 +1,10 @@
 // The token estimate for services that report no usage (D31).
 import { expect, test } from "vitest";
+import type { ToolImage } from "../../providers/index.ts";
 import { estimateTokens } from "../index.ts";
 
 test("an image counts as one plot's tokens, not as its base64 text", () => {
-  const request = (images?: { path: string; mediaType: "image/png"; data: string }[]) => ({
+  const request = (images?: ToolImage[]) => ({
     system: "",
     tools: [],
     messages: [

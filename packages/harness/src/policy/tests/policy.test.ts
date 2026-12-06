@@ -106,8 +106,14 @@ describe("imagesForAgent", () => {
     expect(imagesForAgent(plotted, tools, origin)).toEqual(expected);
   });
 
-  test("only images the Run kept, of a Run that succeeded, of a Tool that shows images", () => {
+  test("only PNG images the Run kept, of a Run that succeeded, of a Tool that shows images", () => {
     const missing = run({ ...plotted, runFiles: ["runs/0008/vpc.png"] });
+    const svg = run({
+      ...plotted,
+      output: { shown: ["vpc.svg"] },
+      runFiles: ["runs/0008/vpc.svg"],
+    });
+    expect(imagesForAgent(svg, tools, "public")).toEqual([]);
     expect(imagesForAgent(missing, tools, "public")).toEqual(["runs/0008/vpc.png"]);
     const failed = run({ ...plotted, status: "failed", error: { message: "R stopped" } });
     expect(imagesForAgent(failed, tools, "public")).toEqual([]);
