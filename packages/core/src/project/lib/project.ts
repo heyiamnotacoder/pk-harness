@@ -135,6 +135,10 @@ class FolderProject implements Project {
         const absolute = this.#resolve(path);
         return (await pathExists(absolute)) ? readFile(absolute, "utf8") : undefined;
       },
+      readBytes: async (path) => {
+        const absolute = this.#resolve(path);
+        return (await pathExists(absolute)) ? new Uint8Array(await readFile(absolute)) : undefined;
+      },
       exists: (path) => pathExists(this.#resolve(path)),
       list: async (folder) => {
         const absolute = this.#resolve(folder);
@@ -146,6 +150,10 @@ class FolderProject implements Project {
 
   readText(path: string): Promise<string> {
     return this.#reader.readText(path);
+  }
+
+  readBytes(path: string): Promise<Uint8Array> {
+    return this.#reader.readBytes(path);
   }
 
   listFiles(folder: string): Promise<string[]> {
@@ -241,12 +249,16 @@ class FolderProject implements Project {
     return createReader({
       read: async (path) =>
         (await git.has(revision, relative(path))) ? git.show(revision, relative(path)) : undefined,
+      readBytes: async (path) =>
+        (await git.has(revision, relative(path)))
+          ? git.showBytes(revision, relative(path))
+          : undefined,
       exists: (path) => git.has(revision, relative(path)),
       list: (folder) => git.list(revision, relative(folder)),
     });
   }
 
-  async #write(path: string, content: string): Promise<void> {
+  async #write(path: string, content: string | Uint8Array): Promise<void> {
     const absolute = this.#resolve(path);
     await mkdir(dirname(absolute), { recursive: true });
     await writeFile(absolute, content);

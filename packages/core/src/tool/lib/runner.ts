@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { Project, ProjectReader, RunDraft, RunRecord } from "../../project/index.ts";
@@ -132,6 +133,24 @@ interface Attempt {
   readonly outcome: Outcome;
   /** The R calls the Tool made, in order, whether or not it succeeded. */
   readonly rCalls: readonly RCall[];
+}
+
+/** How a binary file's content is compared: by its SHA-256 digest. */
+const DIGEST_PREFIX = "sha256:";
+
+/** A Run file's content as compared by a rerun: text as it is, bytes by their digest. */
+function comparableContent(content: string | Uint8Array): string {
+  if (typeof content === "string") return content;
+  return `${DIGEST_PREFIX}${createHash("sha256").update(content).digest("hex")}`;
+}
+
+/** Bytes as UTF-8 text, or null when they are not valid UTF-8. */
+function utf8(bytes: Uint8Array): string | null {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -305,15 +324,21 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
       const { outcome, rCalls } = await attempt(call, before, runOptions.signal);
       const recordedFiles: Record<string, string> = {};
       for (const path of run.files) recordedFiles[path] = await after.readText(path);
-      const recordedRunFiles: Record<string, string> = {};
-      for (const path of run.runFiles) {
-        recordedRunFiles[path.slice(path.lastIndexOf("/") + 1)] = await after.readText(path);
-      }
       const rerunFiles: Record<string, string> = {};
       const rerunRunFiles: Record<string, string> = {};
       if (outcome.status === "succeeded") {
         for (const file of outcome.result.files ?? []) rerunFiles[file.path] = file.content;
-        for (const file of outcome.result.runFiles ?? []) rerunRunFiles[file.name] = file.content;
+        for (const file of outcome.result.runFiles ?? []) {
+          rerunRunFiles[file.name] = comparableContent(file.content);
+        }
+      }
+      // A Run's own files are compared as text, or by digest when either side is bytes.
+      const recordedRunFiles: Record<string, string> = {};
+      for (const path of run.runFiles) {
+        const name = path.slice(path.lastIndexOf("/") + 1);
+        const bytes = await after.readBytes(path);
+        const text = rerunRunFiles[name]?.startsWith(DIGEST_PREFIX) === true ? null : utf8(bytes);
+        recordedRunFiles[name] = text ?? comparableContent(bytes);
       }
       const differences = compareOutcomes(
         {

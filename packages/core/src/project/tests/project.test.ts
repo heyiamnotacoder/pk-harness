@@ -131,6 +131,16 @@ describe("a Run's own files", () => {
     );
   });
 
+  test("may be binary, kept byte for byte now and in the Project's history", async () => {
+    const project = await initProject(dir);
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]);
+    await project.recordRun(draft, [], { runFiles: [{ name: "plot.png", content: png }] });
+    expect(await project.readBytes("runs/0001/plot.png")).toEqual(png);
+    const { after } = await project.aroundRun("1");
+    expect(await after.readBytes("runs/0001/plot.png")).toEqual(png);
+    await expect(project.readBytes("runs/0001/none.png")).rejects.toThrow(ProjectError);
+  });
+
   test("have plain names that are not the record's or the script's", async () => {
     const project = await initProject(dir);
     for (const name of ["run.json", "Run.JSON", "REPRODUCE.r", "../x", "a/b", "", ".hidden"]) {
