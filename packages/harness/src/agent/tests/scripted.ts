@@ -53,6 +53,7 @@ export const SCRIPTED_INFO: ConnectionInfo = {
   credential: "api_key",
   price: { input: 1, output: 10, cacheRead: 0.1, cacheWrite: 1.25 },
   contextWindow: 1_000_000,
+  imagesInToolResults: true,
 };
 
 export interface ScriptedConnection extends ProviderConnection {

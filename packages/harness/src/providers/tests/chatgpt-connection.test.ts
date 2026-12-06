@@ -64,6 +64,7 @@ describe("OpenAI through a ChatGPT plan", () => {
       // The plan pays, so no money is counted.
       price: null,
       contextWindow: 922_000,
+      imagesInToolResults: true,
     });
     // Tools grouped in a namespace and no output limit, as the plan route requires.
     expect(tape.sent()).toEqual(tape.recorded());

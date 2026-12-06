@@ -79,6 +79,16 @@ export class GitRepository {
     return this.#git("show", `${revision}:${path}`);
   }
 
+  /** A file's bytes at a revision, for binary files such as a Run's PNG images. */
+  async showBytes(revision: string, path: string): Promise<Uint8Array> {
+    const { stdout } = await run("git", [...BASE_CONFIG, "show", `${revision}:${path}`], {
+      cwd: this.#root,
+      encoding: "buffer",
+      maxBuffer: 1024 ** 3,
+    });
+    return new Uint8Array(stdout);
+  }
+
   /** The names of the entries of a folder at a revision; empty when it has no such folder. */
   async list(revision: string, folder: string): Promise<string[]> {
     const out = await this.#git(

@@ -20,6 +20,7 @@ import {
   type ProviderConnection,
   type ToolCall,
   type ToolDefinition,
+  type ToolImage,
   type ToolResult,
 } from "../../providers/index.ts";
 import {
@@ -36,6 +37,7 @@ import {
 import type { PlaybookRead, Playbooks } from "../../playbooks/index.ts";
 import {
   decide,
+  imagesForAgent,
   permittedMode,
   runForAgent,
   type PermissionMode,
@@ -552,14 +554,34 @@ class AgentSession implements Session {
       if (invalid !== undefined) return invalid;
       throw error;
     }
+    const images = await this.#imagesOf(run);
     return {
       result: {
         callId: call.id,
         content: JSON.stringify(runForAgent(run, tools)),
         isError: run.status === "failed",
+        ...(images.length === 0 ? {} : { images }),
       },
       outcome: { kind: "run", runId: run.id, status: run.status, summary: run.summary },
     };
+  }
+
+  /**
+   * The Run's images that go with its result: none unless the connection
+   * sends images, and only those policy lets the Agent see for the Dataset's
+   * Origin, read afresh since the Run may have changed the Dataset (D34).
+   */
+  async #imagesOf(run: RunRecord): Promise<ToolImage[]> {
+    const { connection, project, tools } = this.#options;
+    if (!connection.info.imagesInToolResults) return [];
+    const paths = imagesForAgent(run, tools, await readDatasetOrigin(project));
+    return Promise.all(
+      paths.map(async (path) => ({
+        path,
+        mediaType: "image/png" as const,
+        data: Buffer.from(await project.readBytes(path)).toString("base64"),
+      })),
+    );
   }
 
   /**

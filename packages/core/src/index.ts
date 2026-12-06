@@ -118,6 +118,8 @@ export type {
   CompareModelsOutput,
   DatasetProfile,
   FileProfile,
+  DiagnoseModelOutput,
+  DiagnosticSummary,
   FitCustomModelOutput,
   FitModelOutput,
   FitModelsOutput,

@@ -103,6 +103,9 @@ function connectionInfo(
     price:
       credential === "chatgpt" ? null : languageModelPrice(service.id, resolved, settings.prices),
     contextWindow: languageModelContextWindow(service.id, resolved, settings.contextWindows),
+    // Every language model Anthropic and OpenAI offer reads images; Chat
+    // Completions, which OpenAI-compatible services speak, has text-only tool messages.
+    imagesInToolResults: service.provider !== "openai-compatible",
   };
 }
 

@@ -118,6 +118,7 @@ describe("credentials", () => {
       credential: "api_key",
       price: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
       contextWindow: 922_000,
+      imagesInToolResults: true,
     });
   });
 });

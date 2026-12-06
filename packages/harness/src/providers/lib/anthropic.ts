@@ -11,6 +11,7 @@ import type {
   ProviderConnection,
   StopReason,
   ToolCall,
+  ToolResult,
   TurnEvent,
   TurnRequest,
   AssistantTurn,
@@ -80,6 +81,24 @@ function requestParams(model: string, request: TurnRequest): Anthropic.MessageSt
   };
 }
 
+/** The result's text, or its text and then each image after its path. */
+function toolResultContent(
+  result: ToolResult,
+): string | (Anthropic.TextBlockParam | Anthropic.ImageBlockParam)[] {
+  const images = result.images ?? [];
+  if (images.length === 0) return result.content;
+  return [
+    { type: "text", text: result.content },
+    ...images.flatMap((image) => [
+      { type: "text" as const, text: image.path },
+      {
+        type: "image" as const,
+        source: { type: "base64" as const, media_type: image.mediaType, data: image.data },
+      },
+    ]),
+  ];
+}
+
 function toMessageParam(message: Message): Anthropic.MessageParam {
   switch (message.role) {
     case "user":
@@ -90,7 +109,7 @@ function toMessageParam(message: Message): Anthropic.MessageParam {
         content: message.results.map((result) => ({
           type: "tool_result" as const,
           tool_use_id: result.callId,
-          content: result.content,
+          content: toolResultContent(result),
           is_error: result.isError,
         })),
       };

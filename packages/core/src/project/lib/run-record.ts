@@ -49,10 +49,10 @@ export interface RunRecord extends RunDraft {
   readonly runFiles: readonly string[];
 }
 
-/** A file kept in a Run's own folder, by its plain file name. */
+/** A file kept in a Run's own folder, by its plain file name: text, or bytes such as a PNG image. */
 export interface RunFile {
   readonly name: string;
-  readonly content: string;
+  readonly content: string | Uint8Array;
 }
 
 /** A file a Run writes into the Project, by Project-relative path. */

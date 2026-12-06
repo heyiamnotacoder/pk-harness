@@ -71,7 +71,7 @@ The Model the user or Agent has chosen as the Project's best so far, recorded by
 _Avoid_: final model, active model
 
 **Transcript**:
-The saved record of one session with the Agent: every message as the language model saw it, the Tool calls with their Runs, the user's approvals and mode changes, and the language model, system prompt and Playbook versions. Committed to the Project.
+The saved record of one session with the Agent: every message as the language model saw it (images by their path in the Project), the Tool calls with their Runs, the user's approvals and mode changes, and the language model, system prompt and Playbook versions. Committed to the Project.
 _Avoid_: chat log, history
 
 **Project State**:
@@ -105,6 +105,10 @@ _Avoid_: model code, model file
 **Candidate Model**:
 One of several Models fitted side by side in a single Run, to be compared before one is chosen.
 _Avoid_: variant, trial model
+
+**Covariate search**:
+Stepwise covariate modelling as one Tool Run: covariate effects are added to a base Model one at a time while a likelihood-ratio test supports them (forward inclusion), then removed one at a time while the stricter test no longer does (backward elimination). Every Model it fits is a Candidate Model of that Run in the Model History.
+_Avoid_: SCM run, covariate screening, automated model selection
 
 **Custom Model**:
 A Model written directly in the engine's own model language because its structure falls outside what a Model Specification can express. Always flagged in reports.
