@@ -2,6 +2,9 @@
 // is compacted (D31): built from the Project's records, never from the turns.
 import {
   readDatasetOrigin,
+  readModelHistory,
+  type ModelHistory,
+  type ModelHistoryNode,
   type ProjectReader,
   type RunRecord,
   type ToolRegistry,
@@ -22,11 +25,15 @@ export interface ProjectStateOptions {
 /** At most this many Runs are listed, the latest ones. */
 const LISTED_RUNS = 100;
 
+/** The latest this many Models are listed in the Model History, besides the Current Model's line. */
+const LISTED_MODELS = 100;
+
 /**
  * The Project State: the Dataset's Origin, the Runs with their summaries, and
  * the latest succeeded Run of each Tool as the Agent sees it (its `agentView`,
- * through the data boundary), so its results can still be quoted. Only what
- * the Agent may be shown goes in.
+ * through the data boundary), so its results can still be quoted, and for
+ * model building the Current Model, the Model History and the Current Model's
+ * latest Diagnostic Summary. Only what the Agent may be shown goes in.
  */
 export async function projectState(options: ProjectStateOptions): Promise<string> {
   const { project, tools, playbooksRead, transcriptId } = options;
@@ -40,6 +47,7 @@ export async function projectState(options: ProjectStateOptions): Promise<string
       latest.set(run.tool.name, run);
     }
   }
+  const models = modelSection(await readModelHistory(project), runs, tools);
   const results = [...latest.values()]
     .sort((a, b) => Number(a.id) - Number(b.id))
     .map((run) => `- Run ${run.id} ${run.tool.name}: ${JSON.stringify(runForAgent(run, tools))}`);
@@ -57,6 +65,7 @@ export async function projectState(options: ProjectStateOptions): Promise<string
     ...(results.length === 0
       ? []
       : ["", "Latest result of each Tool, as you are allowed to see it:", ...results]),
+    ...models,
     "",
     playbooksRead.length === 0
       ? "Playbooks read: none."
@@ -70,4 +79,76 @@ function runLine(run: RunRecord): string {
       ? `failed: ${run.error?.message ?? run.summary}`
       : `succeeded: ${run.summary}`;
   return `Run ${run.id} ${run.tool.name} (${run.tool.version}), ${outcome}`;
+}
+
+/**
+ * The Current Model, the Model History as an indented tree, and the latest
+ * Diagnostic Summary of the Current Model; nothing before the first fit.
+ */
+function modelSection(
+  history: ModelHistory,
+  runs: readonly RunRecord[],
+  tools: ToolRegistry,
+): string[] {
+  if (history.models.length === 0) return [];
+  const { current } = history;
+  const { lines } = history;
+  // The latest Models, and the Current Model with the Models it was derived from.
+  const kept = new Set(history.models.slice(-LISTED_MODELS).map((node) => node.reference));
+  const parents = new Map(lines.map(({ node, parent }) => [node.reference, parent]));
+  for (let model = current?.model ?? null; model !== null; model = parents.get(model) ?? null) {
+    kept.add(model);
+  }
+  const listed = lines.filter(({ node }) => kept.has(node.reference));
+  const more = lines.length - listed.length;
+  const currentNode = history.models.find((node) => node.reference === current?.model);
+  const diagnosisId = currentNode?.latestDiagnosis ?? null;
+  const diagnosis = diagnosisId === null ? undefined : runs.find((run) => run.id === diagnosisId);
+  return [
+    "",
+    current === null
+      ? "Current Model: none chosen yet (select-model chooses one)."
+      : `Current Model: ${current.model}, chosen in Run ${current.run} because: ${current.reason}`,
+    "",
+    "Model History, each Model under the one it was derived from (OFV: objective function value):",
+    ...listed.map(({ node, depth }) => `${"  ".repeat(depth)}- ${modelLine(node, current?.model)}`),
+    ...(more > 0
+      ? [
+          `(${String(more)} earlier Models not listed; the list keeps the latest and the Current Model's line.)`,
+        ]
+      : []),
+    ...(current === null
+      ? []
+      : [
+          "",
+          diagnosis === undefined || tools.get(diagnosis.tool.name) === undefined
+            ? "Diagnostic Summary of the Current Model: none yet."
+            : `Latest Diagnostic Summary of the Current Model, Run ${diagnosis.id}: ${JSON.stringify(runForAgent(diagnosis, tools))}`,
+        ]),
+  ];
+}
+
+function modelLine(node: ModelHistoryNode, current: string | undefined): string {
+  const basis = node.unknownBasis
+    ? ` (derived from ${node.basedOn ?? "?"}, not a fitted Model)`
+    : "";
+  const fitted = node.fittedModel;
+  if (fitted === null)
+    return `${node.reference} failed: ${node.error ?? "no reason recorded"}${basis}`;
+  const name = fitted.label === null ? "" : ` "${fitted.label}"`;
+  const value = (label: string, number: number | null) =>
+    `${label} ${number === null ? "none" : String(number)}`;
+  const values = [
+    value("OFV", fitted.objectiveFunction),
+    value("AIC", fitted.aic),
+    value("BIC", fitted.bic),
+    `${String(fitted.estimatedParameters)} estimated parameters`,
+    `${fitted.estimation.method}${fitted.blq === null ? "" : `, BLQ ${fitted.blq}`}`,
+  ];
+  const flags = [
+    ...(fitted.custom ? ["Custom Model"] : []),
+    ...(node.reference === current ? ["CURRENT"] : []),
+  ];
+  const flagged = flags.length === 0 ? "" : ` [${flags.join(", ")}]`;
+  return `${node.reference}${name}${flagged}: ${fitted.description} ${values.join(", ")}${basis}`;
 }
