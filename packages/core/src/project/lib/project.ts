@@ -191,7 +191,10 @@ class FolderProject implements Project {
     files: readonly ProjectFile[],
     options: RecordRunOptions = {},
   ): Promise<RunRecord> {
-    const writes = files.map((file) => ({ ...file, path: this.#checkWritable(file.path) }));
+    const writes: { path: string; content: string | Uint8Array }[] = files.map((file) => ({
+      ...file,
+      path: this.#checkWritable(file.path),
+    }));
     const paths = writes.map((write) => write.path);
     const runFileList = options.runFiles ?? [];
     checkRunFileNames(runFileList);
