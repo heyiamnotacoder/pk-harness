@@ -113,6 +113,19 @@ describe("the fitted Models in a Run", () => {
     ]);
   });
 
+  test("a fit-custom-model Run is one Model, marked custom with its text and no Specification", () => {
+    const code = "function() { ini({ tcl <- 1 }); model({ cp <- tcl; cp ~ add(tcl) }) }";
+    const custom = record("0006", {
+      tool: { name: "fit-custom-model", version: "0.1.0" },
+      output: { fittedModel: { ...FITTED, custom: true, code }, parameters: [] },
+      runFiles: ["runs/0006/model.R", "runs/0006/predictions.csv"],
+    });
+    const [model] = fittedModelsIn(custom);
+    expect(model?.fittedModel).toMatchObject({ custom: true, code });
+    expect(model?.specification).toBeNull();
+    expect(model?.files.model).toBe("runs/0006/model.R");
+  });
+
   test("Runs that fitted nothing, or failed, hold none", () => {
     expect(
       fittedModelsIn(record("0001", { tool: { name: "nca", version: "1" }, output: {} })),

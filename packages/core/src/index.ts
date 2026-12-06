@@ -111,6 +111,7 @@ export type {
   FileProfile,
   DiagnoseModelOutput,
   DiagnosticSummary,
+  FitCustomModelOutput,
   FitModelOutput,
   ImportDatasetOutput,
   ImportDatasetPreview,

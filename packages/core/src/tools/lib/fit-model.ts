@@ -8,68 +8,38 @@
  * predictions are kept as the Run's own files, never in the Agent's view.
  */
 import { z } from "zod";
-import {
-  BLQ_HANDLING,
-  describeStructure,
-  ESTIMATION_METHODS,
-  modelReference,
-  modelSpecification,
-} from "../../model/index.ts";
+import { describeStructure, modelSpecification } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
-  DEFAULT_SEED,
   fitEstimation,
   fitProblems,
   fitRecords,
   fitUnits,
   hasBlqRecords,
+  fittingSettings,
   modelRequest,
+  withSeedRule,
 } from "./fit-request.ts";
-import { engineResult, fitFiles, fitOutput, fitOutputOf, type FitOutput } from "./fit-result.ts";
+import {
+  engineResult,
+  fitFiles,
+  fitOutput,
+  fitOutputOf,
+  fitRunSummary,
+  type FitOutput,
+} from "./fit-result.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
-const input = z
-  .object({
-    model: modelSpecification.describe(
-      "The Model to fit, as a Model Specification (format 1). Initial values left out are derived from the Dataset in R and recorded with the fit.",
-    ),
-    estimation: z
-      .enum(ESTIMATION_METHODS)
-      .default("focei")
-      .describe("focei (default) or saem, which is seeded so that a fit repeats exactly."),
-    seed: z
-      .number()
-      .int()
-      .optional()
-      .describe(`SAEM's random seed. Default: ${String(DEFAULT_SEED)}. Only with saem.`),
-    blq: z
-      .enum(BLQ_HANDLING)
-      .optional()
-      .describe(
-        "How records below the limit of quantification enter the fit: drop them (M1) or censor them at the LLOQ in the likelihood (M3). Required when the Dataset has BLQ records.",
+const input = withSeedRule(
+  z
+    .object({
+      model: modelSpecification.describe(
+        "The Model to fit, as a Model Specification (format 1). Initial values left out are derived from the Dataset in R and recorded with the fit.",
       ),
-    infusionDuration: z
-      .number()
-      .positive()
-      .optional()
-      .describe(
-        "Every infusion's duration, in the Dataset's TIME unit. Only for an iv-infusion Dataset without a DUR column, which gives each infusion's own.",
-      ),
-    basedOn: modelReference
-      .optional()
-      .describe("The Model this one was derived from, as a Model reference such as 0007."),
-    timeLimitMinutes: z
-      .number()
-      .positive()
-      .max(24 * 60)
-      .default(60)
-      .describe("Stop the fit if it runs longer than this. Default: 60 minutes."),
-  })
-  .strict()
-  .refine((value) => value.seed === undefined || value.estimation === "saem", {
-    path: ["seed"],
-    error: "A seed applies to saem only.",
-  });
+      ...fittingSettings,
+    })
+    .strict(),
+);
 
 /** The output of the fit-model Tool. */
 export type FitModelOutput = FitOutput;
@@ -109,9 +79,6 @@ export const fitModel = defineTool({
       { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
     );
     const result = engineResult.parse(raw);
-    const ofv =
-      result.objectiveFunction === null ? "no OFV" : `OFV ${result.objectiveFunction.toFixed(2)}`;
-    const method = input.estimation === "saem" ? "SAEM" : "FOCEi";
     return {
       output: fitOutputOf(spec, result, {
         basedOn: input.basedOn ?? null,
@@ -120,7 +87,7 @@ export const fitModel = defineTool({
         blq: hasBlqRecords(dataset) ? (input.blq ?? null) : null,
         units,
       }),
-      summary: `${method} fit of a ${describeStructure(spec.structure)} to ${String(result.counts.subjects)} subjects: ${ofv}`,
+      summary: fitRunSummary(estimation, describeStructure(spec.structure), result),
       datasetFingerprint: fingerprint,
       runFiles: fitFiles(result),
     };
