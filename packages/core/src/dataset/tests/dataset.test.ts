@@ -109,6 +109,32 @@ describe("buildDataset", () => {
     ]);
   });
 
+  test("keeps infusion durations in DUR, in TIME's unit", () => {
+    const table: Table = {
+      columns: ["ID", "TIME", "DV", "AMT", "Infusion"],
+      rows: [
+        ["1", "0", ".", "100", "30"],
+        ["1", "60", "4.2", "0", ""],
+      ],
+    };
+    const opts = { ...options, mapping: { DUR: "Infusion" } };
+    const dataset = buildDataset(table, { ...opts, units: { TIME: "min", DV: "mg/L", AMT: "mg" } });
+    expect(dataset.columns.find((c) => c.name === "DUR")).toEqual({
+      name: "DUR",
+      unit: { symbol: "min", dimension: "time" },
+    });
+    expect(dataset.values.DUR).toEqual([30, null]);
+    const units = { TIME: "min", DV: "mg/L", AMT: "mg" };
+    expect(problemsOf(table, { ...opts, units: { ...units, DUR: "h" } })).toEqual([
+      "Column DUR takes TIME's unit; give that one instead.",
+    ]);
+    expect(
+      problemsOf({ ...table, rows: [["1", "0", ".", "100", "-1"]] }, { ...opts, units }),
+    ).toEqual([
+      "Column DUR (file column Infusion): row 1 is negative; an infusion's duration is 0 or more.",
+    ]);
+  });
+
   test("reports non-numeric values without quoting them, subjects without a dose and times that go backwards", () => {
     const table: Table = {
       columns: ["ID", "TIME", "DV", "AMT"],

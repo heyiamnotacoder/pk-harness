@@ -1,5 +1,6 @@
 // Simulated Population PK Datasets with known parameters, for the fit-model
-// Tool's tests: one- and two-compartment Models, a weight covariate, log-normal
+// Tool's tests: one- and two-compartment Models, oral doses, IV boluses and
+// infusions, a weight covariate, log-normal
 // between-subject variability and proportional residual error, from a seeded
 // generator so that every run of the tests fits the same records.
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -42,18 +43,29 @@ export interface Population {
   readonly omega: { readonly cl: number; readonly v: number };
   /** Proportional residual error SD. */
   readonly sigma: number;
+  /** Each IV dose's infusion duration, in h; without it, an IV dose is a bolus. */
+  readonly infusion?: number;
   /** Concentrations below this are written "<lloq". */
   readonly lloq?: number;
   readonly seed?: number;
 }
 
-/** Concentration after a single dose: one compartment with first-order absorption, or two after an IV bolus. */
+/**
+ * Concentration after a single dose: one compartment with first-order
+ * absorption or an infusion over `infusion` h, or two after an IV bolus.
+ */
 function concentration(
   t: number,
   dose: number,
   p: { cl: number; v: number; ka?: number; q?: number; vp?: number },
+  infusion?: number,
 ) {
   const k = p.cl / p.v;
+  if (infusion !== undefined) {
+    const plateau = dose / infusion / p.cl;
+    if (t <= infusion) return plateau * (1 - Math.exp(-k * t));
+    return plateau * (1 - Math.exp(-k * infusion)) * Math.exp(-k * (t - infusion));
+  }
   if (p.ka !== undefined) {
     return ((dose * p.ka) / (p.v * (p.ka - k))) * (Math.exp(-k * t) - Math.exp(-p.ka * t));
   }
@@ -71,10 +83,17 @@ function concentration(
   return (dose / p.v) * Math.exp(-k * t);
 }
 
-/** Write a simulated population as a NONMEM-style CSV with a WT column; returns its path. */
-export async function simulate(population: Population): Promise<string> {
+/**
+ * Write a simulated population as a NONMEM-style CSV with a WT column, and a
+ * DUR column for infusions unless `withoutDur`; returns its path.
+ */
+export async function simulate(
+  population: Population,
+  { withoutDur = false }: { withoutDur?: boolean } = {},
+): Promise<string> {
   const draw = normal(population.seed ?? 20261205);
-  const rows = ["ID,TIME,DV,AMT,EVID,MDV,WT"];
+  const dur = population.infusion !== undefined && !withoutDur;
+  const rows = [`ID,TIME,DV,AMT,EVID,MDV,WT${dur ? ",DUR" : ""}`];
   for (let id = 1; id <= population.subjects; id++) {
     const wt = Math.round(70 * Math.exp(0.3 * draw()) * 10) / 10;
     const { typical } = population;
@@ -86,14 +105,17 @@ export async function simulate(population: Population): Promise<string> {
         Math.exp(population.omega.cl * draw()),
       v: typical.v * Math.exp(population.omega.v * draw()),
     };
-    rows.push(`${String(id)},0,.,${String(population.dose)},1,1,${String(wt)}`);
+    const duration = dur ? `,${String(population.infusion)}` : "";
+    rows.push(`${String(id)},0,.,${String(population.dose)},1,1,${String(wt)}${duration}`);
     for (const t of population.times) {
-      const c = concentration(t, population.dose, individual) * (1 + population.sigma * draw());
+      const c =
+        concentration(t, population.dose, individual, population.infusion) *
+        (1 + population.sigma * draw());
       const written =
         population.lloq !== undefined && c < population.lloq
           ? `<${String(population.lloq)}`
           : String(c);
-      rows.push(`${String(id)},${String(t)},${written},0,0,0,${String(wt)}`);
+      rows.push(`${String(id)},${String(t)},${written},0,0,0,${String(wt)}${dur ? ",." : ""}`);
     }
   }
   const file = join(await mkdtemp(join(tmpdir(), "pkh-fit-data-")), "data.csv");
@@ -116,6 +138,16 @@ export const TWO_COMPARTMENT_IV: Population = {
   dose: 100,
   times: [0.1, 0.25, 0.5, 1, 2, 4, 6, 8, 12, 24, 36, 48],
   typical: { cl: 4, v: 20, q: 10, vp: 40 },
+  omega: { cl: 0.25, v: 0.2 },
+  sigma: 0.1,
+};
+
+export const ONE_COMPARTMENT_INFUSION: Population = {
+  subjects: 20,
+  dose: 100,
+  infusion: 2,
+  times: [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 24],
+  typical: { cl: 4, v: 30 },
   omega: { cl: 0.25, v: 0.2 },
   sigma: 0.1,
 };

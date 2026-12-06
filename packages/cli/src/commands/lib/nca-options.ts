@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { UsageError } from "./usage.ts";
+import { defined, number, UsageError } from "./usage.ts";
 
 const LAMBDA_Z_EXAMPLE = "--lambda-z 3=8,12,24";
 
@@ -34,14 +34,7 @@ function lambdaZPoints(values: readonly string[]): { id: number; times: number[]
   return points;
 }
 
-/** Read a time option such as `--tau 12`; the Tool checks that it is positive. */
-function time(option: string, value: string): number {
-  const parsed = value.trim() === "" ? Number.NaN : Number(value);
-  if (!Number.isFinite(parsed)) {
-    throw new UsageError(`--${option} takes a time in the Dataset's TIME unit; got "${value}".`);
-  }
-  return parsed;
-}
+const TIME = "a time in the Dataset's TIME unit";
 
 /** Turn `pkh nca` arguments into the nca Tool's input. The Tool validates it. */
 export function parseNcaOptions(args: readonly string[]): unknown {
@@ -57,14 +50,12 @@ export function parseNcaOptions(args: readonly string[]): unknown {
     },
   });
   const points = lambdaZPoints(values["lambda-z"]);
-  return {
-    ...(values.route === undefined ? {} : { route: values.route }),
-    ...(values["auc-method"] === undefined ? {} : { aucMethod: values["auc-method"] }),
-    ...(values["infusion-duration"] === undefined
-      ? {}
-      : { infusionDuration: time("infusion-duration", values["infusion-duration"]) }),
-    ...(values.tau === undefined ? {} : { tau: time("tau", values.tau) }),
-    ...(values["blq-rule"] === undefined ? {} : { blqRule: values["blq-rule"] }),
-    ...(points.length > 0 ? { lambdaZPoints: points } : {}),
-  };
+  return defined({
+    route: values.route,
+    aucMethod: values["auc-method"],
+    infusionDuration: number(values["infusion-duration"], "infusion-duration", TIME),
+    tau: number(values.tau, "tau", TIME),
+    blqRule: values["blq-rule"],
+    lambdaZPoints: points.length > 0 ? points : undefined,
+  });
 }

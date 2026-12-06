@@ -15,7 +15,13 @@ import {
   type ToolRunner,
 } from "@pkh/core";
 import { relative } from "./nca-fixtures.ts";
-import { ORAL, simulate, TWO_COMPARTMENT_IV, type Population } from "./fit-model-fixtures.ts";
+import {
+  ONE_COMPARTMENT_INFUSION,
+  ORAL,
+  simulate,
+  TWO_COMPARTMENT_IV,
+  type Population,
+} from "./fit-model-fixtures.ts";
 
 const cache = await mkdtemp(join(tmpdir(), "pkh-model-cache-"));
 let runner: ToolRunner;
@@ -132,7 +138,43 @@ describe.runIf(inject("rAvailable"))("refusing a Specification before R fits any
   });
 });
 
-describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
+/** A one-compartment IV Model, for infusions. */
+const IV_SPEC = {
+  format: 1,
+  structure: { compartments: 1, elimination: "linear" },
+  parameters: { CL: { variability: {} }, VC: { variability: {} } },
+  residualError: { type: "proportional" },
+};
+
+describe.runIf(inject("rAvailable"))("refusing an infusion fit", () => {
+  test("without each infusion's duration, or with it given twice", async () => {
+    const withoutDur = await importFile(
+      await simulate(ONE_COMPARTMENT_INFUSION, { withoutDur: true }),
+      "iv-infusion",
+    );
+    const none = await fit(withoutDur, { model: IV_SPEC });
+    expect(none.error?.message).toMatch(
+      /An iv-infusion Dataset without a DUR column needs infusionDuration: each infusion's duration, in h\./,
+    );
+    const withDur = await importFile(await simulate(ONE_COMPARTMENT_INFUSION), "iv-infusion");
+    const twice = await fit(withDur, { model: IV_SPEC, infusionDuration: 2 });
+    expect(twice.error?.message).toMatch(
+      /The Dataset gives each infusion's duration in DUR: leave infusionDuration out\./,
+    );
+    const oral = await fit(await oralProject(), { model: oralSpec(), infusionDuration: 2 });
+    expect(oral.error?.message).toMatch(
+      /infusionDuration applies to an iv-infusion Dataset only\./,
+    );
+    const bolus = await importFile(await simulate(ONE_COMPARTMENT_INFUSION), "iv-bolus");
+    expect((await fit(bolus, { model: IV_SPEC })).error?.message).toMatch(
+      /DUR column gives infusion durations, but its doses are recorded as iv-bolus/,
+    );
+  });
+});
+
+// A fit takes seconds alone, but SAEM with a rerun takes over 30 s when CI
+// runs other fits (such as the CLI's) at the same time on two cores.
+describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", { timeout: 120_000 }, () => {
   let oral: Project;
   beforeAll(async () => {
     oral = await oralProject();
@@ -224,6 +266,25 @@ describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
     ] as const) {
       expect(relative(estimate(output, name), value), name).toBeLessThan(0.2);
     }
+  });
+
+  test("recovers a one-compartment IV infusion Model, with durations from DUR or infusionDuration", async () => {
+    const fromDur = await fitted(
+      await importFile(await simulate(ONE_COMPARTMENT_INFUSION), "iv-infusion"),
+      { model: IV_SPEC },
+    );
+    expect(relative(estimate(fromDur.output, "CL"), 4), "CL").toBeLessThan(0.15);
+    expect(relative(estimate(fromDur.output, "VC"), 30), "VC").toBeLessThan(0.15);
+    const given = await fitted(
+      await importFile(
+        await simulate(ONE_COMPARTMENT_INFUSION, { withoutDur: true }),
+        "iv-infusion",
+      ),
+      { model: IV_SPEC, infusionDuration: 2 },
+    );
+    expect(given.output.fittedModel.objectiveFunction).toBe(
+      fromDur.output.fittedModel.objectiveFunction,
+    );
   });
 
   test("recovers a one-compartment oral Model with seeded SAEM, which repeats exactly", async () => {

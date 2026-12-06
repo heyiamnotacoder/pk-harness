@@ -100,7 +100,7 @@ test("pkh doctor reports the setup and changes nothing without confirmation", as
   if (inject("rAvailable")) {
     expect(stdout).toMatch(/\nR\s+found\s/);
     expect(stdout).toMatch(/\nPKNCA\s+(found|wrong version)\s/);
-    expect(stdout).toMatch(/\nnlmixr2\s+(found|missing)\s+.*needed from milestone 3/);
+    expect(stdout).toMatch(/\nnlmixr2est\s+(found|missing|wrong version)\s+.*for Model fitting/);
   } else {
     expect(stdout).toMatch(/\nR\s+missing\s/);
   }
@@ -196,6 +196,56 @@ describe.runIf(inject("rAvailable"))("init, import and nca", () => {
     );
     expect(nca.stdout).toMatch(/BLQ rule: all-zero \(every BLQ as 0\)\./);
   });
+});
+
+test("pkh fit refuses a missing or unreadable Specification before running anything", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pkh-cli-fit-"));
+  const none = await pkh(dir, "fit");
+  expect(none).toMatchObject({ code: 1 });
+  expect(none.stderr).toMatch(/^pkh fit takes the Model Specification's JSON file/);
+  const file = join(dir, "spec.json");
+  await writeFile(file, "{ not json");
+  const broken = await pkh(dir, "fit", "spec.json", "--time-limit", "soon");
+  expect(broken.stderr).toMatch(/^--time-limit takes a number of minutes; got "soon"\./);
+  expect((await pkh(dir, "fit", "spec.json")).stderr).toMatch(/^spec\.json is not valid JSON/);
+});
+
+describe.runIf(inject("fitAvailable"))("pkh fit", () => {
+  test("creates the same Run as the fit-model Tool through the runner", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pkh-cli-fit-"));
+    expect(await pkh(dir, "init")).toMatchObject({ code: 0 });
+    const units = ["TIME=h", "DV=mg/L", "AMT=mg", "WT=kg"].flatMap((unit) => ["--unit", unit]);
+    const imported = await pkh(
+      dir,
+      "import",
+      theophylline,
+      "--origin",
+      "public",
+      "--route",
+      "extravascular",
+      ...units,
+      "--yes",
+    );
+    expect(imported.stderr).toBe("");
+    await writeFile(
+      join(dir, "spec.json"),
+      JSON.stringify({
+        format: 1,
+        structure: { compartments: 1, absorption: "first-order", elimination: "linear" },
+        parameters: { CL: { variability: {} }, VC: { variability: {} }, KA: {} },
+        residualError: { type: "combined" },
+      }),
+    );
+    const fit = await pkh(dir, "fit", "spec.json", "--estimation", "focei", "--time-limit", "10");
+    expect(fit.stderr).toBe("");
+    expect(fit.stdout).toMatch(/^Run 0002 fit-model: FOCEi fit of a one-compartment Model/);
+    expect(fit.stdout).toMatch(/\nCL\s+\d[\d.]*\s+L\/h\s/);
+    expect(fit.stdout).toMatch(/\nFiles: runs\/0002\/model\.R, /);
+    expect(await pkh(dir, "rerun", "2")).toMatchObject({
+      code: 0,
+      stdout: "Run 0002 fit-model reproduced exactly: the same status, output and files.\n",
+    });
+  }, 180_000);
 });
 
 test("pkh import previews de-identification and writes nothing until every decision is made and confirmed", async () => {
