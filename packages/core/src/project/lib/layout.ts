@@ -8,6 +8,8 @@ export const PROJECT_LAYOUT = {
   runs: "runs",
   /** The latest Dataset Profile's plots. */
   profile: "profile",
+  /** The Current Model, models/current.json, written by each selection (D14). */
+  models: "models",
   /** Reports, one per reported Run, with their figures. */
   reports: "reports",
   /** The Agent sessions' transcripts (D33): files saved outside Runs. */

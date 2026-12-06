@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
 import {
   createRunner,
   initProject,
+  readModelHistory,
   tools,
   type FitCustomModelOutput,
   type Project,
@@ -230,6 +231,10 @@ describe.runIf(inject("fitAvailable"))(
         subjects: 24,
         observations: 264,
       });
+      // The Model History lists it as a Custom Model, with no Specification.
+      const node = (await readModelHistory(project)).models.find((m) => m.run === run.id);
+      expect(node?.fittedModel?.custom).toBe(true);
+      expect(node?.specification).toBeNull();
       expect(output.units).toEqual({ time: "h", concentration: "mg/L", amount: "mg" });
       // cl is computed from WT, so its per-subject values would carry the
       // Dataset's weights: only v, from θ and η alone, is given (ADR-0002).
