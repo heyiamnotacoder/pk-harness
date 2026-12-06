@@ -114,7 +114,19 @@ Numbers computed by a Tool that describe how well a Model fits (residual trends,
 _Avoid_: diagnostics text, fit summary
 
 **Regimen Simulation**:
-Prediction of exposure under candidate dosing regimens from an existing Model, usually summarised as probability of target attainment.
+Prediction of exposure under candidate Regimens from an existing Model, usually summarised as probability of target attainment.
+
+**Regimen**:
+A dosing schedule: the dose, the interval between doses and how many are given, with an optional loading dose and infusion duration.
+_Avoid_: dosing scheme, protocol
+
+**Exposure Target**:
+A condition on a drug's exposure over a stated window that a Regimen should meet, such as an AUC within a range, a trough below a limit or the time above an MIC; may be relative to each of several MICs.
+_Avoid_: goal, endpoint, PK/PD index (for the condition itself)
+
+**Probability of target attainment (PTA)**:
+The share of simulated subjects whose exposure under a Regimen meets an Exposure Target, with its spread across replicate trials when parameter uncertainty is simulated.
+_Avoid_: success rate, coverage
 
 **Dose Individualization**:
 Choosing a regimen for one patient from a Model, the patient's covariates and, when available, their measured drug levels.

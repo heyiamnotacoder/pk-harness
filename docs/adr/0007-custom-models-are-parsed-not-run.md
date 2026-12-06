@@ -8,3 +8,4 @@ We chose an allow-list over asking the user to approve each Custom Model, becaus
 
 - Some valid nlmixr2 models are refused until their constructs are added to the allow-list; each addition is a reviewed change with a test, and must not let the text call R beyond the model language.
 - Custom Models still need no approval beyond what Permission Modes already ask; they are marked in the Model History and flagged in every report (D16).
+- _Added 2026-12-06 (milestone 4 spec, #79):_ a fitted Model's `model.R`, which diagnostics (M3-2) and Regimen Simulation (M4-1) rebuild the Model from, is read the same way: parsed, checked against the allow-list and made into a function from the checked tree, never evaluated, since a Project may come from someone else. A `model.R` the checker refuses cannot be diagnosed or simulated.
