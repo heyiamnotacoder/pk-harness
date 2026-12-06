@@ -22,11 +22,12 @@
 #   identity           optional TRUE: the line y = x, over the axes' common range
 #   empty              text shown instead when there is nothing to draw
 
+# `height` is one row's, note included: a grid of several rows is taller.
 svg_plot <- function(panels, note, panel_width = 480, height = 400, columns = length(panels)) {
   rows <- ceiling(length(panels) / columns)
   width <- panel_width * columns
   panel_height <- height - 30
-  total <- panel_height * rows + 30
+  total_height <- panel_height * rows + 30
   body <- unlist(lapply(seq_along(panels), function(k) {
     column <- (k - 1) %% columns
     row <- (k - 1) %/% columns
@@ -36,16 +37,15 @@ svg_plot <- function(panels, note, panel_width = 480, height = 400, columns = le
       height = panel_height, top = row * panel_height
     )
   }))
-  height <- total
   paste(
     c(
       sprintf(
         '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" font-family="Helvetica, Arial, sans-serif">',
-        width, height, width, height
+        width, total_height, width, total_height
       ),
-      sprintf('<rect width="%d" height="%d" fill="white"/>', width, height),
+      sprintf('<rect width="%d" height="%d" fill="white"/>', width, total_height),
       body,
-      svg_text(width / 2, height - 12, note, size = 12, colour = "#4d4d4d"),
+      svg_text(width / 2, total_height - 12, note, size = 12, colour = "#4d4d4d"),
       "</svg>"
     ),
     collapse = "\n"
@@ -77,7 +77,8 @@ svg_panel <- function(panel, left, width, height, top = 0) {
   }
   log <- isTRUE(panel$log)
   if (isTRUE(panel$identity)) {
-    xs <- range(c(xs, ys))
+    # Both axes over one range from 0, so that y = x is the diagonal.
+    xs <- range(c(0, xs, ys))
     ys <- xs
   }
   x_scale <- svg_scale(range(xs), c(area$left, area$right), log = FALSE)
@@ -183,7 +184,7 @@ svg_hline <- function(line, x_scale, y_scale, area, colour = "#808080") {
   )
 }
 
-# The line y = x across the plotting area (both scales share their range).
+# The line y = x across the plotting area (an identity panel's two scales share one range).
 svg_identity <- function(x_scale, y_scale, area) {
   ends <- c(area$left, area$right)
   values <- (ends - x_scale$map(0)) / (x_scale$map(1) - x_scale$map(0))
