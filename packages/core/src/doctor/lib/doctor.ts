@@ -5,6 +5,7 @@ import {
   compareVersions,
   DEFAULT_R_PACKAGE_DIR,
   readRequirements,
+  type PackageGroup,
   type Requirements,
 } from "./requirements.ts";
 import type { CheckStatus, SetupAdvice, SetupCheck, SetupFix, SetupReport } from "./setup.ts";
@@ -16,14 +17,8 @@ export interface DoctorOptions {
   readonly machine?: Machine;
 }
 
-/** Packages that only later milestones need: reported, never required yet. */
-const LATER_PACKAGES = [
-  { name: "rxode2", neededFrom: "milestone 3" },
-  { name: "nlmixr2", neededFrom: "milestone 3" },
-] as const;
-
-/** renv is pinned so restores are repeatable, but it installs the lockfile rather than being needed by pkharness. */
-const LOCKFILE_INSTALLER = "renv";
+/** What the optional packages are for: reported, never required. */
+const FITTING = "Model fitting";
 
 /** How many differing dependencies the advice names before "and N more". */
 const SHOWN_DEPENDENCIES = 5;
@@ -35,7 +30,7 @@ const SHOWN_DEPENDENCIES = 5;
  */
 export async function checkSetup(options: DoctorOptions = {}): Promise<SetupReport> {
   const requirements = await readRequirements(options.rPackageDir ?? DEFAULT_R_PACKAGE_DIR);
-  const asked = [...requirements.pinned.keys(), "pkharness", ...LATER_PACKAGES.map((p) => p.name)];
+  const asked = [...requirements.pinned.keys(), "pkharness"];
   const machine = await machineFor(options).inspect(asked);
   return diagnose(machine, requirements);
 }
@@ -66,23 +61,13 @@ function diagnose(machine: MachineState, requirements: Requirements): SetupRepor
   if (machine.r.kind !== "present" || r.checks.some((c) => c.status !== "found")) {
     return report(machine, requirements, [r]);
   }
-  const installed = machine.r.packages;
   const compilerWorks = machine.r.compiler.works;
-  const later: Finding = {
-    checks: LATER_PACKAGES.map(({ name, neededFrom }) => ({
-      name,
-      status: installed[name] === undefined ? "missing" : "found",
-      ...foundField(installed[name]),
-      required: false,
-      neededFrom,
-    })),
-  };
   return report(machine, requirements, [
     r,
     checkCompiler(machine),
     checkPackages(machine, requirements, compilerWorks),
     checkEngine(machine, requirements, compilerWorks),
-    later,
+    checkFitting(machine, requirements, compilerWorks),
   ]);
 }
 
@@ -144,60 +129,110 @@ function checkCompiler({ os, rigInstalled, r }: MachineState): Finding {
   };
 }
 
-/** The packages pkharness imports, one line each, and their dependencies as one line. */
+/** The packages pkharness imports, which every Tool needs, and their dependencies. */
 function checkPackages(
   { r }: MachineState,
   requirements: Requirements,
   compilerWorks: boolean,
 ): Finding {
   if (r.kind !== "present") return { checks: [] };
-  const installed = (name: string) => r.packages[name];
-  const checks: SetupCheck[] = [];
-  const problems: string[] = [];
-
-  for (const name of requirements.direct) {
-    const check = versionCheck(name, installed(name), requirements.pinned.get(name) ?? "");
-    checks.push(check);
-    if (check.status !== "found") problems.push(versionProblem(check, "pk-harness pins"));
-  }
-
-  const dependencies = [...requirements.pinned].filter(
-    ([name]) => name !== LOCKFILE_INSTALLER && !requirements.direct.includes(name),
-  );
-  const differing = dependencies.filter(([name, pinned]) => installed(name) !== pinned);
-  if (differing.length === 0) {
-    const n = dependencies.length;
-    checks.push({
-      name: "Dependencies",
-      status: "found",
-      found: `${String(n)} pinned package${n === 1 ? "" : "s"}`,
-      required: true,
-    });
-  } else {
-    checks.push({
-      name: "Dependencies",
-      status: differing.some(([name]) => installed(name) === undefined)
-        ? "missing"
-        : "wrong-version",
-      found: `${String(differing.length)} of ${String(dependencies.length)} differ from the lockfile`,
-      required: true,
-    });
-    const shown = differing
-      .slice(0, SHOWN_DEPENDENCIES)
-      .map(([name, pinned]) => `${name} ${installed(name) ?? "missing"} (pinned ${pinned})`);
-    const more = differing.length - shown.length;
-    problems.push(
-      `${String(differing.length)} of the ${String(dependencies.length)} packages that ${requirements.direct.join(" and ")} depend on are missing or at other versions than the lockfile pins: ${shown.join(", ")}${more > 0 ? `, and ${String(more)} more` : ""}.`,
-    );
-  }
-
+  const { checks, problems } = checkGroup(requirements.core, requirements, r.packages, {
+    dependencyLine: "Dependencies",
+    required: true,
+  });
   if (problems.length === 0) return { checks };
   return {
     checks,
     advice: guidance.packagesNeeded(problems, requirements.lockfile, r.library),
     // Pinned versions may have to be built from source: wait for a working compiler.
-    fixes: compilerWorks ? [guidance.restoreFix(requirements.lockfile, r.library)] : [],
+    fixes: compilerWorks
+      ? [guidance.restoreFix(requirements.lockfile, r.library, groupPackages(requirements.core))]
+      : [],
   };
+}
+
+/**
+ * The packages Model fitting loads, and theirs: reported, never required, so
+ * NCA works without them; installed on their own, since they take long to
+ * build.
+ */
+function checkFitting(
+  { r }: MachineState,
+  requirements: Requirements,
+  compilerWorks: boolean,
+): Finding {
+  const { fitting } = requirements;
+  if (r.kind !== "present" || fitting.packages.length === 0) return { checks: [] };
+  const { checks, problems } = checkGroup(fitting, requirements, r.packages, {
+    dependencyLine: "Fitting dependencies",
+    required: false,
+    neededFor: FITTING,
+  });
+  if (problems.length === 0) return { checks };
+  return {
+    checks,
+    advice: guidance.fittingPackagesNeeded(
+      fitting.packages,
+      problems,
+      requirements.lockfile,
+      r.library,
+    ),
+    fixes: compilerWorks
+      ? [guidance.restoreFix(requirements.lockfile, r.library, groupPackages(fitting), FITTING)]
+      : [],
+  };
+}
+
+function groupPackages(group: PackageGroup): string[] {
+  return [...group.packages, ...group.dependencies];
+}
+
+/**
+ * A group's packages, one line each, and their dependencies as one line,
+ * with what is wrong with them.
+ */
+function checkGroup(
+  group: PackageGroup,
+  { pinned }: Requirements,
+  installed: Readonly<Record<string, string | undefined>>,
+  {
+    dependencyLine,
+    ...kind
+  }: { dependencyLine: string } & Pick<SetupCheck, "required" | "neededFor">,
+): { checks: SetupCheck[]; problems: string[] } {
+  const checks: SetupCheck[] = [];
+  const problems: string[] = [];
+  for (const name of group.packages) {
+    const check = { ...versionCheck(name, installed[name], pinned.get(name) ?? ""), ...kind };
+    checks.push(check);
+    if (check.status !== "found") problems.push(versionProblem(check, "pk-harness pins"));
+  }
+  const { dependencies } = group;
+  const differing = dependencies.filter((d) => installed[d] !== pinned.get(d));
+  const n = dependencies.length;
+  if (differing.length === 0) {
+    checks.push({
+      name: dependencyLine,
+      status: "found",
+      found: `${String(n)} pinned package${n === 1 ? "" : "s"}`,
+      ...kind,
+    });
+    return { checks, problems };
+  }
+  checks.push({
+    name: dependencyLine,
+    status: differing.some((d) => installed[d] === undefined) ? "missing" : "wrong-version",
+    found: `${String(differing.length)} of ${String(n)} differ from the lockfile`,
+    ...kind,
+  });
+  const shown = differing
+    .slice(0, SHOWN_DEPENDENCIES)
+    .map((d) => `${d} ${installed[d] ?? "missing"} (pinned ${pinned.get(d) ?? ""})`);
+  const more = differing.length - shown.length;
+  problems.push(
+    `${String(differing.length)} of the ${String(n)} packages that ${group.packages.join(" and ")} depend on are missing or at other versions than the lockfile pins: ${shown.join(", ")}${more > 0 ? `, and ${String(more)} more` : ""}.`,
+  );
+  return { checks, problems };
 }
 
 function checkEngine(

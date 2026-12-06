@@ -1,7 +1,7 @@
 ---
 name: import
 description: Importing a Dataset from the user's original CSV or TSV file: profiling the file before import, proposing the column mapping and units for the user to confirm or correct, settling suspected Identifiers, BLQ values, doses and route, and the import the user confirms after seeing its de-identification preview.
-version: 1.0.0
+version: 1.1.0
 ---
 
 # Importing a Dataset
@@ -27,12 +27,12 @@ If `profile-file` fails, tell the user why and ask about the columns instead.
 
 ## 3. Propose the mapping and units
 
-The Dataset uses the standard NONMEM-style columns: `ID` (subject), `TIME`, `DV` (concentration), `AMT` (dose amount), and optionally `EVID`, `MDV`, `CMT`, `BLQ` (a flag for values below the limit of quantification) and `LLOQ`. Every other column kept becomes a covariate.
+The Dataset uses the standard NONMEM-style columns: `ID` (subject), `TIME`, `DV` (concentration), `AMT` (dose amount), and optionally `EVID`, `MDV`, `CMT`, `DUR` (an infusion's duration, on its dose record), `BLQ` (a flag for values below the limit of quantification) and `LLOQ`. Every other column kept becomes a covariate.
 
 Propose, in one table, for each standard column the file column it comes from (`mapping`), and the unit of every value column (`units`): TIME, DV, AMT and each covariate kept. Then ask the user to confirm or correct it, and wait for their answer before importing.
 
 - **Columns named like a standard column** (such as `TIME`) need no mapping.
-- **Units.** Take a unit from the column's header when it has one. Otherwise ask the user; never guess a unit from the statistics. LLOQ takes DV's unit.
+- **Units.** Take a unit from the column's header when it has one. Otherwise ask the user; never guess a unit from the statistics. DUR takes TIME's unit and LLOQ DV's.
 - **Dates.** A column of kind `date` holds calendar dates, which are Identifiers. Map it as `TIME` (with a `clock-time` column beside it when the time of day is separate) and import converts it to time since each subject's first dose, in TIME's unit. Other date columns are converted the same way. When dates such as 02/03/2024 could be day or month first, the import asks for `dateOrder` (`dmy` or `mdy`): ask the user, never pick one.
 - **Date of birth** becomes AGE, in completed years at each subject's first dose. It needs no mapping.
 - **Names and free text** are always dropped.
@@ -40,7 +40,7 @@ Propose, in one table, for each standard column the file column it comes from (`
 - **Columns the analysis does not need** can be dropped the same way, with `drop` in `identifiers`. A text column kept as a covariate must hold numbers by then, so suggest dropping coded text columns the user does not need.
 - **Values below the limit of quantification.** A number column's `blq` counts markers such as BLQ or <0.5, which import recognises in the concentration column. Ask the user about other markers (`blq.markers`). The limit comes from markers such as <0.5, a mapped LLOQ column, or the user (`blq.lloq`, in DV's unit); never guess it. A column of 0/1 or Y/N flags can be mapped as `BLQ`.
 - **Doses.** Without a dose column (a concentration–time table), ask for the dose amount and when it was given, and pass them as `dose`. Without an ID column the table is one subject.
-- **Route.** Ask how the doses were given and pass `route` (`extravascular`, `iv-bolus` or `iv-infusion`): it is recorded with the Dataset and NCA uses it.
+- **Route.** Ask how the doses were given and pass `route` (`extravascular`, `iv-bolus` or `iv-infusion`): it is recorded with the Dataset and NCA uses it. For infusions, map a column of infusion durations as `DUR` when the file has one, so Model fitting knows each infusion's duration.
 
 When the user corrects the proposal, use their correction exactly. If it leaves something open, ask again rather than filling it in.
 

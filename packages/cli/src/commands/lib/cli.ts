@@ -15,6 +15,7 @@ import { ProviderError, TranscriptError } from "@pkh/harness";
 import { chat } from "./chat.ts";
 import { parseDiagnoseOptions } from "./diagnose-options.ts";
 import { doctor } from "./doctor.ts";
+import { parseFitOptions } from "./fit-options.ts";
 import { importDataset } from "./import.ts";
 import { parseImportOptions } from "./import-options.ts";
 import type { CliIo } from "./io.ts";
@@ -45,8 +46,9 @@ Commands:
                          mapping used is saved in the Project as dataset/mapping.json.
       --origin <origin>    Where the records came from: patient-derived, public or simulated.
       --unit <COL=unit>    Unit of a value column; repeat for TIME, DV, AMT and every covariate.
-      --map <STD=column>   Take standard column STD (ID, TIME, DV, AMT, EVID, MDV, CMT, BLQ,
-                           LLOQ) from the file's column; repeat as needed.
+      --map <STD=column>   Take standard column STD (ID, TIME, DV, AMT, EVID, MDV, CMT, DUR,
+                           BLQ, LLOQ) from the file's column; repeat as needed. DUR is each
+                           infusion's duration, in TIME's unit.
       --mapping-file <f>   Read the mapping, units and other import settings from a JSON
                            file, such as a Project's dataset/mapping.json. Options given
                            on the command line take precedence.
@@ -55,7 +57,7 @@ Commands:
                            Without an ID column the table is one subject.
       --dose-time <t>      When that dose was given, in TIME's unit (default 0).
       --route <route>      How the doses were given: extravascular, iv-bolus or iv-infusion.
-                           NCA uses it.
+                           NCA and Model fitting use it.
       --blq-marker <text>  Text that means below the limit of quantification in the DV
                            column, besides ${BLQ_MARKERS.join(", ")}
                            and "<" with the limit, such as <0.5; repeat as needed. Map a BLQ
@@ -97,6 +99,18 @@ Commands:
       --bins <n>           VPC time bins of about equal counts (default: one per sampling
                            time when there are at most 12, else 8).
       --breaks <t1,t2,..>  VPC time bin boundaries in TIME's unit, in place of --bins.
+  fit <spec.json>        Fit a Population PK Model, given as a Model Specification (JSON), to
+                         the Dataset with nlmixr2. Initial values it leaves out are derived
+                         from the Dataset. Shows typical values with RSE and 95% CI, CV% and
+                         shrinkage, OFV, AIC and BIC; the fitted Model as code and the
+                         predictions are saved as the Run's own files.
+      --estimation <m>     focei (default) or saem.
+      --seed <n>           SAEM's random seed (default 1).
+      --blq <handling>     drop or censored, needed when the Dataset has BLQ records.
+      --infusion-duration <t>  Each infusion's duration (TIME unit), for an iv-infusion
+                           Dataset without a DUR column.
+      --based-on <model>   The Model this one was derived from, such as 0007.
+      --time-limit <min>   Stop the fit after this many minutes (default 60).
   report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
                          and as one self-contained HTML file with its plots, under reports/.
                          Every number in it is filled in from the Run.
@@ -166,6 +180,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await runTool("nca", parseNcaOptions(rest), io);
       case "diagnose":
         return await runTool("diagnose-model", parseDiagnoseOptions(rest), io);
+      case "fit":
+        return await runTool("fit-model", await parseFitOptions(rest, io.cwd), io);
       case "report":
         return await runTool("report", parseReportOptions(rest), io);
       case "runs":

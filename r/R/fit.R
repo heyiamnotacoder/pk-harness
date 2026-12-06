@@ -51,6 +51,9 @@ fit_data <- function(params, structure) {
     stringsAsFactors = FALSE
   )
   if (identical(structure$absorption, "zero-order")) frame$RATE <- ifelse(frame$EVID == 1, -2, 0)
+  # An infusion's duration, on its dose record: Node sends DUR for infusions only,
+  # with a duration on every dose.
+  if (!is.null(data$DUR)) frame$DUR <- ifelse(frame$EVID == 1, column("DUR", NA_real_), NA_real_)
   below <- frame$EVID == 0 & !is.na(blq) & blq == 1
   if (identical(params$blq, "censored")) {
     frame$CENS <- ifelse(below, 1, 0)

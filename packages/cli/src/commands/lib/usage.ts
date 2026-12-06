@@ -22,12 +22,16 @@ export function pairs(
   return result;
 }
 
-/** A number option, or undefined when not given. */
-export function number(value: string | undefined, option: string): number | undefined {
+/** Read a number option such as `--seed 7`; the Tool checks its range. */
+export function number(
+  value: string | undefined,
+  option: string,
+  what = "a number",
+): number | undefined {
   if (value === undefined) return undefined;
   const parsed = Number(value);
   if (value.trim() === "" || !Number.isFinite(parsed)) {
-    throw new UsageError(`--${option} takes a number; got "${value}".`);
+    throw new UsageError(`--${option} takes ${what}; got "${value}".`);
   }
   return parsed;
 }
