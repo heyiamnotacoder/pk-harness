@@ -1,5 +1,6 @@
-// Simulated Population PK Datasets with known parameters, for the fit-model
-// Tool's tests: one- and two-compartment Models, a weight covariate, log-normal
+// Simulated Population PK Datasets with known parameters, for the fitting
+// Tools' tests: one- and two-compartment Models and transit compartments, a
+// weight covariate, log-normal
 // between-subject variability and proportional residual error, from a seeded
 // generator so that every run of the tests fits the same records.
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -35,6 +36,9 @@ export interface Population {
     readonly ka?: number;
     readonly q?: number;
     readonly vp?: number;
+    /** Transit rate constant: the dose passes a depot and `transits` compartments, each at this rate. */
+    readonly ktr?: number;
+    readonly transits?: number;
   };
   /** Exponent of (WT/70) on CL; weights are drawn around 70 kg. */
   readonly weightOnCl?: number;
@@ -47,12 +51,56 @@ export interface Population {
   readonly seed?: number;
 }
 
-/** Concentration after a single dose: one compartment with first-order absorption, or two after an IV bolus. */
+/**
+ * Concentration after a single oral dose that passes a depot and a chain of
+ * transit compartments, all with rate constant ktr, into one compartment:
+ * integrated with fourth-order Runge–Kutta in small steps.
+ */
+function transitConcentration(
+  t: number,
+  dose: number,
+  p: { cl: number; v: number; ktr: number; transits: number },
+) {
+  const k = p.cl / p.v;
+  const derivative = (a: readonly number[]) =>
+    a.map((amount, i) => {
+      const inflow = i === 0 ? 0 : p.ktr * (a[i - 1] ?? 0);
+      return inflow - (i === a.length - 1 ? k : p.ktr) * amount;
+    });
+  let state = [dose, ...Array<number>(p.transits + 1).fill(0)];
+  const steps = Math.ceil(t / 0.002);
+  const h = t / steps;
+  const add = (a: readonly number[], b: readonly number[], scale: number) =>
+    a.map((x, i) => x + scale * (b[i] ?? 0));
+  for (let step = 0; step < steps; step++) {
+    const k1 = derivative(state);
+    const k2 = derivative(add(state, k1, h / 2));
+    const k3 = derivative(add(state, k2, h / 2));
+    const k4 = derivative(add(state, k3, h));
+    state = state.map(
+      (x, i) => x + (h / 6) * ((k1[i] ?? 0) + 2 * (k2[i] ?? 0) + 2 * (k3[i] ?? 0) + (k4[i] ?? 0)),
+    );
+  }
+  return (state.at(-1) ?? 0) / p.v;
+}
+
+/** Concentration after a single dose: one compartment with first-order absorption or transit compartments, or two after an IV bolus. */
 function concentration(
   t: number,
   dose: number,
-  p: { cl: number; v: number; ka?: number; q?: number; vp?: number },
+  p: {
+    cl: number;
+    v: number;
+    ka?: number;
+    q?: number;
+    vp?: number;
+    ktr?: number;
+    transits?: number;
+  },
 ) {
+  if (p.ktr !== undefined) {
+    return transitConcentration(t, dose, { ...p, ktr: p.ktr, transits: p.transits ?? 1 });
+  }
   const k = p.cl / p.v;
   if (p.ka !== undefined) {
     return ((dose * p.ka) / (p.v * (p.ka - k))) * (Math.exp(-k * t) - Math.exp(-p.ka * t));
@@ -117,5 +165,16 @@ export const TWO_COMPARTMENT_IV: Population = {
   times: [0.1, 0.25, 0.5, 1, 2, 4, 6, 8, 12, 24, 36, 48],
   typical: { cl: 4, v: 20, q: 10, vp: 40 },
   omega: { cl: 0.25, v: 0.2 },
+  sigma: 0.1,
+};
+
+/** Three transit compartments after the depot (mean transit time 4 / ktr), into one compartment. */
+export const TRANSIT: Population = {
+  subjects: 24,
+  dose: 100,
+  times: [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 24],
+  typical: { cl: 5, v: 50, ktr: 3, transits: 3 },
+  weightOnCl: 0.75,
+  omega: { cl: 0.3, v: 0.2 },
   sigma: 0.1,
 };

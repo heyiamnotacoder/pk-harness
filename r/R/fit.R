@@ -11,6 +11,9 @@
 
 fitting_packages <- c("nlmixr2est", "rxode2")
 
+# The engine's methods that fit, whose standalone scripts need those packages.
+fitting_methods <- c("fit_model", "fit_custom_model")
+
 require_fitting <- function() {
   # Compiled Models are kept between fits and sessions (see the rbridge
   # module). rxode2 reads rxTempDir once, when it first needs a folder, so it
@@ -31,8 +34,9 @@ require_fitting <- function() {
 
 # nlmixr2's data: doses in the dose basis, observations without a value left
 # out, BLQ records dropped or censored (M3: CENS = 1 with DV at the LLOQ), and
-# covariates renamed cov1, cov2, ... in the order Node lists them.
-fit_data <- function(params, structure) {
+# the covariates, each under the name `covariates` gives it (its names are
+# the frame's columns, its values the Dataset's).
+fit_data <- function(params, covariates = character(0)) {
   data <- params$data
   n <- length(data$ID)
   column <- function(name, default) if (is.null(data[[name]])) rep(default, n) else data[[name]]
@@ -47,10 +51,8 @@ fit_data <- function(params, structure) {
     DV = ifelse(evid == 0 & (is.na(mdv) | mdv == 0), column("DV", NA_real_), NA_real_),
     AMT = ifelse(evid == 1, convert_quantity(amount, params$units$dose, params$units$doseBasis), 0),
     EVID = ifelse(evid == 1, 1, 0),
-    CMT = ifelse(evid == 1, dose_compartment(structure), "cp"),
     stringsAsFactors = FALSE
   )
-  if (identical(structure$absorption, "zero-order")) frame$RATE <- ifelse(frame$EVID == 1, -2, 0)
   below <- frame$EVID == 0 & !is.na(blq) & blq == 1
   if (identical(params$blq, "censored")) {
     frame$CENS <- ifelse(below, 1, 0)
@@ -58,8 +60,8 @@ fit_data <- function(params, structure) {
   } else if (any(below)) {
     frame$DV[below] <- NA_real_
   }
-  for (index in seq_along(params$covariateColumns)) {
-    frame[[sprintf("cov%d", index)]] <- fill_within_subject(data[[params$covariateColumns[[index]]]], frame$ID)
+  for (name in names(covariates)) {
+    frame[[name]] <- fill_within_subject(data[[covariates[[name]]]], frame$ID)
   }
   keep <- frame$EVID == 1 | !is.na(frame$DV)
   list(
@@ -67,6 +69,19 @@ fit_data <- function(params, structure) {
     dropped = if (identical(params$blq, "drop")) sum(below) else 0L,
     censored = if (identical(params$blq, "censored")) sum(below) else 0L
   )
+}
+
+# A Specification's data: doses into its dose compartment, observations of cp,
+# zero-order doses with their duration modelled (RATE = -2), and covariates
+# renamed cov1, cov2, ... in the order Node lists them.
+specification_data <- function(params, structure) {
+  columns <- unlist(params$covariateColumns) %||% character(0)
+  prepared <- fit_data(params, stats::setNames(columns, sprintf("cov%d", seq_along(columns))))
+  frame <- prepared$frame
+  frame$CMT <- ifelse(frame$EVID == 1, dose_compartment(structure), "cp")
+  if (identical(structure$absorption, "zero-order")) frame$RATE <- ifelse(frame$EVID == 1, -2, 0)
+  prepared$frame <- frame
+  prepared
 }
 
 # A covariate's records with no value take the subject's value before them, or
@@ -205,8 +220,8 @@ fit_failure <- function(message) {
   sprintf("nlmixr2 could not fit the Model: %s", without_numbers(message))
 }
 
-run_fit <- function(code, frame, estimation) {
-  model <- eval(parse(text = code), envir = baseenv())
+# Fit a model function with nlmixr2.
+run_fit <- function(model, frame, estimation) {
   control <- if (identical(estimation$method, "saem")) {
     nlmixr2est::saemControl(print = 0, seed = estimation$seed)
   } else {
@@ -306,15 +321,7 @@ fit_results <- function(fit, resolved, params, counts) {
     list(parameters = pair, correlation = omega[a, b] / sqrt(omega[a, a] * omega[b, b]))
   })
 
-  covariance <- fit$cov
-  succeeded <- !is.null(covariance) && all(is.finite(covariance))
-  condition <- if (succeeded) {
-    values <- eigen(stats::cov2cor(covariance), symmetric = TRUE, only.values = TRUE)$values
-    max(values) / min(values)
-  } else NULL
-
-  table <- as.data.frame(fit)
-  table$ID <- as.numeric(as.character(table$ID))
+  table <- fit_table(fit)
   first <- !duplicated(table$ID)
   at <- function(column, i) if (is.null(table[[column]])) NULL else finite_or_null(table[[column]][[i]])
   with_variability <- names(resolved$model$variances)
@@ -329,13 +336,40 @@ fit_results <- function(fit, resolved, params, counts) {
     )
   })
 
+  c(
+    list(
+      initialValues = resolved$initialValues,
+      parameters = parameters,
+      covariateEffects = effects,
+      correlations = correlations,
+      residualError = residual,
+      individual = individual,
+      modelCode = fitted_code(fit, params, specification_header(params))
+    ),
+    fit_summary(fit, table, counts)
+  )
+}
+
+# The fit as a data frame, one row per record it used, with numeric IDs.
+fit_table <- function(fit) {
+  table <- as.data.frame(fit)
+  table$ID <- as.numeric(as.character(table$ID))
+  table
+}
+
+# What every fit reports, whatever its Model: the objective function, AIC and
+# BIC, convergence, counts, and the predictions and covariance matrix for the
+# Run's own files. `table` is the fit as a data frame, with numeric IDs.
+fit_summary <- function(fit, table, counts) {
+  covariance <- fit$cov
+  succeeded <- !is.null(covariance) && all(is.finite(covariance))
+  condition <- if (succeeded) {
+    values <- eigen(stats::cov2cor(covariance), symmetric = TRUE, only.values = TRUE)$values
+    max(values) / min(values)
+  } else NULL
+
   likelihood <- stats::logLik(fit)
   list(
-    initialValues = resolved$initialValues,
-    parameters = parameters,
-    covariateEffects = effects,
-    correlations = correlations,
-    residualError = residual,
     objectiveFunction = finite_or_null(fit$objf),
     aic = finite_or_null(stats::AIC(fit)),
     bic = finite_or_null(stats::BIC(fit)),
@@ -351,8 +385,6 @@ fit_results <- function(fit, resolved, params, counts) {
       censored = counts$censored,
       dropped = counts$dropped
     ),
-    individual = individual,
-    modelCode = fitted_code(fit, params),
     predictions = predictions_csv(table),
     covariance = if (succeeded) covariance_csv(covariance) else NULL
   )
@@ -369,19 +401,23 @@ covariance_csv <- function(covariance) {
 }
 
 # The fitted Model as nlmixr2 code with its final estimates, for the Run's own
-# model.R: the data's renamed covariates are listed at the top.
-fitted_code <- function(fit, params) {
+# model.R, under a header of comment lines about the data it was fitted to.
+fitted_code <- function(fit, params, header = character(0)) {
   code <- deparse(as.function(fit$finalUi))
-  covariates <- params$covariateColumns
-  header <- c(
+  paste(c(
     "# The fitted Model as nlmixr2 code, with its final estimates.",
     sprintf("# Time in %s, amounts in %s, concentrations in %s.",
             params$units$time, params$units$doseBasis, params$units$concentration),
-    if (length(covariates) > 0L) {
-      sprintf("# cov%d is the Dataset column %s.", seq_along(covariates), unlist(covariates))
-    }
-  )
-  paste(c(header, code), collapse = "\n")
+    header,
+    code
+  ), collapse = "\n")
+}
+
+# A Specification's data has its covariates renamed: model.R says which is which.
+specification_header <- function(params) {
+  covariates <- unlist(params$covariateColumns)
+  if (length(covariates) == 0L) return(character(0))
+  sprintf("# cov%d is the Dataset column %s.", seq_along(covariates), covariates)
 }
 
 # Record-level predictions and residuals for the Run's own predictions.csv.
@@ -403,8 +439,10 @@ predictions_csv <- function(table) {
 fit_model <- function(params) {
   require_fitting()
   structure <- params$specification$structure
-  prepared <- fit_data(params, structure)
+  prepared <- specification_data(params, structure)
   resolved <- resolve_model(params, prepared$frame)
-  fit <- run_fit(model_code(resolved$model), prepared$frame, params$estimation)
+  # The translation's own code, built from numbers and fixed names (model.R).
+  model <- eval(parse(text = model_code(resolved$model)), envir = baseenv())
+  fit <- run_fit(model, prepared$frame, params$estimation)
   fit_results(fit, resolved, params, prepared)
 }

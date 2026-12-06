@@ -1,6 +1,6 @@
 /**
  * What every fitted Model carries in its Run's output, built with this schema
- * by each fitting Tool (fit-model, and later fit-custom-model and fit-models),
+ * by each fitting Tool (fit-model, fit-custom-model, and later fit-models),
  * so that diagnostics, comparison and the Model History can read any of them
  * without knowing which Tool fitted it. Aggregates only (ADR-0002).
  */
@@ -53,8 +53,10 @@ export const fittedModel = z.object({
   label: z.string().nullable(),
   /** The Model in words. */
   description: z.string(),
-  /** True for a Custom Model, written in the engine's own language (D16). */
+  /** True for a Custom Model, written in the engine's own language (D16): always flagged. */
   custom: z.boolean(),
+  /** A Custom Model's text as it was given (ADR-0007); absent for a Model Specification. */
+  code: z.string().optional(),
   /** The Model this one was derived from, as a Model reference. */
   basedOn: modelReference.nullable(),
   /** The Dataset it was fitted to: Models fitted to different Datasets cannot be compared. */
