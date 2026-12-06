@@ -1,0 +1,158 @@
+/**
+ * The fitted Models a Run holds, read from its record whatever Tool fitted
+ * them: a fit's output carries a `fittedModel` (fit-model, fit-custom-model);
+ * a fit of Candidate Models carries `candidates`, each named, succeeded with
+ * its own `fittedModel` or failed with an error (fit-models). A Model's files
+ * are the Run's own files, in the Run's folder for a fit and in a folder
+ * named after the candidate for a Candidate Model. Diagnostics, comparison,
+ * selection and the Model History resolve Model references only here.
+ */
+import { z } from "zod";
+import { PROJECT_LAYOUT, type RunRecord } from "../../project/index.ts";
+import {
+  fittedModel,
+  formatModelReference,
+  type FittedModel,
+  type ModelReference,
+} from "./fitted.ts";
+import { modelSpecification, type ModelSpecification } from "./specification.ts";
+
+/** The Run's own files every fit keeps (see docs/ARCHITECTURE.md, "What milestone 3 adds"). */
+export const MODEL_FILES = {
+  /** The fitted Model as nlmixr2 code with its final estimates. */
+  model: "model.R",
+  /** Each record's PRED, IPRED, CWRES and IWRES. */
+  predictions: "predictions.csv",
+  /** The covariance matrix of the estimated θ; absent when the covariance step failed. */
+  covariance: "covariance.csv",
+} as const;
+
+/** One fitted Model of a Run, as diagnostics, comparison and the Model History read it. */
+export interface RunModel {
+  readonly reference: ModelReference;
+  readonly fittedModel: FittedModel;
+  /** The Specification as fitted (initial values filled in); null for a Custom Model. */
+  readonly specification: ModelSpecification | null;
+  /** Project-relative paths of the Model's files, null for a file the Run did not keep. */
+  readonly files: { readonly [K in keyof typeof MODEL_FILES]: string | null };
+}
+
+/** A Candidate Model that failed to fit while the Run's others succeeded. */
+export interface FailedCandidate {
+  readonly reference: ModelReference;
+  readonly error: string;
+}
+
+const fit = z.object({ fittedModel, specification: modelSpecification.optional() });
+
+const candidate = z.discriminatedUnion("status", [
+  fit.extend({ name: z.string(), status: z.literal("succeeded") }),
+  z.object({ name: z.string(), status: z.literal("failed"), error: z.string() }),
+]);
+
+const fittingOutput = z.union([fit, z.object({ candidates: z.array(candidate) })]);
+
+type FittingOutput = z.output<typeof fittingOutput>;
+
+/** The Run's output as a fitting Tool's, or null when it fitted nothing. */
+function fittingOutputOf(record: RunRecord): FittingOutput | null {
+  if (record.status !== "succeeded") return null;
+  const parsed = fittingOutput.safeParse(record.output);
+  return parsed.success ? parsed.data : null;
+}
+
+function runModel(
+  record: RunRecord,
+  candidateName: string | null,
+  found: z.output<typeof fit>,
+): RunModel {
+  const folder = [
+    PROJECT_LAYOUT.runs,
+    record.id,
+    ...(candidateName === null ? [] : [candidateName]),
+  ].join("/");
+  const kept = (name: string) => {
+    const path = `${folder}/${name}`;
+    return record.runFiles.includes(path) ? path : null;
+  };
+  return {
+    reference: { run: record.id, candidate: candidateName },
+    fittedModel: found.fittedModel,
+    specification: found.specification ?? null,
+    files: {
+      model: kept(MODEL_FILES.model),
+      predictions: kept(MODEL_FILES.predictions),
+      covariance: kept(MODEL_FILES.covariance),
+    },
+  };
+}
+
+/** Every fitted Model a Run holds: none, its one fit, or each succeeded Candidate Model. */
+export function fittedModelsIn(record: RunRecord): RunModel[] {
+  const output = fittingOutputOf(record);
+  if (output === null) return [];
+  if ("fittedModel" in output) return [runModel(record, null, output)];
+  return output.candidates.flatMap((c) =>
+    c.status === "succeeded" ? [runModel(record, c.name, c)] : [],
+  );
+}
+
+/** The Candidate Models of a Run that failed to fit. */
+export function failedCandidatesIn(record: RunRecord): FailedCandidate[] {
+  const output = fittingOutputOf(record);
+  if (output === null || "fittedModel" in output) return [];
+  return output.candidates.flatMap((c) =>
+    c.status === "failed"
+      ? [{ reference: { run: record.id, candidate: c.name }, error: c.error }]
+      : [],
+  );
+}
+
+/** "a", "a and b", "a, b and c". */
+function inWords(names: readonly string[]): string {
+  return names.length <= 1
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`;
+}
+
+/**
+ * The fitted Model a reference names, from the record of the Run it names,
+ * or an error that says why there is none.
+ */
+export function findFittedModel(record: RunRecord, reference: ModelReference): RunModel {
+  const text = formatModelReference(reference);
+  if (record.id !== reference.run) {
+    throw new Error(`The Run given for ${text} is Run ${record.id}, not ${reference.run}.`);
+  }
+  if (record.status !== "succeeded") {
+    throw new Error(`Run ${record.id} failed, so it holds no fitted Model.`);
+  }
+  const output = fittingOutputOf(record);
+  if (output === null) {
+    throw new Error(`Run ${record.id} (${record.tool.name}) did not fit a Model.`);
+  }
+  if ("fittedModel" in output) {
+    if (reference.candidate !== null) {
+      throw new Error(
+        `Run ${record.id} fitted one Model, not Candidate Models: refer to it as ${record.id}.`,
+      );
+    }
+    return runModel(record, null, output);
+  }
+  const names = output.candidates.map((c) => c.name);
+  if (reference.candidate === null) {
+    throw new Error(
+      `Run ${record.id} fitted Candidate Models: name one, such as ${record.id}/${names[0] ?? "<candidate>"}.`,
+    );
+  }
+  const found = output.candidates.find((c) => c.name === reference.candidate);
+  if (found === undefined) {
+    throw new Error(
+      `Run ${record.id} has no Candidate Model ${reference.candidate}: its candidates are ${inWords(names)}.`,
+    );
+  }
+  if (found.status === "failed") {
+    throw new Error(`Candidate Model ${text} failed: ${found.error}`);
+  }
+  return runModel(record, found.name, found);
+}
