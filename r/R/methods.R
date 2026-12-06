@@ -8,6 +8,7 @@ engine_methods <- list(
   concentration_plots = function(params) concentration_plots(params),
   fit_model = function(params) fit_model(params),
   fit_models = function(params) fit_models(params),
+  compare_models = function(params) compare_models(params),
   # The standalone R script that reproduces earlier calls (script.R).
   script = function(params) standalone_script(params)
 )

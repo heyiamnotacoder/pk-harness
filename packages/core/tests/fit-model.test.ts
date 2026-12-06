@@ -132,7 +132,9 @@ describe.runIf(inject("rAvailable"))("refusing a Specification before R fits any
   });
 });
 
-describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", () => {
+// Fits share the CI runner's few cores with other test files (and fit-models
+// fills them): a test may take well over the default 30 s there.
+describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", { timeout: 180_000 }, () => {
   let oral: Project;
   beforeAll(async () => {
     oral = await oralProject();

@@ -105,7 +105,17 @@ export {
 } from "./model/index.ts";
 export type { FailedCandidate, ModelInRun, ModelReference } from "./model/index.ts";
 export { parseImportMapping } from "./tools/index.ts";
+/** The Project's Model History and Current Model, from its Run records (D14). */
+export { readModelHistory } from "./tools/index.ts";
 export type {
+  FittedModel,
+  ModelHistory,
+  ModelHistoryLine,
+  ModelHistoryNode,
+  ModelSelection,
+} from "./model/index.ts";
+export type {
+  CompareModelsOutput,
   DatasetProfile,
   FileProfile,
   FitModelOutput,
@@ -115,4 +125,5 @@ export type {
   ImportMapping,
   NcaOutput,
   ReportOutput,
+  SelectModelOutput,
 } from "./tools/index.ts";
