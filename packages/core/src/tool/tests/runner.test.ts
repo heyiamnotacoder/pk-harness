@@ -172,7 +172,15 @@ function fakeSession(): RSession {
 
 function newRunner(): ToolRunner {
   return createToolRunner({
-    tools: createToolRegistry([double, broken, writeNote, keepNote, keepBytes, readNote, secretive]),
+    tools: createToolRegistry([
+      double,
+      broken,
+      writeNote,
+      keepNote,
+      keepBytes,
+      readNote,
+      secretive,
+    ]),
     pkhVersion: "9.9.9",
     rSession: fakeSession,
   });

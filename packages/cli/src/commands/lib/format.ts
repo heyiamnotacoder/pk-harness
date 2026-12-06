@@ -1,5 +1,6 @@
 import type {
   DatasetProfile,
+  DiagnoseModelOutput,
   FileProfile,
   ImportDatasetOutput,
   ImportDatasetPreview,
@@ -325,6 +326,67 @@ function formatFileProfile(profile: FileProfile): string {
   return `${parts.join("\n\n")}\n`;
 }
 
+/** A share as a percentage. */
+function share(value: number | null): string {
+  return value === null ? "–" : `${show(100 * value)}%`;
+}
+
+/** A p-value: at most 2 significant digits, and "< 0.0001" below that. */
+function pValue(value: number | null): string {
+  if (value === null) return "–";
+  return value < 1e-4 ? "< 0.0001" : value.toPrecision(2);
+}
+
+function formatDiagnosis(runId: string, output: DiagnoseModelOutput): string {
+  const { summary, units } = output;
+  const lines = [`Model ${output.model}: ${output.description}`, ""];
+  const { residuals, npde, vpc } = summary;
+  lines.push(
+    `Observations: ${String(summary.counts.observations)} from ${String(summary.counts.subjects)} subjects` +
+      (summary.counts.censoredLeftOut > 0
+        ? ` (${String(summary.counts.censoredLeftOut)} censored records left out)`
+        : ""),
+  );
+  if (residuals !== null) {
+    lines.push(
+      `CWRES: mean ${show(residuals.mean)}, SD ${show(residuals.sd)}, ${share(residuals.beyond2)} beyond ±2`,
+      `  trend against time: slope ${show(residuals.time.slope)} per ${units.time} (p ${pValue(residuals.time.slopePValue)}), across bins p ${pValue(residuals.time.binsPValue)}`,
+      `  trend against PRED: slope ${show(residuals.prediction.slope)} per ${units.concentration} (p ${pValue(residuals.prediction.slopePValue)}), across bins p ${pValue(residuals.prediction.binsPValue)}`,
+    );
+  }
+  if (npde !== null) {
+    lines.push(
+      `NPDE: mean ${show(npde.mean)} (p ${pValue(npde.meanPValue)}), variance ${show(npde.variance)} (p ${pValue(npde.variancePValue)}), normality p ${pValue(npde.normalityPValue)}, global p ${pValue(npde.globalPValue)}`,
+    );
+  }
+  const shrinkage = summary.shrinkage.eta.map(
+    (eta) => `η ${eta.parameter} ${show(eta.shrinkage)}%`,
+  );
+  lines.push(`Shrinkage: ${[...shrinkage, `ε ${show(summary.shrinkage.epsilon)}%`].join(", ")}`);
+  const error = (kind: "population" | "individual") => {
+    const found = summary.predictionError[kind];
+    return found === null ? "–" : `bias ${show(found.bias)}%, precision ${show(found.precision)}%`;
+  };
+  lines.push(`Prediction error: PRED ${error("population")}; IPRED ${error("individual")}`, "");
+  lines.push(
+    `VPC (${String(vpc.simulations)} simulations, seed ${String(vpc.seed)}): ${share(vpc.outside)} of observations outside the ${String(vpc.predictionInterval)}% prediction interval`,
+    table(
+      [`Time (${units.time})`, "Observations", "Outside", "5th", "50th", "95th"],
+      vpc.bins.map((bin) => [
+        `${show(bin.lower)}–${show(bin.upper)}`,
+        String(bin.observations),
+        share(bin.outside),
+        ...bin.percentiles.map((p) => (p.withinConfidenceInterval ? "within" : "OUTSIDE")),
+      ]),
+    ),
+    `5th/50th/95th: whether the observed percentile lies within its simulated ${String(vpc.confidenceInterval)}% confidence interval.`,
+    "",
+    `Plots in runs/${runId}/: ${output.plots.map((plot) => plot.svg).join(", ")}`,
+    "",
+  );
+  return lines.join("\n");
+}
+
 /**
  * How a successful Run's output is shown on the command line; empty for Tools
  * without a format. The output must match the Tool's current output schema:
@@ -340,6 +402,8 @@ export function formatOutput(run: RunRecord): string {
       return formatFileProfile(run.output as FileProfile);
     case "nca":
       return formatNca(run.output as NcaOutput);
+    case "diagnose-model":
+      return formatDiagnosis(run.id, run.output as DiagnoseModelOutput);
     case "report": {
       const { files } = run.output as ReportOutput;
       return `HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;

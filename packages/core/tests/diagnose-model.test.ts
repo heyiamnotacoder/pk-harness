@@ -117,32 +117,35 @@ describe.runIf(inject("fitAvailable"))("diagnosing Models of a two-compartment D
     );
   });
 
-  test("keeps every plot as SVG, and as PNG the ones the Agent may be shown", async () => {
-    const { plots } = output(diagnosisTrue);
-    expect(plots.map((plot) => plot.svg)).toEqual([
-      "observed-vs-predicted.svg",
-      "residuals.svg",
-      "random-effects.svg",
-      "vpc.svg",
-      "individual-fits-01.svg",
-      "individual-fits-02.svg",
-    ]);
-    const images = tools.get("diagnose-model")?.agentImages(diagnosisTrue.output) ?? [];
-    expect(images).toEqual([
-      "observed-vs-predicted.png",
-      "residuals.png",
-      "random-effects.png",
-      "vpc.png",
-      "individual-fits-01.png",
-    ]);
-    const folder = `runs/${diagnosisTrue.id}`;
-    for (const image of images) {
-      const bytes = await project.readBytes(`${folder}/${image}`);
-      expect([...bytes.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
-    }
-    expect(await project.readText(`${folder}/vpc.svg`)).toMatch(/^<svg [^>]*>/);
-    expect(diagnosisTrue.runFiles).toHaveLength(11);
-  });
+  test.runIf(inject("rasterAvailable"))(
+    "keeps every plot as SVG, and as PNG the ones the Agent may be shown",
+    async () => {
+      const { plots } = output(diagnosisTrue);
+      expect(plots.map((plot) => plot.svg)).toEqual([
+        "observed-vs-predicted.svg",
+        "residuals.svg",
+        "random-effects.svg",
+        "vpc.svg",
+        "individual-fits-01.svg",
+        "individual-fits-02.svg",
+      ]);
+      const images = tools.get("diagnose-model")?.agentImages(diagnosisTrue.output) ?? [];
+      expect(images).toEqual([
+        "observed-vs-predicted.png",
+        "residuals.png",
+        "random-effects.png",
+        "vpc.png",
+        "individual-fits-01.png",
+      ]);
+      const folder = `runs/${diagnosisTrue.id}`;
+      for (const image of images) {
+        const bytes = await project.readBytes(`${folder}/${image}`);
+        expect([...bytes.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+      }
+      expect(await project.readText(`${folder}/vpc.svg`)).toMatch(/^<svg [^>]*>/);
+      expect(diagnosisTrue.runFiles).toHaveLength(11);
+    },
+  );
 
   test("the Agent's view holds the Diagnostic Summary and no record-level value", async () => {
     const view = tools.get("diagnose-model")?.agentView(diagnosisWrong.output);
@@ -157,7 +160,9 @@ describe.runIf(inject("fitAvailable"))("diagnosing Models of a two-compartment D
       rows.flatMap((row) =>
         row
           .split(",")
-          .filter((_value, i) => ["DV", "PRED", "IPRED", "CWRES", "IWRES"].includes(columns[i] ?? ""))
+          .filter((_value, i) =>
+            ["DV", "PRED", "IPRED", "CWRES", "IWRES"].includes(columns[i] ?? ""),
+          )
           .map((value) => Number(value).toPrecision(6)),
       ),
     );

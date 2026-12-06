@@ -2,7 +2,8 @@
 //
 // Installs the R package from r/ into a cache library (only when its sources
 // changed) and tells tests whether R with PKNCA is available, and whether
-// nlmixr2est and rxode2 are, for Model fitting. Tests that need them are
+// nlmixr2est and rxode2 are, for Model fitting, and rsvg, for the PNG images
+// of a diagnosis's plots. Tests that need them are
 // skipped without them locally, with a warning; in CI they must run, so a
 // missing R or package fails the suite.
 import { execFile } from "node:child_process";
@@ -17,6 +18,8 @@ declare module "vitest" {
     rAvailable: boolean;
     /** R can fit Models: nlmixr2est and rxode2 are installed. */
     fitAvailable: boolean;
+    /** R can rasterise plots to PNG: rsvg is installed. */
+    rasterAvailable: boolean;
   }
 }
 
@@ -55,11 +58,12 @@ async function hasR(): Promise<string | undefined> {
   }
 }
 
-async function canFit(): Promise<boolean> {
+async function hasPackages(packages: readonly string[]): Promise<boolean> {
+  const names = packages.map((name) => `"${name}"`).join(", ");
   try {
     await run("Rscript", [
       "-e",
-      'quit(status = !all(sapply(c("nlmixr2est", "rxode2"), requireNamespace, quietly = TRUE)))',
+      `quit(status = !all(sapply(c(${names}), requireNamespace, quietly = TRUE)))`,
     ]);
     return true;
   } catch {
@@ -74,9 +78,10 @@ export default async function setup(project: TestProject): Promise<void> {
     process.stderr.write(`\n⚠ Skipping tests that need R: ${missing}.\n\n`);
     project.provide("rAvailable", false);
     project.provide("fitAvailable", false);
+    project.provide("rasterAvailable", false);
     return;
   }
-  const fitting = await canFit();
+  const fitting = await hasPackages(["nlmixr2est", "rxode2"]);
   if (!fitting) {
     if (process.env.CI !== undefined) {
       throw new Error("Tests need the nlmixr2est and rxode2 R packages to fit Models.");
@@ -86,6 +91,14 @@ export default async function setup(project: TestProject): Promise<void> {
     );
   }
   project.provide("fitAvailable", fitting);
+  const raster = await hasPackages(["rsvg"]);
+  if (!raster) {
+    if (process.env.CI !== undefined) {
+      throw new Error("Tests need the rsvg R package to rasterise plots.");
+    }
+    process.stderr.write("\n⚠ Skipping tests of plot images: rsvg is not installed.\n\n");
+  }
+  project.provide("rasterAvailable", raster);
   const sources = join(root, "r");
   const stamp = join(rLibrary, ".source-hash");
   const hash = await sourceHash(sources);

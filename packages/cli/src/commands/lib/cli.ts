@@ -18,6 +18,7 @@ import { importDataset } from "./import.ts";
 import { parseImportOptions } from "./import-options.ts";
 import type { CliIo } from "./io.ts";
 import { login, logout } from "./login.ts";
+import { parseDiagnoseOptions } from "./diagnose-options.ts";
 import { parseNcaOptions } from "./nca-options.ts";
 import { report, withRunner } from "./run.ts";
 import { listRuns, rerunRun, showRun } from "./runs.ts";
@@ -86,6 +87,15 @@ Commands:
       --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
                            the (last) dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.
+  diagnose <model>       Diagnose a fitted Model (a fitting Run's id, or <run>/<candidate>): CWRES,
+                         NPDE, shrinkage, prediction errors and a VPC, as aggregates, with
+                         goodness-of-fit, individual-fit, random-effect and VPC plots kept in
+                         the Run's folder.
+      --simulations <n>    Simulations for the VPC and NPDE (default 500).
+      --seed <n>           The simulations' seed (default 1), recorded.
+      --bins <n>           VPC time bins of about equal counts (default: one per sampling
+                           time when there are at most 12, else 8).
+      --breaks <t1,t2,..>  VPC time bin boundaries in TIME's unit, in place of --bins.
   report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
                          and as one self-contained HTML file with its plots, under reports/.
                          Every number in it is filled in from the Run.
@@ -143,6 +153,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       }
       case "nca":
         return await runTool("nca", parseNcaOptions(rest), io);
+      case "diagnose":
+        return await runTool("diagnose-model", parseDiagnoseOptions(rest), io);
       case "report":
         return await runTool("report", parseReportOptions(rest), io);
       case "runs":

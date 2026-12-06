@@ -170,7 +170,7 @@ vpc_summary <- function(bins, vpc) {
 
 # CWRES: their mean and SD, the share beyond ±2, and the trend against time
 # (in the VPC's time bins) and against the population prediction (in 6 bins of
-# about equal counts): a straight line's slope and its p-value, and each bin's
+# about equal counts, lowest first): a straight line's slope and its p-value, and each bin's
 # mean with a one-way analysis of variance across bins, which also finds
 # trends that are not straight.
 residual_summary <- function(observed, time_breaks) {
@@ -186,11 +186,13 @@ residual_summary <- function(observed, time_breaks) {
     sd = stats::sd(cwres),
     beyond2 = mean(abs(cwres) > 2),
     time = residual_trend(cwres, observed$TIME, time_breaks),
-    prediction = residual_trend(cwres, observed$PRED, prediction_breaks)
+    # Bins of the population prediction are given in order, without their
+    # ranges: the outer ones would be records' predictions.
+    prediction = residual_trend(cwres, observed$PRED, prediction_breaks, ranges = FALSE)
   )
 }
 
-residual_trend <- function(cwres, x, breaks) {
+residual_trend <- function(cwres, x, breaks, ranges = TRUE) {
   line <- if (length(unique(x)) > 1L) summary(stats::lm(cwres ~ x))$coefficients else NULL
   bin <- bin_of(x, breaks)
   used <- sort(unique(bin))
@@ -201,9 +203,9 @@ residual_trend <- function(cwres, x, breaks) {
     slope = if (is.null(line)) NULL else finite_or_null(line[2, 1]),
     slopePValue = if (is.null(line)) NULL else finite_or_null(line[2, 4]),
     binsPValue = finite_or_null(anova),
-    bins = lapply(used, function(k) list(
-      lower = breaks[k], upper = breaks[k + 1L],
-      observations = sum(bin == k), mean = mean(cwres[bin == k])
+    bins = lapply(used, function(k) c(
+      if (ranges) list(lower = breaks[k], upper = breaks[k + 1L]),
+      list(observations = sum(bin == k), mean = mean(cwres[bin == k]))
     ))
   )
 }

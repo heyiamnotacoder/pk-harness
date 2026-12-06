@@ -65,7 +65,9 @@ const input = z
     model: modelReference.describe(
       "The Model to diagnose, as a Model reference: a fitting Run's id such as 0007, or 0012/two-cmt for a Candidate Model.",
     ),
-    vpc: vpcOptions.prefault({}).describe("The simulations behind the VPC and NPDE, and the VPC's time bins."),
+    vpc: vpcOptions
+      .prefault({})
+      .describe("The simulations behind the VPC and NPDE, and the VPC's time bins."),
     timeLimitMinutes: z
       .number()
       .positive()
@@ -81,15 +83,16 @@ const count = z.number().int();
 /** A bin of observations: its range and how many observations fall in it. */
 const bin = { lower: z.number(), upper: z.number(), observations: count };
 
-/** CWRES against time or the population prediction. */
-const residualTrend = z.object({
-  /** Slope of a straight line through CWRES, per unit of time or concentration. */
-  slope: optionalNumber,
-  slopePValue: optionalNumber,
-  /** One-way analysis of variance of CWRES across the bins: also finds trends that are not straight. */
-  binsPValue: optionalNumber,
-  bins: z.array(z.object({ ...bin, mean: z.number() })),
-});
+/** CWRES against time or the population prediction, in bins given by `bin`. */
+const residualTrend = <Bin extends z.ZodRawShape>(binShape: Bin) =>
+  z.object({
+    /** Slope of a straight line through CWRES, per unit of time or concentration. */
+    slope: optionalNumber,
+    slopePValue: optionalNumber,
+    /** One-way analysis of variance of CWRES across the bins: also finds trends that are not straight. */
+    binsPValue: optionalNumber,
+    bins: z.array(z.object({ ...binShape, mean: z.number() })),
+  });
 
 /** Median and median absolute value of 100 × (prediction − observation) / observation, in %. */
 const predictionError = z.object({ bias: z.number(), precision: z.number() }).nullable();
@@ -115,9 +118,12 @@ export const diagnosticSummary = z.object({
       /** Share of CWRES beyond ±2. */
       beyond2: z.number(),
       /** In the VPC's time bins. */
-      time: residualTrend,
-      /** In 6 bins of about equal counts of the population prediction. */
-      prediction: residualTrend,
+      time: residualTrend(bin),
+      /**
+       * In 6 bins of about equal counts of the population prediction, lowest
+       * first, without their ranges: the outer ones would be records' predictions.
+       */
+      prediction: residualTrend({ observations: count }),
     })
     .nullable(),
   npde: z
@@ -199,7 +205,10 @@ interface DiagnosableModel {
 }
 
 /** The fitted Model a reference names, or why it cannot be diagnosed. */
-async function modelToDiagnose(project: ProjectReader, reference: string): Promise<DiagnosableModel> {
+async function modelToDiagnose(
+  project: ProjectReader,
+  reference: string,
+): Promise<DiagnosableModel> {
   const parsed = parseModelReference(reference);
   const model = findFittedModel(await project.readRun(parsed.run), parsed);
   if (model.specification === null) {
@@ -208,7 +217,9 @@ async function modelToDiagnose(project: ProjectReader, reference: string): Promi
     );
   }
   if (model.files.model === null) {
-    throw new Error(`Run ${parsed.run} did not keep Model ${reference}'s code, so it cannot be rebuilt.`);
+    throw new Error(
+      `Run ${parsed.run} did not keep Model ${reference}'s code, so it cannot be rebuilt.`,
+    );
   }
   return { model, specification: model.specification, code: model.files.model };
 }
@@ -260,7 +271,10 @@ export const diagnoseModel = defineTool({
       ...(plot.png === null ? [] : [{ name: `${plot.name}.png`, content: decodeBase64(plot.png) }]),
     ]);
     const { summary } = result;
-    const npde = summary.npde === null ? "no NPDE" : `NPDE global p ${summary.npde.globalPValue.toPrecision(2)}`;
+    const npde =
+      summary.npde === null
+        ? "no NPDE"
+        : `NPDE global p ${summary.npde.globalPValue.toPrecision(2)}`;
     return {
       output: {
         model: formatModelReference(model.reference),
