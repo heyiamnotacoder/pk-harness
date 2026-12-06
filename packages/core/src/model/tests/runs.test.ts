@@ -109,7 +109,11 @@ describe("the fitted Models in a Run", () => {
     // A Custom Model has no Specification.
     expect(models[1]?.specification).toBeNull();
     expect(failedCandidatesIn(candidates)).toEqual([
-      { reference: { run: "0004", candidate: "two-cmt" }, error: "The fit did not converge." },
+      {
+        reference: { run: "0004", candidate: "two-cmt" },
+        error: "The fit did not converge.",
+        basedOn: null,
+      },
     ]);
   });
 
@@ -168,5 +172,52 @@ describe("finding a referenced Model", () => {
     expect(() => findFittedModel(single, { run: "0004", candidate: null })).toThrow(
       /is Run 0003, not 0004/,
     );
+  });
+});
+
+describe("a Candidate Model derived from another of the same Run", () => {
+  // A covariate search names Models of its own Run by name alone, since its
+  // Run's id is not known while it runs.
+  const search = record("0007", {
+    tool: { name: "covariate-search", version: "0.1.0" },
+    input: { base: "0003" },
+    output: {
+      candidates: [
+        {
+          name: "f1-cl-wt",
+          status: "succeeded",
+          fittedModel: { ...FITTED, basedOn: "0003" },
+          specification: SPEC,
+        },
+        {
+          name: "f2-vc-age",
+          status: "succeeded",
+          fittedModel: { ...FITTED, basedOn: "f1-cl-wt" },
+          specification: SPEC,
+        },
+        { name: "f2-ka-sex", status: "failed", error: "No.", basedOn: "f1-cl-wt" },
+      ],
+    },
+  });
+
+  test("is read with the full reference, whoever reads it", () => {
+    expect(fittedModelsIn(search).map((m) => m.fittedModel.basedOn)).toEqual([
+      "0003",
+      "0007/f1-cl-wt",
+    ]);
+    expect(findFittedModel(search, parseModelReference("0007/f2-vc-age")).fittedModel.basedOn).toBe(
+      "0007/f1-cl-wt",
+    );
+  });
+
+  test("a failed Candidate Model may name the Model it was derived from, read the same way", () => {
+    expect(failedCandidatesIn(search)).toEqual([
+      {
+        reference: { run: "0007", candidate: "f2-ka-sex" },
+        error: "No.",
+        basedOn: "0007/f1-cl-wt",
+      },
+    ]);
+    expect(failedCandidatesIn(candidates)[0]?.basedOn).toBeNull();
   });
 });

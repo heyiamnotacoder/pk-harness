@@ -59,6 +59,18 @@ export const modelReference = z
     "Give a fitting Run's id, such as 0007, or a Run and a Candidate Model, such as 0012/two-cmt.",
   );
 
+/**
+ * A Model reference as a Run records the Model another was derived from: a
+ * full reference, or a Candidate Model's name alone, naming one of the same
+ * Run.
+ */
+export const sameRunReference = z.union([modelReference, candidateName]);
+
+/** The full reference of a Model named in a Run's record: a name alone is one of that Run's Candidate Models. */
+export function resolveInRun(run: string, reference: string): string {
+  return candidateName.safeParse(reference).success ? `${run}/${reference}` : reference;
+}
+
 export const fittedModel = z.object({
   /** The Specification's label, if it had one. */
   label: z.string().nullable(),
@@ -68,8 +80,13 @@ export const fittedModel = z.object({
   custom: z.boolean(),
   /** A Custom Model's text as it was given (ADR-0007); absent for a Model Specification. */
   code: z.string().optional(),
-  /** The Model this one was derived from, as a Model reference. */
-  basedOn: modelReference.nullable(),
+  /**
+   * The Model this one was derived from, as a Model reference, or as a
+   * Candidate Model's name alone for one of the same Run (whose id a Tool
+   * does not know while it runs). Reading a Run resolves the name to
+   * <run>/<name> (fittedModelsIn), so readers see full references.
+   */
+  basedOn: sameRunReference.nullable(),
   /** The Dataset it was fitted to: Models fitted to different Datasets cannot be compared. */
   datasetFingerprint: z.string(),
   estimation: z.object({

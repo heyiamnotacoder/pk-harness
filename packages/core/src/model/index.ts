@@ -1,6 +1,7 @@
 export {
   ABSORPTION_KINDS,
   COVARIATE_FORMS,
+  covariateEffect,
   describeStructure,
   ELIMINATION_KINDS,
   MODEL_PARAMETERS,
@@ -8,8 +9,14 @@ export {
   modelSpecification,
   PARAMETER_DIMENSIONS,
   RESIDUAL_ERROR_TYPES,
+  withCovariateEffects,
 } from "./lib/specification.ts";
-export type { ModelParameter, ModelSpecification, ModelStructure } from "./lib/specification.ts";
+export type {
+  CovariateEffect,
+  ModelParameter,
+  ModelSpecification,
+  ModelStructure,
+} from "./lib/specification.ts";
 export { checkAgainstDataset } from "./lib/dataset.ts";
 export type { ModelDataset } from "./lib/dataset.ts";
 export { describeModel } from "./lib/describe.ts";

@@ -193,3 +193,26 @@ describe("the Model History", () => {
     expect(buildModelHistory([], TOOLS)).toMatchObject({ roots: [], models: [], current: null });
   });
 });
+
+describe("a covariate search in the Model History", () => {
+  test("each step's Models sit under the Model the step started from, failed fits included", () => {
+    const search = record("0003", "covariate-search", {
+      input: { base: "0002" },
+      output: {
+        candidates: [
+          { name: "f1-cl-wt", status: "succeeded", fittedModel: summary({ basedOn: "0002" }) },
+          { name: "f1-vc-age", status: "succeeded", fittedModel: summary({ basedOn: "0002" }) },
+          { name: "f2-vc-age", status: "succeeded", fittedModel: summary({ basedOn: "f1-cl-wt" }) },
+          { name: "b1-cl-wt", status: "failed", error: "No.", basedOn: "f2-vc-age" },
+        ],
+      },
+    });
+    const history = buildModelHistory([fit("0002", null, "base"), search], {
+      ...TOOLS,
+      fittingTools: [...TOOLS.fittingTools, "covariate-search"],
+    });
+    expect(shape(history.roots)).toEqual([
+      ["0002", [["0003/f1-cl-wt", [["0003/f2-vc-age", ["0003/b1-cl-wt"]]]], "0003/f1-vc-age"]],
+    ]);
+  });
+});

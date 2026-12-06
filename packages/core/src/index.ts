@@ -116,6 +116,7 @@ export type {
 } from "./model/index.ts";
 export type {
   CompareModelsOutput,
+  CovariateSearchOutput,
   DatasetProfile,
   FileProfile,
   DiagnoseModelOutput,
