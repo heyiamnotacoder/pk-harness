@@ -14,14 +14,20 @@ export interface Requirements {
   readonly pkharness: string;
   /** Every package the lockfile pins, with its version. */
   readonly pinned: ReadonlyMap<string, string>;
-  /** The packages pkharness imports directly. */
-  readonly direct: readonly string[];
-  /** The pinned packages the direct ones depend on. */
-  readonly directDependencies: readonly string[];
-  /** The packages pkharness suggests, which Model fitting loads (nlmixr2est, rxode2). */
-  readonly fitting: readonly string[];
-  /** The pinned packages only Model fitting's packages depend on. */
-  readonly fittingDependencies: readonly string[];
+  /** What every Tool needs: the packages pkharness imports, and theirs. */
+  readonly core: PackageGroup;
+  /**
+   * What Model fitting needs besides: the packages pkharness suggests
+   * (nlmixr2est, rxode2), which only its fitting methods load, and the
+   * pinned packages only they depend on. pkharness suggests nothing else.
+   */
+  readonly fitting: PackageGroup;
+}
+
+/** Packages installed together: some pkharness names, and the pinned packages only they depend on. */
+export interface PackageGroup {
+  readonly packages: readonly string[];
+  readonly dependencies: readonly string[];
 }
 
 /**
@@ -60,10 +66,10 @@ const SHIPPED_WITH_R = new Set([
   "utils",
 ]);
 
-/** The pkharness sources next to this package: the repository's r/ folder, from src/ or dist/. */
 /** renv is pinned so restores are repeatable, but it installs the lockfile rather than being needed by pkharness. */
-export const LOCKFILE_INSTALLER = "renv";
+const LOCKFILE_INSTALLER = "renv";
 
+/** The pkharness sources next to this package: the repository's r/ folder, from src/ or dist/. */
 export const DEFAULT_R_PACKAGE_DIR = fileURLToPath(new URL("../../../../../r", import.meta.url));
 
 const dependencyField = z.array(z.string()).optional();
@@ -150,10 +156,8 @@ export async function readRequirements(rPackageDir: string): Promise<Requirement
     minimumR,
     pkharness,
     pinned,
-    direct,
-    directDependencies,
-    fitting,
-    fittingDependencies,
+    core: { packages: direct, dependencies: directDependencies },
+    fitting: { packages: fitting, dependencies: fittingDependencies },
   };
 }
 

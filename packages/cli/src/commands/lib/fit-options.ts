@@ -1,16 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { UsageError } from "./usage.ts";
-
-/** Read a number option such as `--seed 7`; the Tool checks its range. */
-function number(option: string, value: string, what: string): number {
-  const parsed = value.trim() === "" ? Number.NaN : Number(value);
-  if (!Number.isFinite(parsed)) {
-    throw new UsageError(`--${option} takes ${what}; got "${value}".`);
-  }
-  return parsed;
-}
+import { defined, number, UsageError } from "./usage.ts";
 
 /**
  * Turn `pkh fit SPEC.json [options]` into the fit-model Tool's input: the
@@ -36,26 +27,18 @@ export async function parseFitOptions(args: readonly string[], cwd: string): Pro
       "pkh fit takes the Model Specification's JSON file, such as `pkh fit model.json`.",
     );
   }
-  const options = {
-    ...(values.estimation === undefined ? {} : { estimation: values.estimation }),
-    ...(values.seed === undefined ? {} : { seed: number("seed", values.seed, "a whole number") }),
-    ...(values.blq === undefined ? {} : { blq: values.blq }),
-    ...(values["infusion-duration"] === undefined
-      ? {}
-      : {
-          infusionDuration: number(
-            "infusion-duration",
-            values["infusion-duration"],
-            "a time in the Dataset's TIME unit",
-          ),
-        }),
-    ...(values["based-on"] === undefined ? {} : { basedOn: values["based-on"] }),
-    ...(values["time-limit"] === undefined
-      ? {}
-      : {
-          timeLimitMinutes: number("time-limit", values["time-limit"], "a number of minutes"),
-        }),
-  };
+  const options = defined({
+    estimation: values.estimation,
+    seed: number(values.seed, "seed", "a whole number"),
+    blq: values.blq,
+    infusionDuration: number(
+      values["infusion-duration"],
+      "infusion-duration",
+      "a time in the Dataset's TIME unit",
+    ),
+    basedOn: values["based-on"],
+    timeLimitMinutes: number(values["time-limit"], "time-limit", "a number of minutes"),
+  });
   return { model: await readSpecification(file, cwd), ...options };
 }
 

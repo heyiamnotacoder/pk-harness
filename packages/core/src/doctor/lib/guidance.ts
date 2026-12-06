@@ -72,7 +72,7 @@ const COMPILER_STEPS: Record<OperatingSystem, readonly string[]> = {
 
 export function noCompiler(os: OperatingSystem, detail: string): SetupAdvice {
   return {
-    problem: `R could not compile a small C and C++ library. R needs a compiler to build packages from source, and later milestones compile each Model to C.\nThe compiler said:\n${detail}`,
+    problem: `R could not compile a small C and C++ library. R needs a compiler to build packages from source, and Model fitting compiles each Model to C.\nThe compiler said:\n${detail}`,
     steps: [...COMPILER_STEPS[os], "Then run `pkh doctor` again."],
   };
 }

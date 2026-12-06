@@ -326,6 +326,19 @@ function formatFileProfile(profile: FileProfile): string {
   return `${parts.join("\n\n")}\n`;
 }
 
+/** An estimate's RSE% and 95% CI cells, or "fixed" for one that was not estimated. */
+function precision(e: {
+  fixed: boolean;
+  rse: number | null;
+  ciLower: number | null;
+  ciUpper: number | null;
+}): [string, string] {
+  return [
+    e.fixed ? "fixed" : show(e.rse),
+    e.ciLower === null ? "–" : `${show(e.ciLower)}–${show(e.ciUpper)}`,
+  ];
+}
+
 function formatFit(output: FitModelOutput, runFiles: readonly string[]): string {
   const parameters = table(
     ["Parameter", "Estimate", "Unit", "RSE%", "95% CI", "CV%", "Shrinkage%"],
@@ -333,8 +346,7 @@ function formatFit(output: FitModelOutput, runFiles: readonly string[]): string 
       p.name,
       show(p.estimate),
       p.unit,
-      p.fixed ? "fixed" : show(p.rse),
-      p.ciLower === null ? "–" : `${show(p.ciLower)}–${show(p.ciUpper)}`,
+      ...precision(p),
       show(p.variability?.cv ?? null),
       show(p.variability?.shrinkage ?? null),
     ]),
@@ -349,8 +361,7 @@ function formatFit(output: FitModelOutput, runFiles: readonly string[]): string 
               `${e.column}${e.level === null ? "" : ` = ${show(e.level)}`} on ${e.parameter}`,
               e.form,
               show(e.estimate),
-              e.fixed ? "fixed" : show(e.rse),
-              e.ciLower === null ? "–" : `${show(e.ciLower)}–${show(e.ciUpper)}`,
+              ...precision(e),
             ]),
           ),
         ];

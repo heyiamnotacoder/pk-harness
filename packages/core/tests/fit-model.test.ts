@@ -165,6 +165,10 @@ describe.runIf(inject("rAvailable"))("refusing an infusion fit", () => {
     expect(oral.error?.message).toMatch(
       /infusionDuration applies to an iv-infusion Dataset only\./,
     );
+    const bolus = await importFile(await simulate(ONE_COMPARTMENT_INFUSION), "iv-bolus");
+    expect((await fit(bolus, { model: IV_SPEC })).error?.message).toMatch(
+      /DUR column gives infusion durations, but its doses are recorded as iv-bolus/,
+    );
   });
 });
 

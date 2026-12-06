@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { ImportMapping } from "@pkh/core";
-import { pairs, UsageError } from "./usage.ts";
+import { defined, number, pairs, UsageError } from "./usage.ts";
 
 /** The import-dataset Tool's input, as the CLI builds it. The Tool validates it. */
 export type ImportInput = Readonly<Record<string, unknown>>;
@@ -29,26 +29,6 @@ function decisions(drop: readonly string[], keep: readonly string[]): Record<str
 }
 
 /** A number option, or undefined when not given. */
-function number(value: string | undefined, option: string): number | undefined {
-  if (value === undefined) return undefined;
-  const parsed = Number(value);
-  if (value.trim() === "" || !Number.isFinite(parsed)) {
-    throw new UsageError(`--${option} takes a number; got "${value}".`);
-  }
-  return parsed;
-}
-
-/** Only the entries that are set, so absent options never reach the Tool as undefined. */
-function defined(record: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(record).filter(
-      ([, value]) =>
-        value !== undefined &&
-        !(typeof value === "object" && value !== null && Object.keys(value).length === 0),
-    ),
-  );
-}
-
 /** Turn `pkh import` arguments into the import-dataset Tool's input. */
 export function parseImportOptions(args: readonly string[], cwd: string): ImportOptions {
   const { values, positionals } = parseArgs({

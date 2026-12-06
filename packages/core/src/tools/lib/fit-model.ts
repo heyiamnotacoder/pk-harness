@@ -230,43 +230,63 @@ function subjectsWithout(dataset: Dataset, column: string): number {
 }
 
 /**
- * An infusion's duration comes from the Dataset's DUR column or, when it has
- * none, from infusionDuration; never from both.
+ * Each dose record's infusion duration, for R, and what stops it being
+ * known. An iv-infusion Dataset's durations come from its DUR column or, when
+ * it has none, from infusionDuration; never from both. Other Datasets have
+ * no infusions, so null.
  */
-function infusionProblems(dataset: Dataset, infusionDuration: number | undefined): string[] {
-  if (dataset.route !== "iv-infusion") {
-    return infusionDuration === undefined
-      ? []
-      : ["infusionDuration applies to an iv-infusion Dataset only."];
-  }
+function infusionDurations(
+  dataset: Dataset,
+  infusionDuration: number | undefined,
+): { durations: readonly (number | null)[] | null; problems: string[] } {
+  const evid = dataset.values.EVID ?? [];
   const durations = dataset.values.DUR;
+  const onDoses = (durations ?? []).filter((d, i) => evid[i] === 1);
+  if (dataset.route !== "iv-infusion") {
+    const problems = [
+      ...(infusionDuration === undefined
+        ? []
+        : ["infusionDuration applies to an iv-infusion Dataset only."]),
+      ...(onDoses.some((d) => (d ?? 0) > 0)
+        ? [
+            `The Dataset's DUR column gives infusion durations, but its doses are recorded as ${dataset.route ?? "having no route"}: import it again with the iv-infusion route, or without DUR.`,
+          ]
+        : []),
+    ];
+    return { durations: null, problems };
+  }
   if (durations === undefined) {
-    return infusionDuration === undefined
-      ? [
+    if (infusionDuration === undefined) {
+      return {
+        durations: null,
+        problems: [
           `An iv-infusion Dataset without a DUR column needs infusionDuration: each infusion's duration, in ${datasetUnits(dataset).time.symbol}.`,
-        ]
-      : [];
+        ],
+      };
+    }
+    return { durations: evid.map((e) => (e === 1 ? infusionDuration : null)), problems: [] };
   }
   if (infusionDuration !== undefined) {
-    return ["The Dataset gives each infusion's duration in DUR: leave infusionDuration out."];
+    return {
+      durations: null,
+      problems: ["The Dataset gives each infusion's duration in DUR: leave infusionDuration out."],
+    };
   }
-  const evid = dataset.values.EVID ?? [];
-  const missing = durations.filter((d, i) => evid[i] === 1 && (d ?? 0) <= 0).length;
-  return missing === 0
-    ? []
-    : [
-        `${String(missing)} dose ${missing === 1 ? "record has" : "records have"} no DUR above 0: import the Dataset again with every infusion's duration.`,
-      ];
+  const unknown = onDoses.filter((d) => (d ?? 0) <= 0).length;
+  if (unknown === 0) return { durations, problems: [] };
+  return {
+    durations: null,
+    problems: [
+      `${String(unknown)} dose ${unknown === 1 ? "record has" : "records have"} no DUR above 0, so how long the infusion ran is unknown: give it in the file's DUR column and import the Dataset again.`,
+    ],
+  };
 }
 
-/** Problems that only the Dataset's records show: missing covariates, BLQ records, infusions. */
+/** Problems that only the Dataset's records show: missing covariates and BLQ records. */
 function recordProblems(
   dataset: Dataset,
   columns: readonly string[],
-  {
-    blq,
-    infusionDuration,
-  }: { blq?: BlqHandling | undefined; infusionDuration?: number | undefined },
+  blq: BlqHandling | undefined,
 ): string[] {
   const problems: string[] = [];
   for (const column of columns) {
@@ -293,7 +313,6 @@ function recordProblems(
       );
     }
   }
-  problems.push(...infusionProblems(dataset, infusionDuration));
   return problems;
 }
 
@@ -346,14 +365,13 @@ function fitFiles(result: EngineResult): RunFile[] {
 }
 
 /**
- * The records R fits: the standard columns it reads and the covariates the
- * Model uses, and for infusions each dose's duration as DUR, from the
- * Dataset or infusionDuration.
+ * The records R fits: the standard columns it reads, the covariates the
+ * Model uses, and for infusions each dose's duration as DUR.
  */
 function fitRecords(
   dataset: Dataset,
   columns: readonly string[],
-  infusionDuration: number | undefined,
+  durations: readonly (number | null)[] | null,
 ) {
   const names = ["ID", "TIME", "DV", "AMT", "EVID", "MDV", "BLQ", "LLOQ", ...columns];
   const records = Object.fromEntries(
@@ -361,20 +379,14 @@ function fitRecords(
       .filter((name) => dataset.values[name] !== undefined)
       .map((name) => [name, dataset.values[name]]),
   );
-  if (dataset.route !== "iv-infusion") return records;
-  const evid = dataset.values.EVID ?? [];
-  const durations =
-    infusionDuration === undefined
-      ? dataset.values.DUR
-      : evid.map((e) => (e === 1 ? infusionDuration : null));
-  return { ...records, DUR: durations };
+  return durations === null ? records : { ...records, DUR: durations };
 }
 
 export const fitModel = defineTool({
   name: "fit-model",
   description:
     "Fit a Population PK Model, given as a Model Specification, to the Project's Dataset with nlmixr2 (FOCEi, or SAEM with a recorded seed). One to three compartments, first- or zero-order absorption with an optional lag (or none, for IV boluses and infusions, whose durations come from the DUR column or infusionDuration), linear or Michaelis–Menten elimination, exponential between-subject variability with optional correlations, power, linear, exponential or categorical covariate effects, and additive, proportional or combined residual error. Checks the Specification against the Dataset before fitting. Reports typical values with SE, RSE and 95% CI in the stated units, CV% and shrinkage, covariate effects, correlations, residual error, OFV, AIC and BIC, the covariance step and condition number, warnings and counts, the initial values used (with how each was derived), and each subject's individual parameters.",
-  version: "0.1.0",
+  version: "0.2.0",
   input,
   output,
   async execute(input, { project, r, signal }) {
@@ -392,7 +404,10 @@ export const fitModel = defineTool({
       units: symbols,
       covariates: covariateColumns(dataset),
     });
-    if (problems.length === 0) problems.push(...recordProblems(dataset, columns, input));
+    const infusions = infusionDurations(dataset, input.infusionDuration);
+    if (problems.length === 0) {
+      problems.push(...recordProblems(dataset, columns, input.blq), ...infusions.problems);
+    }
     if (problems.length > 0) {
       throw new Error(
         [
@@ -411,7 +426,7 @@ export const fitModel = defineTool({
     const raw = await r.call(
       "fit_model",
       {
-        data: fitRecords(dataset, columns, input.infusionDuration),
+        data: fitRecords(dataset, columns, infusions.durations),
         specification: spec,
         parameters,
         covariateColumns: columns,

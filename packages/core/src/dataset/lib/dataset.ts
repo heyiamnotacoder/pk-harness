@@ -449,8 +449,10 @@ export function buildDataset(table: Table, options: BuildDatasetOptions): Datase
   let values = read;
   const rowCount = table.rows.length;
   if (blqFound) units.set("BLQ", null);
-  if (blqFound || units.has("LLOQ")) units.set("LLOQ", units.get("DV") ?? null);
-  if (units.has("DUR")) units.set("DUR", units.get("TIME") ?? null);
+  if (blqFound) units.set("LLOQ", null);
+  for (const [name, sameAs] of Object.entries(UNIT_OF)) {
+    if (units.has(name)) units.set(name, units.get(sameAs) ?? null);
+  }
   if (options.dose !== undefined) {
     values.ID ??= Array<number | null>(rowCount).fill(1);
     values.AMT = Array<number | null>(rowCount).fill(0);

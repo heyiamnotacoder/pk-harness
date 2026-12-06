@@ -5,6 +5,7 @@ import {
   compareVersions,
   DEFAULT_R_PACKAGE_DIR,
   readRequirements,
+  type PackageGroup,
   type Requirements,
 } from "./requirements.ts";
 import type { CheckStatus, SetupAdvice, SetupCheck, SetupFix, SetupReport } from "./setup.ts";
@@ -128,41 +129,25 @@ function checkCompiler({ os, rigInstalled, r }: MachineState): Finding {
   };
 }
 
-/** The packages pkharness imports, one line each, and their dependencies as one line. */
+/** The packages pkharness imports, which every Tool needs, and their dependencies. */
 function checkPackages(
   { r }: MachineState,
   requirements: Requirements,
   compilerWorks: boolean,
 ): Finding {
   if (r.kind !== "present") return { checks: [] };
-  const installed = (name: string) => r.packages[name];
-  const checks: SetupCheck[] = [];
-  const problems: string[] = [];
-
-  for (const name of requirements.direct) {
-    const check = versionCheck(name, installed(name), requirements.pinned.get(name) ?? "");
-    checks.push(check);
-    if (check.status !== "found") problems.push(versionProblem(check, "pk-harness pins"));
-  }
-
-  const dependencies = dependencyCheck(
-    "Dependencies",
-    requirements.direct,
-    requirements.directDependencies,
-    requirements,
-    installed,
-    { required: true },
-  );
-  checks.push(dependencies.check);
-  if (dependencies.problem !== undefined) problems.push(dependencies.problem);
-
+  const { checks, problems } = checkGroup(requirements.core, requirements, r.packages, {
+    dependencyLine: "Dependencies",
+    required: true,
+  });
   if (problems.length === 0) return { checks };
-  const packages = [...requirements.direct, ...requirements.directDependencies];
   return {
     checks,
     advice: guidance.packagesNeeded(problems, requirements.lockfile, r.library),
     // Pinned versions may have to be built from source: wait for a working compiler.
-    fixes: compilerWorks ? [guidance.restoreFix(requirements.lockfile, r.library, packages)] : [],
+    fixes: compilerWorks
+      ? [guidance.restoreFix(requirements.lockfile, r.library, groupPackages(requirements.core))]
+      : [],
   };
 }
 
@@ -176,79 +161,78 @@ function checkFitting(
   requirements: Requirements,
   compilerWorks: boolean,
 ): Finding {
-  if (r.kind !== "present" || requirements.fitting.length === 0) return { checks: [] };
-  const optional = { required: false, neededFor: FITTING } as const;
-  const installed = (name: string) => r.packages[name];
-  const checks: SetupCheck[] = requirements.fitting.map((name) => ({
-    ...versionCheck(name, installed(name), requirements.pinned.get(name) ?? ""),
-    ...optional,
-  }));
-  const dependencies = dependencyCheck(
-    "Fitting dependencies",
-    requirements.fitting,
-    requirements.fittingDependencies,
-    requirements,
-    installed,
-    optional,
-  );
-  checks.push(dependencies.check);
-  const problems = [
-    ...checks
-      .slice(0, requirements.fitting.length)
-      .filter((check) => check.status !== "found")
-      .map((check) => versionProblem(check, "pk-harness pins")),
-    ...(dependencies.problem === undefined ? [] : [dependencies.problem]),
-  ];
+  const { fitting } = requirements;
+  if (r.kind !== "present" || fitting.packages.length === 0) return { checks: [] };
+  const { checks, problems } = checkGroup(fitting, requirements, r.packages, {
+    dependencyLine: "Fitting dependencies",
+    required: false,
+    neededFor: FITTING,
+  });
   if (problems.length === 0) return { checks };
-  const packages = [...requirements.fitting, ...requirements.fittingDependencies];
   return {
     checks,
     advice: guidance.fittingPackagesNeeded(
-      requirements.fitting,
+      fitting.packages,
       problems,
       requirements.lockfile,
       r.library,
     ),
     fixes: compilerWorks
-      ? [guidance.restoreFix(requirements.lockfile, r.library, packages, FITTING)]
+      ? [guidance.restoreFix(requirements.lockfile, r.library, groupPackages(fitting), FITTING)]
       : [],
   };
 }
 
-/** One line for a group of pinned dependencies, and what is wrong with them, if anything. */
-function dependencyCheck(
-  name: string,
-  dependents: readonly string[],
-  dependencies: readonly string[],
-  requirements: Requirements,
-  installed: (name: string) => string | undefined,
-  kind: Pick<SetupCheck, "required" | "neededFor">,
-): { check: SetupCheck; problem?: string } {
-  const differing = dependencies.filter((d) => installed(d) !== requirements.pinned.get(d));
+function groupPackages(group: PackageGroup): string[] {
+  return [...group.packages, ...group.dependencies];
+}
+
+/**
+ * A group's packages, one line each, and their dependencies as one line,
+ * with what is wrong with them.
+ */
+function checkGroup(
+  group: PackageGroup,
+  { pinned }: Requirements,
+  installed: Readonly<Record<string, string | undefined>>,
+  {
+    dependencyLine,
+    ...kind
+  }: { dependencyLine: string } & Pick<SetupCheck, "required" | "neededFor">,
+): { checks: SetupCheck[]; problems: string[] } {
+  const checks: SetupCheck[] = [];
+  const problems: string[] = [];
+  for (const name of group.packages) {
+    const check = { ...versionCheck(name, installed[name], pinned.get(name) ?? ""), ...kind };
+    checks.push(check);
+    if (check.status !== "found") problems.push(versionProblem(check, "pk-harness pins"));
+  }
+  const { dependencies } = group;
+  const differing = dependencies.filter((d) => installed[d] !== pinned.get(d));
   const n = dependencies.length;
   if (differing.length === 0) {
-    return {
-      check: {
-        name,
-        status: "found",
-        found: `${String(n)} pinned package${n === 1 ? "" : "s"}`,
-        ...kind,
-      },
-    };
+    checks.push({
+      name: dependencyLine,
+      status: "found",
+      found: `${String(n)} pinned package${n === 1 ? "" : "s"}`,
+      ...kind,
+    });
+    return { checks, problems };
   }
+  checks.push({
+    name: dependencyLine,
+    status: differing.some((d) => installed[d] === undefined) ? "missing" : "wrong-version",
+    found: `${String(differing.length)} of ${String(n)} differ from the lockfile`,
+    ...kind,
+  });
   const shown = differing
     .slice(0, SHOWN_DEPENDENCIES)
-    .map((d) => `${d} ${installed(d) ?? "missing"} (pinned ${requirements.pinned.get(d) ?? ""})`);
+    .map((d) => `${d} ${installed[d] ?? "missing"} (pinned ${pinned.get(d) ?? ""})`);
   const more = differing.length - shown.length;
-  return {
-    check: {
-      name,
-      status: differing.some((d) => installed(d) === undefined) ? "missing" : "wrong-version",
-      found: `${String(differing.length)} of ${String(n)} differ from the lockfile`,
-      ...kind,
-    },
-    problem: `${String(differing.length)} of the ${String(n)} packages that ${dependents.join(" and ")} depend on are missing or at other versions than the lockfile pins: ${shown.join(", ")}${more > 0 ? `, and ${String(more)} more` : ""}.`,
-  };
+  problems.push(
+    `${String(differing.length)} of the ${String(n)} packages that ${group.packages.join(" and ")} depend on are missing or at other versions than the lockfile pins: ${shown.join(", ")}${more > 0 ? `, and ${String(more)} more` : ""}.`,
+  );
+  return { checks, problems };
 }
 
 function checkEngine(
