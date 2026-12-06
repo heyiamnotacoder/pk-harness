@@ -17,7 +17,7 @@ import type { ProjectFile, RunDraft, RunFile, RunRecord } from "./run-record.ts"
 export interface RecordRunOptions {
   /** The standalone R script that reproduces the Run, saved as runs/<id>/reproduce.R. */
   readonly script?: string;
-  /** Files kept in the Run's own folder, runs/<id>/<name>. */
+  /** Files kept in the Run's own folder, runs/<id>/<name>, where a name may hold one folder. */
   readonly runFiles?: readonly RunFile[];
 }
 
@@ -49,26 +49,40 @@ export interface Project extends ProjectReader {
   saveFiles(files: readonly ProjectFile[], message: string): Promise<void>;
 }
 
-/** A Run file's name: plain, not hidden, and not the record's or the script's. */
+/** A plain file or folder name: not hidden, no separators. */
+const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 /**
- * Check the names of a Run's own files: plain file names, none of them the
- * record's or the script's, and no two the same once case is ignored (macOS
- * and Windows file systems would write them to one file).
+ * Check the names of a Run's own files: plain file names, or a plain folder
+ * and file name (a Candidate Model's files, "two-cmt/model.R"), none of them
+ * the record's or the script's, and no two the same once case is ignored
+ * (macOS and Windows file systems would write them to one file).
  */
 function checkRunFileNames(files: readonly RunFile[]): void {
   const reserved = Object.values(RUN_FILES).map((name) => name.toLowerCase());
   const seen = new Set<string>();
+  const folders = new Set<string>();
   for (const { name } of files) {
     const folded = name.toLowerCase();
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || reserved.includes(folded)) {
+    const parts = name.split("/");
+    if (
+      parts.length > 2 ||
+      !parts.every((part) => PLAIN_NAME.test(part)) ||
+      reserved.includes(folded.split("/")[0] ?? "")
+    ) {
       throw new ProjectError(
-        `"${name}" cannot be a Run's own file: give a plain file name other than ${Object.values(RUN_FILES).join(" and ")}.`,
+        `"${name}" cannot be a Run's own file: give a plain file name, or a folder and a file name such as two-cmt/model.R, other than ${Object.values(RUN_FILES).join(" and ")}.`,
       );
     }
     if (seen.has(folded)) {
       throw new ProjectError(`"${name}" is given twice as a Run's own file.`);
     }
     seen.add(folded);
+    if (parts.length === 2) folders.add(folded.split("/")[0] ?? "");
+  }
+  const clash = files.find(({ name }) => folders.has(name.toLowerCase()));
+  if (clash !== undefined) {
+    throw new ProjectError(`"${clash.name}" is both a file and a folder of the Run's own files.`);
   }
 }
 

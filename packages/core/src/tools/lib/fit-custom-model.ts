@@ -14,18 +14,15 @@ import { covariateColumns } from "../../dataset/index.ts";
 import { fittedModel } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
-  blqHandled,
-  estimationOf,
-  fitFiles,
-  fitRecords,
-  fitRunSummary,
-  fitSummary,
+  fitEstimation,
   fittingSettings,
-  fittingUnits,
-  optionalNumber,
+  fitUnits,
+  hasBlqRecords,
   recordProblems,
+  recordsWith,
   withSeedRule,
-} from "./fitting.ts";
+} from "./fit-request.ts";
+import { fitFiles, fitRunSummary, fitSummary, optionalNumber } from "./fit-result.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /** Longer than any model function a person or the Agent writes by hand. */
@@ -146,15 +143,15 @@ export const fitCustomModel = defineTool({
       throw refused("This Custom Model cannot be fitted to the Dataset:", problems);
     }
 
-    const units = fittingUnits(dataset);
-    const estimation = estimationOf(input);
+    const units = fitUnits(dataset);
+    const estimation = fitEstimation(input.estimation, input.seed);
     const raw = await r.call(
       "fit_custom_model",
       {
-        data: fitRecords(dataset, checked.columns),
+        data: recordsWith(dataset, checked.columns),
         code: input.model,
         columns: covariates,
-        units: units.r,
+        units,
         blq: input.blq ?? null,
         estimation,
       },
@@ -171,7 +168,7 @@ export const fitCustomModel = defineTool({
           basedOn: input.basedOn ?? null,
           datasetFingerprint: fingerprint,
           estimation,
-          blq: blqHandled(dataset, input.blq),
+          blq: hasBlqRecords(dataset) ? (input.blq ?? null) : null,
           objectiveFunction: result.objectiveFunction,
           aic: result.aic,
           bic: result.bic,
@@ -179,7 +176,11 @@ export const fitCustomModel = defineTool({
           subjects: result.counts.subjects,
           observations: result.counts.observations,
         },
-        units: units.model,
+        units: {
+          time: units.time,
+          concentration: units.concentration,
+          amount: units.doseBasis,
+        },
         parameters: result.parameters,
         randomEffects: result.randomEffects,
         correlations: result.correlations,
@@ -187,7 +188,7 @@ export const fitCustomModel = defineTool({
         counts: { censored: result.counts.censored, dropped: result.counts.dropped },
         individualParameters: result.individual,
       },
-      summary: fitRunSummary(input.estimation, "Custom Model", result),
+      summary: fitRunSummary(estimation, "Custom Model", result),
       datasetFingerprint: fingerprint,
       runFiles: fitFiles(result),
     };

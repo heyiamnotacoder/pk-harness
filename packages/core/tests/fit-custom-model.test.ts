@@ -17,7 +17,7 @@ import {
   type ToolRunner,
 } from "@pkh/core";
 import { relative } from "./nca-fixtures.ts";
-import { ORAL, simulate, TRANSIT, type Population } from "./fit-model-fixtures.ts";
+import { FIT_TIMEOUT_MS, ORAL, simulate, TRANSIT, type Population } from "./fit-model-fixtures.ts";
 
 const cache = await mkdtemp(join(tmpdir(), "pkh-model-cache-"));
 let runner: ToolRunner;
@@ -179,51 +179,56 @@ describe.runIf(inject("rAvailable"))("refusing a Custom Model before nlmixr2 see
   });
 });
 
-describe.runIf(inject("fitAvailable"))("fitting a Custom Model", () => {
-  test("recovers a transit-compartment Model and marks it custom", async () => {
-    const project = await oralProject(TRANSIT);
-    const run = await runner.run(project, "fit-custom-model", {
-      model: TRANSIT_MODEL,
-      label: "transit-3",
-      basedOn: "0002",
-    });
-    expect(run.status, run.error?.message).toBe("succeeded");
-    const output = run.output as FitCustomModelOutput;
-    const back = (name: string) => output.parameters.find((p) => p.name === name)?.backTransformed;
-    // 24 subjects with 30% and 20% variability: typical values within 15%.
-    expect(relative(back("tktr") ?? 0, 3)).toBeLessThan(0.15);
-    expect(relative(back("tcl") ?? 0, 5)).toBeLessThan(0.15);
-    expect(relative(back("tv") ?? 0, 50)).toBeLessThan(0.15);
-    expect(relative(back("prop.sd") ?? 0, 0.1)).toBeLessThan(0.25);
-    expect(output.parameters[0]).toMatchObject({
-      name: "tktr",
-      label: "Transit rate constant (1/h)",
-      fixed: false,
-    });
-    expect(output.randomEffects.map((e) => e.name)).toEqual(["eta.cl", "eta.v"]);
-    expect(output.fittedModel).toMatchObject({
-      label: "transit-3",
-      description: "Custom Model transit-3",
-      custom: true,
-      code: TRANSIT_MODEL,
-      basedOn: "0002",
-      estimation: { method: "focei", seed: null },
-      subjects: 24,
-      observations: 264,
-    });
-    expect(output.units).toEqual({ time: "h", concentration: "mg/L", amount: "mg" });
-    expect(Object.keys(output.individualParameters[0]?.values ?? {})).toEqual(["cl", "v"]);
-    expect(run.summary).toMatch(/^FOCEi fit of a Custom Model to 24 subjects: OFV /);
-    expect(run.runFiles).toContain(`runs/${run.id}/model.R`);
-    expect(await project.readText(`runs/${run.id}/model.R`)).toMatch(/A Custom Model/);
+describe.runIf(inject("fitAvailable"))(
+  "fitting a Custom Model",
+  { timeout: FIT_TIMEOUT_MS },
+  () => {
+    test("recovers a transit-compartment Model and marks it custom", async () => {
+      const project = await oralProject(TRANSIT);
+      const run = await runner.run(project, "fit-custom-model", {
+        model: TRANSIT_MODEL,
+        label: "transit-3",
+        basedOn: "0002",
+      });
+      expect(run.status, run.error?.message).toBe("succeeded");
+      const output = run.output as FitCustomModelOutput;
+      const back = (name: string) =>
+        output.parameters.find((p) => p.name === name)?.backTransformed;
+      // 24 subjects with 30% and 20% variability: typical values within 15%.
+      expect(relative(back("tktr") ?? 0, 3)).toBeLessThan(0.15);
+      expect(relative(back("tcl") ?? 0, 5)).toBeLessThan(0.15);
+      expect(relative(back("tv") ?? 0, 50)).toBeLessThan(0.15);
+      expect(relative(back("prop.sd") ?? 0, 0.1)).toBeLessThan(0.25);
+      expect(output.parameters[0]).toMatchObject({
+        name: "tktr",
+        label: "Transit rate constant (1/h)",
+        fixed: false,
+      });
+      expect(output.randomEffects.map((e) => e.name)).toEqual(["eta.cl", "eta.v"]);
+      expect(output.fittedModel).toMatchObject({
+        label: "transit-3",
+        description: "Custom Model transit-3",
+        custom: true,
+        code: TRANSIT_MODEL,
+        basedOn: "0002",
+        estimation: { method: "focei", seed: null },
+        subjects: 24,
+        observations: 264,
+      });
+      expect(output.units).toEqual({ time: "h", concentration: "mg/L", amount: "mg" });
+      expect(Object.keys(output.individualParameters[0]?.values ?? {})).toEqual(["cl", "v"]);
+      expect(run.summary).toMatch(/^FOCEi fit of a Custom Model to 24 subjects: OFV /);
+      expect(run.runFiles).toContain(`runs/${run.id}/model.R`);
+      expect(await project.readText(`runs/${run.id}/model.R`)).toMatch(/A Custom Model/);
 
-    // The Agent sees aggregates, the text and per-subject values, never a record's value.
-    const view = JSON.stringify(tools.get("fit-custom-model")?.agentView(output));
-    const predictions = (await project.readText(`runs/${run.id}/predictions.csv`)).split("\n");
-    for (const row of predictions.slice(1, 40)) {
-      for (const value of row.split(",").slice(2)) {
-        if (value !== "" && Number(value) !== 0) expect(view).not.toContain(value);
+      // The Agent sees aggregates, the text and per-subject values, never a record's value.
+      const view = JSON.stringify(tools.get("fit-custom-model")?.agentView(output));
+      const predictions = (await project.readText(`runs/${run.id}/predictions.csv`)).split("\n");
+      for (const row of predictions.slice(1, 40)) {
+        for (const value of row.split(",").slice(2)) {
+          if (value !== "" && Number(value) !== 0) expect(view).not.toContain(value);
+        }
       }
-    }
-  });
-});
+    });
+  },
+);

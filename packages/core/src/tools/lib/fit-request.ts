@@ -1,0 +1,227 @@
+/**
+ * What R fits, built the same way for every Tool that fits or rebuilds a
+ * Model (fit-model, fit-custom-model, fit-models, diagnose-model): the input
+ * that says how a Model is fitted, the checks that only the Dataset's records
+ * can answer, the records R reads, and each Specification's request: the
+ * Specification, the parameters its structure needs, the covariate columns it
+ * uses (renamed cov1, cov2, ... in R) and the units its parameters are fitted
+ * and reported in.
+ */
+import { z } from "zod";
+import { covariateColumns, datasetUnits, type Dataset } from "../../dataset/index.ts";
+import {
+  BLQ_HANDLING,
+  checkAgainstDataset,
+  ESTIMATION_METHODS,
+  modelReference,
+  modelParameters,
+  modelUnits,
+  type BlqHandling,
+  type EstimationMethod,
+  type ModelParameter,
+  type ModelSpecification,
+} from "../../model/index.ts";
+import { pkParameterUnits } from "../../units/index.ts";
+
+/** SAEM's seed when the input gives none, recorded with the fit. */
+export const DEFAULT_SEED = 1;
+
+/** The input fields of a fitting Tool that say how a Model is fitted, beside the Model itself. */
+export const fittingSettings = {
+  estimation: z
+    .enum(ESTIMATION_METHODS)
+    .default("focei")
+    .describe("focei (default) or saem, which is seeded so that a fit repeats exactly."),
+  seed: z
+    .number()
+    .int()
+    .optional()
+    .describe(`SAEM's random seed. Default: ${String(DEFAULT_SEED)}. Only with saem.`),
+  blq: z
+    .enum(BLQ_HANDLING)
+    .optional()
+    .describe(
+      "How records below the limit of quantification enter the fit: drop them (M1) or censor them at the LLOQ in the likelihood (M3). Required when the Dataset has BLQ records.",
+    ),
+  basedOn: modelReference
+    .optional()
+    .describe("The Model this one was derived from, as a Model reference such as 0007."),
+  timeLimitMinutes: z
+    .number()
+    .positive()
+    .max(24 * 60)
+    .default(60)
+    .describe("Stop the fit if it runs longer than this. Default: 60 minutes."),
+};
+
+/** A fitting Tool's input, refined so that a seed comes only with SAEM. */
+export function withSeedRule<
+  T extends z.ZodType<{ estimation: EstimationMethod; seed?: number | undefined }>,
+>(schema: T) {
+  return schema.refine((value) => value.seed === undefined || value.estimation === "saem", {
+    path: ["seed"],
+    error: "A seed applies to saem only.",
+  });
+}
+
+/** How R fits a Model: the estimation method and SAEM's seed (null for FOCEi). */
+export interface FitEstimation {
+  readonly method: EstimationMethod;
+  readonly seed: number | null;
+}
+
+/** The estimation an input asks for, with SAEM's default seed filled in. */
+export function fitEstimation(method: EstimationMethod, seed: number | undefined): FitEstimation {
+  return { method, seed: method === "saem" ? (seed ?? DEFAULT_SEED) : null };
+}
+
+/** The Dataset's units as R's fitting code reads them. */
+export interface FitUnits {
+  readonly time: string;
+  readonly concentration: string;
+  readonly dose: string;
+  /** The basis amounts are fitted in: the dose unit, or the molar or mass unit concentrations use. */
+  readonly doseBasis: string;
+}
+
+export function fitUnits(dataset: Dataset): FitUnits {
+  const units = datasetUnits(dataset);
+  return {
+    time: units.time.symbol,
+    concentration: units.concentration.symbol,
+    dose: units.dose.symbol,
+    doseBasis: pkParameterUnits(units).doseBasis.symbol,
+  };
+}
+
+/** One Model as R's fitting code takes it. */
+export interface ModelRequest {
+  readonly specification: ModelSpecification;
+  readonly parameters: readonly ModelParameter[];
+  /** The Dataset columns the covariate effects use, in order: cov1, cov2, ... in R. */
+  readonly covariateColumns: readonly string[];
+  /** Each parameter's unit in the Model. */
+  readonly modelUnits: Readonly<Partial<Record<ModelParameter, string>>>;
+  /** Each parameter's unit in the output: the unit its initial value was given in, else the Model's. */
+  readonly reportUnits: Readonly<Partial<Record<ModelParameter, string>>>;
+}
+
+export function modelRequest(dataset: Dataset, spec: ModelSpecification): ModelRequest {
+  const parameters = modelParameters(spec.structure);
+  const inModel = modelUnits(pkParameterUnits(datasetUnits(dataset)));
+  const perParameter = (unitOf: (name: ModelParameter) => string) =>
+    Object.fromEntries(parameters.map((name) => [name, unitOf(name)]));
+  return {
+    specification: spec,
+    parameters,
+    covariateColumns: usedColumns(spec),
+    modelUnits: perParameter((name) => inModel[name]),
+    reportUnits: perParameter((name) => spec.parameters[name]?.initial?.unit ?? inModel[name]),
+  };
+}
+
+/** The columns a Model's effects use, in the order they first appear. */
+function usedColumns(spec: ModelSpecification): string[] {
+  return [...new Set((spec.covariates ?? []).map((effect) => effect.column))];
+}
+
+/** Subjects with observations but no value of the column on any record. */
+function subjectsWithout(dataset: Dataset, column: string): number {
+  const ids = dataset.values.ID ?? [];
+  const evid = dataset.values.EVID ?? [];
+  const values = dataset.values[column] ?? [];
+  const observed = new Set<number | null>();
+  const known = new Set<number | null>();
+  ids.forEach((id, i) => {
+    if ((evid[i] ?? 0) === 0) observed.add(id);
+    if ((values[i] ?? null) !== null) known.add(id);
+  });
+  return [...observed].filter((id) => !known.has(id)).length;
+}
+
+/**
+ * Problems that only the Dataset's records show: covariate columns the Model
+ * uses missing for some subjects, BLQ records without a way to handle them,
+ * and infusions.
+ */
+export function recordProblems(
+  dataset: Dataset,
+  columns: readonly string[],
+  blq: BlqHandling | undefined,
+): string[] {
+  const problems: string[] = [];
+  for (const column of columns) {
+    const missing = subjectsWithout(dataset, column);
+    if (missing > 0) {
+      problems.push(
+        `${column} has no value for ${String(missing)} ${missing === 1 ? "subject" : "subjects"} with observations: fill them in and import the Dataset again, or leave the effect out.`,
+      );
+    }
+  }
+  const flags = dataset.values.BLQ ?? [];
+  const below = flags.filter((flag) => flag === 1).length;
+  if (below > 0 && blq === undefined) {
+    problems.push(
+      `The Dataset has ${String(below)} BLQ records: say how the fit handles them with blq, drop or censored.`,
+    );
+  }
+  if (blq === "censored") {
+    const lloq = dataset.values.LLOQ ?? [];
+    const unknown = flags.filter((flag, i) => flag === 1 && (lloq[i] ?? null) === null).length;
+    if (unknown > 0) {
+      problems.push(
+        `${String(unknown)} BLQ records have no LLOQ to censor them at: import the Dataset again giving the LLOQ, or drop them.`,
+      );
+    }
+  }
+  if (dataset.route === "iv-infusion") {
+    problems.push(
+      "pk-harness cannot fit infusions yet: a fit needs each infusion's duration, which a Dataset does not hold yet.",
+    );
+  }
+  return problems;
+}
+
+/**
+ * Why the Specification cannot be fitted to the Dataset, as sentences for
+ * the user and the Agent; empty when it can. The Specification is checked
+ * first, and the records only once it passes.
+ */
+export function fitProblems(
+  dataset: Dataset,
+  spec: ModelSpecification,
+  blq: BlqHandling | undefined,
+): string[] {
+  // Not fitUnits: deriving the dose basis throws for units checkAgainstDataset reports.
+  const units = datasetUnits(dataset);
+  const problems = checkAgainstDataset(spec, {
+    route: dataset.route,
+    units: {
+      time: units.time.symbol,
+      concentration: units.concentration.symbol,
+      dose: units.dose.symbol,
+    },
+    covariates: covariateColumns(dataset),
+  });
+  return problems.length > 0 ? problems : recordProblems(dataset, usedColumns(spec), blq);
+}
+
+/** True when the Dataset has records below the limit of quantification. */
+export function hasBlqRecords(dataset: Dataset): boolean {
+  return (dataset.values.BLQ ?? []).some((flag) => flag === 1);
+}
+
+/** The records R fits: the standard columns it reads and the covariates the Models use. */
+export function fitRecords(dataset: Dataset, models: readonly ModelRequest[]) {
+  return recordsWith(dataset, [...new Set(models.flatMap((model) => model.covariateColumns))]);
+}
+
+/** The standard columns R's fitting code reads, and these covariate columns. */
+export function recordsWith(dataset: Dataset, columns: readonly string[]) {
+  const names = ["ID", "TIME", "DV", "AMT", "EVID", "MDV", "BLQ", "LLOQ", ...columns];
+  return Object.fromEntries(
+    names
+      .filter((name) => dataset.values[name] !== undefined)
+      .map((name) => [name, dataset.values[name]]),
+  );
+}

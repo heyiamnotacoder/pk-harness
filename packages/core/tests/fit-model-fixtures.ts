@@ -7,6 +7,13 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+/**
+ * The time limit of a test that fits: a fit takes 5-25 s alone, and more
+ * while other test files fit Models on the same CPUs, more than the 30 s
+ * that tests starting R are given.
+ */
+export const FIT_TIMEOUT_MS = 120_000;
+
 /** A seeded uniform generator (mulberry32). */
 function uniform(seed: number): () => number {
   let state = seed >>> 0;

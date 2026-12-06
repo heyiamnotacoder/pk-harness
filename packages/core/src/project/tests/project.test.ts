@@ -131,9 +131,36 @@ describe("a Run's own files", () => {
     );
   });
 
+  test("may sit in one folder of their own, as a Candidate Model's do", async () => {
+    const project = await initProject(dir);
+    const run = await project.recordRun(draft, [], {
+      runFiles: [
+        { name: "one-cmt/model.R", content: "A\n" },
+        { name: "two-cmt/model.R", content: "B\n" },
+      ],
+    });
+    expect(run.runFiles).toEqual(["runs/0001/one-cmt/model.R", "runs/0001/two-cmt/model.R"]);
+    expect(await project.readText("runs/0001/two-cmt/model.R")).toBe("B\n");
+  });
+
   test("have plain names that are not the record's or the script's", async () => {
     const project = await initProject(dir);
-    for (const name of ["run.json", "Run.JSON", "REPRODUCE.r", "../x", "a/b", "", ".hidden"]) {
+    const names = [
+      "run.json",
+      "Run.JSON",
+      "REPRODUCE.r",
+      "../x",
+      "a/../b",
+      "a/b/c",
+      "run.json/model.R",
+      "Reproduce.R/x",
+      "/a",
+      "a/",
+      "",
+      ".hidden",
+      "a/.b",
+    ];
+    for (const name of names) {
       await expect(
         project.recordRun(draft, [], { runFiles: [{ name, content: "" }] }),
       ).rejects.toThrow(ProjectError);
@@ -149,6 +176,13 @@ describe("a Run's own files", () => {
     ];
     await expect(project.recordRun(draft, [], { runFiles })).rejects.toThrow(
       /"FIT.rds" is given twice/,
+    );
+    const clash = [
+      { name: "fit", content: "A\n" },
+      { name: "Fit/model.R", content: "B\n" },
+    ];
+    await expect(project.recordRun(draft, [], { runFiles: clash })).rejects.toThrow(
+      /"fit" is both a file and a folder/,
     );
     expect(await project.listRuns()).toEqual([]);
   });
