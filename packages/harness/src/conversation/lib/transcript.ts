@@ -10,6 +10,7 @@ import type {
   Message,
   NativeContent,
   ProviderKind,
+  ToolResult,
   ToolResultsMessage,
   Usage,
 } from "../../providers/index.ts";
@@ -32,6 +33,27 @@ export interface TranscriptHeader {
   readonly permissionMode: PermissionMode;
   /** The transcript this session was resumed from, whose conversation it starts with. */
   readonly resumedFrom: string | null;
+}
+
+/** A tool result as a transcript keeps it: its images by path alone, never their bytes. */
+export type RecordedToolResult = Omit<ToolResult, "images"> & {
+  readonly images?: readonly { readonly path: string }[];
+};
+
+/** A message as a transcript keeps it. */
+export type RecordedMessage =
+  | Exclude<Message, ToolResultsMessage>
+  | { readonly role: "tool_results"; readonly results: readonly RecordedToolResult[] };
+
+/** The message without its images' bytes, which stay in the Project's Run files. */
+function recorded(message: Message): RecordedMessage {
+  if (message.role !== "tool_results") return message;
+  return {
+    role: "tool_results",
+    results: message.results.map(({ images, ...result }) =>
+      images === undefined ? result : { ...result, images: images.map(({ path }) => ({ path })) },
+    ),
+  };
 }
 
 /** An event of the session, recorded as it was emitted: plain JSON with a `type`. */
@@ -64,7 +86,11 @@ export type TranscriptRecord =
       readonly id: string;
       readonly startedAt: string;
     } & TranscriptHeader)
-  | { readonly type: "message"; readonly message: Message; readonly languageModel?: string }
+  | {
+      readonly type: "message";
+      readonly message: RecordedMessage;
+      readonly languageModel?: string;
+    }
   | { readonly type: "event"; readonly event: RecordedEvent }
   | { readonly type: "compaction"; readonly summary: string; readonly kept: number }
   | {
@@ -136,7 +162,11 @@ export function startTranscript(
   return {
     id,
     message: (message, languageModel) => {
-      add({ type: "message", message, ...(languageModel === undefined ? {} : { languageModel }) });
+      add({
+        type: "message",
+        message: recorded(message),
+        ...(languageModel === undefined ? {} : { languageModel }),
+      });
     },
     event: (event) => {
       add({ type: "event", event });
@@ -278,7 +308,17 @@ const message: z.ZodType<Message> = z.discriminatedUnion("role", [
     .transform(({ native, ...turn }) => (native === undefined ? turn : { ...turn, native })),
   z.object({
     role: z.literal("tool_results"),
-    results: z.array(z.object({ callId: z.string(), content: z.string(), isError: z.boolean() })),
+    results: z.array(
+      z
+        .object({
+          callId: z.string(),
+          content: z.string(),
+          isError: z.boolean(),
+          images: z.array(z.object({ path: z.string() })).optional(),
+        })
+        // Images were kept by path only: a resumed session does not send them again.
+        .transform(({ callId, content, isError }) => ({ callId, content, isError })),
+    ),
   }),
 ]);
 

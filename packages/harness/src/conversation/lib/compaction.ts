@@ -9,13 +9,22 @@ export function contextTokens(usage: Usage): number {
   return usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens + usage.outputTokens;
 }
 
-/** A rough count, about four characters a token, for services that report no usage. */
+/** About what a language model counts for one plot image (Anthropic: width × height / 750). */
+const TOKENS_PER_IMAGE = 1500;
+
+/**
+ * A rough count, about four characters a token, for services that report no
+ * usage; an image counts as `TOKENS_PER_IMAGE`, not as its base64 text.
+ */
 export function estimateTokens(request: TurnRequest): number {
-  const characters =
-    request.system.length +
-    JSON.stringify(request.messages).length +
-    JSON.stringify(request.tools).length;
-  return Math.ceil(characters / 4);
+  let images = 0;
+  const messages = JSON.stringify(request.messages, (key, value: unknown) => {
+    if (key !== "images" || !Array.isArray(value)) return value;
+    images += value.length;
+    return undefined;
+  });
+  const characters = request.system.length + messages.length + JSON.stringify(request.tools).length;
+  return Math.ceil(characters / 4) + images * TOKENS_PER_IMAGE;
 }
 
 /** Whether a conversation of `tokens` is near a context window of `window`. */

@@ -7,6 +7,7 @@ import {
   collect,
   NCA_RESULT,
   noSavedCredentials,
+  PLOT,
   QUESTION,
 } from "./conversation.ts";
 
@@ -71,6 +72,38 @@ describe("OpenAI connection", () => {
       text: "Median Cmax across the 12 subjects is 8.6 mg/L.",
       stopReason: "end",
       usage: { inputTokens: 136, outputTokens: 18, cacheReadTokens: 384, cacheWriteTokens: 0 },
+    });
+  });
+
+  it("sends a Tool result's images in the function call output, each after its path", async () => {
+    const first = await openai("openai/tool-call");
+    const { turn: toolTurn } = await collect(first.connection.streamTurn(ask([QUESTION])));
+    const { recorded, connection } = await openai("openai/tool-result");
+    const callId = toolTurn.toolCalls[0]?.id ?? "";
+    expect(connection.info.imagesInToolResults).toBe(true);
+
+    await collect(
+      connection.streamTurn(
+        ask([
+          QUESTION,
+          toolTurn,
+          {
+            role: "tool_results",
+            results: [{ callId, content: NCA_RESULT, isError: false, images: [PLOT] }],
+          },
+        ]),
+      ),
+    );
+
+    const { input } = recorded.sent().body as { input: unknown[] };
+    expect(input.at(-1)).toEqual({
+      type: "function_call_output",
+      call_id: callId,
+      output: [
+        { type: "input_text", text: NCA_RESULT },
+        { type: "input_text", text: PLOT.path },
+        { type: "input_image", image_url: `data:image/png;base64,${PLOT.data}` },
+      ],
     });
   });
 

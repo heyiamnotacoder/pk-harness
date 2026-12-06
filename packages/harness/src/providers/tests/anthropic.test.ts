@@ -7,6 +7,7 @@ import {
   collect,
   NCA_RESULT,
   noSavedCredentials,
+  PLOT,
   QUESTION,
 } from "./conversation.ts";
 
@@ -75,6 +76,41 @@ describe("Anthropic connection", () => {
       stopReason: "end",
       usage: { inputTokens: 96, outputTokens: 19, cacheReadTokens: 2242, cacheWriteTokens: 0 },
     });
+  });
+
+  it("sends a Tool result's images as image blocks, each after its path", async () => {
+    const first = await anthropic("anthropic/tool-call");
+    const { turn: toolTurn } = await collect(first.connection.streamTurn(ask([QUESTION])));
+    const { recorded, connection } = await anthropic("anthropic/tool-result");
+    const callId = toolTurn.toolCalls[0]?.id ?? "";
+    expect(connection.info.imagesInToolResults).toBe(true);
+
+    await collect(
+      connection.streamTurn(
+        ask([
+          QUESTION,
+          toolTurn,
+          {
+            role: "tool_results",
+            results: [{ callId, content: NCA_RESULT, isError: false, images: [PLOT] }],
+          },
+        ]),
+      ),
+    );
+
+    const { messages } = recorded.sent().body as { messages: { content: unknown }[] };
+    expect(messages.at(-1)?.content).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: callId,
+        content: [
+          { type: "text", text: NCA_RESULT },
+          { type: "text", text: PLOT.path },
+          { type: "image", source: { type: "base64", media_type: "image/png", data: PLOT.data } },
+        ],
+        is_error: false,
+      },
+    ]);
   });
 
   it("reports a rate limit as a retryable ProviderError", async () => {

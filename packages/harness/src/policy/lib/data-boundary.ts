@@ -1,5 +1,5 @@
 // The data boundary (ADR-0002): the one place a Run becomes what the Agent sees.
-import type { RunRecord, ToolRegistry } from "@pkh/core";
+import type { DatasetOrigin, RunRecord, ToolRegistry } from "@pkh/core";
 
 /**
  * What the Agent is told about one Run: its id, Tool, status and summary with
@@ -45,4 +45,24 @@ export function runForAgent(run: RunRecord, tools: ToolRegistry): RunForAgent {
     summary: run.summary,
     result: tool.agentView(run.output),
   };
+}
+
+/**
+ * The Run's images the Agent may be shown, as paths in the Project: those its
+ * Tool's `agentImages` names among the files the Run kept, and only for a
+ * public or simulated Dataset. A patient-derived Dataset's plots, or those of
+ * a Project with no Dataset, are never shown: a plot is drawn from the records.
+ */
+export function imagesForAgent(
+  run: RunRecord,
+  tools: ToolRegistry,
+  datasetOrigin: DatasetOrigin | null,
+): readonly string[] {
+  if (datasetOrigin !== "public" && datasetOrigin !== "simulated") return [];
+  const tool = tools.get(run.tool.name);
+  if (tool === undefined || run.status !== "succeeded") return [];
+  return tool
+    .agentImages(run.output)
+    .map((name) => `runs/${run.id}/${name}`)
+    .filter((path) => run.runFiles.includes(path));
 }

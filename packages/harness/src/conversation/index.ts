@@ -14,6 +14,8 @@ export {
   TRANSCRIPT_FORMAT,
   TranscriptError,
   type RecordedEvent,
+  type RecordedMessage,
+  type RecordedToolResult,
   type StartTranscriptOptions,
   type Transcript,
   type TranscriptHeader,

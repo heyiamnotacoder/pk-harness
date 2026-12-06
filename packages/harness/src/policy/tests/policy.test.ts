@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import {
   decide,
+  imagesForAgent,
   permittedMode,
   runForAgent,
   type Decision,
@@ -21,7 +22,18 @@ const lookup = defineTool({
   execute: () => Promise.reject(new Error("not used")),
   agentView: ({ median }) => ({ median }),
 });
-const tools = createToolRegistry([lookup]);
+/** A Tool that draws plots, of which it lets the Agent see two. */
+const plot = defineTool({
+  name: "plot",
+  description: "Draws plots.",
+  version: "1.0.0",
+  input: z.object({}),
+  output: z.object({ shown: z.array(z.string()) }),
+  execute: () => Promise.reject(new Error("not used")),
+  agentView: () => ({}),
+  agentImages: ({ shown }) => shown,
+});
+const tools = createToolRegistry([lookup, plot]);
 
 function run(overrides: Partial<RunRecord>): RunRecord {
   return {
@@ -73,6 +85,33 @@ describe("runForAgent", () => {
 
   test("a Run of a Tool the registry does not hold is refused, not passed through", () => {
     expect(() => runForAgent(run({ tool: { name: "gone", version: "1" } }), tools)).toThrow(/gone/);
+  });
+});
+
+describe("imagesForAgent", () => {
+  const plotted = run({
+    id: "0008",
+    tool: { name: "plot", version: "1.0.0" },
+    output: { shown: ["vpc.png", "residuals.png"] },
+    runFiles: ["runs/0008/vpc.png", "runs/0008/residuals.png", "runs/0008/individual-fits.png"],
+  });
+  const paths = ["runs/0008/vpc.png", "runs/0008/residuals.png"];
+
+  test.each<[DatasetOrigin | null, readonly string[]]>([
+    ["public", paths],
+    ["simulated", paths],
+    ["patient-derived", []],
+    [null, []],
+  ])("for a %s Dataset, the Tool's images are %j", (origin, expected) => {
+    expect(imagesForAgent(plotted, tools, origin)).toEqual(expected);
+  });
+
+  test("only images the Run kept, of a Run that succeeded, of a Tool that shows images", () => {
+    const missing = run({ ...plotted, runFiles: ["runs/0008/vpc.png"] });
+    expect(imagesForAgent(missing, tools, "public")).toEqual(["runs/0008/vpc.png"]);
+    const failed = run({ ...plotted, status: "failed", error: { message: "R stopped" } });
+    expect(imagesForAgent(failed, tools, "public")).toEqual([]);
+    expect(imagesForAgent(run({ output: { median: 1, rows: [] } }), tools, "public")).toEqual([]);
   });
 });
 

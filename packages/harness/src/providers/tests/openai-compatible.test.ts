@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { connect } from "../index.ts";
 import { cassette } from "./cassette.ts";
-import { apiKeyEnv, ask, collect, noSavedCredentials, QUESTION } from "./conversation.ts";
+import { apiKeyEnv, ask, collect, noSavedCredentials, PLOT, QUESTION } from "./conversation.ts";
 
 async function ollama(tape: string) {
   const recorded = await cassette(tape);
@@ -24,6 +24,7 @@ describe("OpenAI-compatible connection", () => {
       toolUse: "weak",
       price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: null,
+      imagesInToolResults: false,
     });
   });
 
@@ -70,6 +71,8 @@ describe("OpenAI-compatible connection", () => {
                   callId: "call_b9k2xq7d",
                   content: 'Dataset "theophylline" is not in this Project.',
                   isError: true,
+                  // Chat Completions' tool messages are text: the image is left out.
+                  images: [PLOT],
                 },
               ],
             },
