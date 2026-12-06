@@ -39,10 +39,14 @@ subjects_per_page <- 12L
 #'   names the plots to return as PNG too.
 #' @noRd
 diagnose_model <- function(params) {
+  # The fit's model.R names the covariates cov1, cov2, ... as its data does.
+  covariates <- sprintf("cov%d", seq_along(unlist(params$covariateColumns)))
+  inspected <- inspect_custom_model(params$modelCode, covariates)
+  if (length(inspected$refusals) > 0L) stop(custom_refusal_message(inspected$refusals), call. = FALSE)
   require_fitting()
-  prepared <- fit_data(params, params$specification$structure)
+  prepared <- specification_data(params, params$specification$structure)
   vpc <- params$vpc
-  fit <- evaluate_model(params$modelCode, prepared$frame, vpc)
+  fit <- evaluate_model(custom_model_function(inspected$body), prepared$frame, vpc)
   table <- as.data.frame(fit)
   table$ID <- as.numeric(as.character(table$ID))
   censored <- if (is.null(table$CENS)) rep(FALSE, nrow(table)) else table$CENS != 0
@@ -76,8 +80,9 @@ diagnose_model <- function(params) {
   list(summary = summary, plots = rasterise(plots, unlist(params$rasterise)))
 }
 
-evaluate_model <- function(code, frame, vpc) {
-  model <- eval(parse(text = code), envir = baseenv())
+# The fitted Model at its final estimates, from the function made from
+# model.R's checked tree (ADR-0007): the file is never evaluated.
+evaluate_model <- function(model, frame, vpc) {
   control <- nlmixr2est::foceiControl(print = 0, maxOuterIterations = 0L, covMethod = "")
   table <- nlmixr2est::tableControl(npde = TRUE, nsim = vpc$simulations, seed = vpc$seed)
   tryCatch(
