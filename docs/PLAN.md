@@ -14,7 +14,7 @@ How version 1 gets built: the work units, what each one covers, and what it wait
 
 ## Tracking
 
-M1-0 is pull request #13. The other milestone 1 units are GitHub issues (#3–#12, and #37 split from #6), milestone 2's are #14 and #18–#28, and milestone 3's are #54–#62; a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). Each ticket's blockers are GitHub issue dependencies. A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
+M1-0 is pull request #13. The other milestone 1 units are GitHub issues (#3–#12, and #37 split from #6), milestone 2's are #14 and #18–#28, milestone 3's are #54–#62, and milestone 6's are #74–#76; a later unit gets an issue from its milestone's spec unit, or from its own thread when it starts before the spec (M2-1). Each ticket's blockers are GitHub issue dependencies. A unit's state is its issue: closed when its PR merges. Keep this file to scope and order, not status, so parallel threads do not conflict on it.
 
 ## Milestone 1: PK core from the command line
 
@@ -90,10 +90,12 @@ Spec: issue #54, which adds the core module `model` to ARCHITECTURE.md and the C
 
 ## Milestone 6: covariate search
 
-| Unit | Scope | Waits for |
-|---|---|---|
-| **M6-1** Stepwise covariate search | Milestone 6 spec, then the `covariate-search` Tool: forward inclusion p < 0.05, backward elimination p < 0.01, every step in the Model History (D41). | M3-3 |
-| **M6-2** Covariate proposals | The Agent proposes plausible covariates with reasons, checked against the literature, the user approves the list (D40, D41). | M6-1, M2-6 |
+Spec: issue #74, opened by M6-1 (a small milestone, so the spec is its first unit's opening step); it records the design in ARCHITECTURE.md ("What milestone 6 adds"). Tickets exist for both units.
+
+| Unit | Issue | Scope | Waits for |
+|---|---|---|---|
+| **M6-1** Stepwise covariate search | #75 | Milestone 6 spec, then the `covariate-search` Tool: forward inclusion p < 0.05, backward elimination p < 0.01, each step's Models fitted in parallel, every Model in the Model History (D41); `pkh covariates`. | M3-3, M3-5 |
+| **M6-2** Covariate proposals | #76 | The covariate Playbook: the Agent proposes plausible covariates with reasons, checked against the literature it knows, disagreements to the user (D40); the harness asks the user to approve every `covariate-search` call, showing its preview (D41). | M6-1, M2-6 |
 
 ## Finishing version 1
 

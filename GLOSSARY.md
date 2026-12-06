@@ -106,6 +106,10 @@ _Avoid_: model code, model file
 One of several Models fitted side by side in a single Run, to be compared before one is chosen.
 _Avoid_: variant, trial model
 
+**Covariate search**:
+Stepwise covariate modelling as one Tool Run: covariate effects are added to a base Model one at a time while a likelihood-ratio test supports them (forward inclusion), then removed one at a time while the stricter test no longer does (backward elimination). Every Model it fits is a Candidate Model of that Run in the Model History.
+_Avoid_: SCM run, covariate screening, automated model selection
+
 **Custom Model**:
 A Model written directly in the engine's own model language because its structure falls outside what a Model Specification can express. Always flagged in reports.
 
