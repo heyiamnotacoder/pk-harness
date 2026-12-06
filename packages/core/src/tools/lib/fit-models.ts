@@ -15,26 +15,19 @@ import {
   modelSpecification,
   type ModelSpecification,
 } from "../../model/index.ts";
-import type { RunFile } from "../../project/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
-  fitEstimation,
+  cannotFit,
+  estimationName,
+  fitCallOptions,
+  fitContext,
+  fitParams,
   fitProblems,
-  fitRecords,
   fitSettings,
-  fitUnits,
-  hasBlqRecords,
   modelRequest,
   withSeedOnlyForSaem,
 } from "./fit-request.ts";
-import {
-  engineResult,
-  fitFiles,
-  fitOutput,
-  fitOutputOf,
-  type EngineResult,
-  type FitContext,
-} from "./fit-result.ts";
+import { engineResult, fitFiles, fitOutput, fitOutputOf } from "./fit-result.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /** Candidates in one call: more would only queue behind the machine's cores. */
@@ -82,7 +75,13 @@ const input = withSeedOnlyForSaem(
 /** What R returns for each candidate, in the order they were given. */
 const engineOutcomes = z.array(
   z.discriminatedUnion("status", [
-    z.object({ name: z.string(), status: z.literal("succeeded"), result: engineResult }),
+    z.object({
+      name: z.string(),
+      status: z.literal("succeeded"),
+      result: engineResult,
+      /** AIC above the lowest of the Run's candidates, computed in R; null without an AIC. */
+      deltaAic: z.number().nullable(),
+    }),
     z.object({ name: z.string(), status: z.literal("failed"), error: z.string() }),
   ]),
 );
@@ -122,19 +121,21 @@ export type FitModelsOutput = z.output<typeof output>;
 type Candidates = FitModelsOutput["candidates"];
 type ComparisonRow = z.output<typeof comparisonRow>;
 
+/** One fitted or failed candidate, with what the comparison needs from R and the input. */
+interface Fitted {
+  readonly candidate: Candidates[number];
+  readonly spec: ModelSpecification;
+  readonly deltaAic: number | null;
+}
+
 /** The candidates side by side, lowest AIC first; those without one, then failed ones, last. */
-function comparison(candidates: Candidates, specs: ReadonlyMap<string, ModelSpecification>) {
-  const aics = candidates.flatMap((c) =>
-    c.status === "succeeded" && c.fittedModel.aic !== null ? [c.fittedModel.aic] : [],
-  );
-  const lowest = aics.length === 0 ? null : Math.min(...aics);
-  const rows = candidates.map((c): ComparisonRow => {
-    const description = describeModel(specs.get(c.name) ?? never(c.name));
+function comparison(fitted: readonly Fitted[]): ComparisonRow[] {
+  const rows = fitted.map(({ candidate: c, spec, deltaAic }): ComparisonRow => {
+    const common = { name: c.name, description: describeModel(spec) };
     if (c.status === "failed") {
       return {
-        name: c.name,
+        ...common,
         status: "failed",
-        description,
         objectiveFunction: null,
         aic: null,
         bic: null,
@@ -146,13 +147,12 @@ function comparison(candidates: Candidates, specs: ReadonlyMap<string, ModelSpec
     }
     const { objectiveFunction, aic, bic, estimatedParameters } = c.fittedModel;
     return {
-      name: c.name,
+      ...common,
       status: "succeeded",
-      description,
       objectiveFunction,
       aic,
       bic,
-      deltaAic: aic === null || lowest === null ? null : aic - lowest,
+      deltaAic,
       estimatedParameters,
       covarianceStep: c.convergence.covarianceStep,
       conditionNumber: c.convergence.conditionNumber,
@@ -162,9 +162,8 @@ function comparison(candidates: Candidates, specs: ReadonlyMap<string, ModelSpec
   return rows.sort((a, b) => rank(a) - rank(b) || (a.aic ?? 0) - (b.aic ?? 0));
 }
 
-function never(name: string): never {
-  throw new Error(`R answered for a Candidate Model that was not asked for: ${name}.`);
-}
+const unanswered = () =>
+  new Error("R did not answer for the Candidate Models it was given, in their order.");
 
 export const fitModels = defineTool({
   name: "fit-models",
@@ -179,62 +178,50 @@ export const fitModels = defineTool({
       const problems = fitProblems(dataset, model, input.blq);
       return problems.length === 0
         ? []
-        : [
-            `Candidate Model ${name} cannot be fitted to the Dataset:`,
-            ...problems.map((p) => `- ${p}`),
-          ];
+        : [cannotFit(`Candidate Model ${name} cannot be fitted to the Dataset:`, problems).message];
     });
     if (refused.length > 0) throw new Error(refused.join("\n"));
 
-    const units = fitUnits(dataset);
+    const context = fitContext(dataset, fingerprint, input);
     const requests = input.candidates.map(({ model }) => modelRequest(dataset, model));
-    const estimation = fitEstimation(input.estimation, input.seed);
     const raw = await r.call(
       "fit_models",
       {
-        data: fitRecords(dataset, requests),
-        units,
-        blq: input.blq ?? null,
-        estimation,
+        ...fitParams(dataset, context, input, requests),
         candidates: input.candidates.map(({ name }, index) => ({ name, ...requests[index] })),
       },
-      { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
+      fitCallOptions(input, signal),
     );
     const outcomes = engineOutcomes.parse(raw);
-    const specs = new Map(input.candidates.map(({ name, model }) => [name, model]));
-    const context: FitContext = {
-      basedOn: input.basedOn ?? null,
-      datasetFingerprint: fingerprint,
-      estimation,
-      blq: hasBlqRecords(dataset) ? (input.blq ?? null) : null,
-      units,
-    };
-    const runFiles: RunFile[] = [];
-    const candidates: Candidates = outcomes.map((outcome) => {
-      if (outcome.status === "failed") return outcome;
-      const result: EngineResult = outcome.result;
-      runFiles.push(...fitFiles(result, outcome.name));
-      const spec = specs.get(outcome.name) ?? never(outcome.name);
-      return { name: outcome.name, status: "succeeded", ...fitOutputOf(spec, result, context) };
+    if (outcomes.length !== input.candidates.length) throw unanswered();
+    const fitted = input.candidates.map(({ name, model: spec }, index): Fitted => {
+      const outcome = outcomes[index];
+      if (outcome?.name !== name) throw unanswered();
+      return outcome.status === "failed"
+        ? { candidate: outcome, spec, deltaAic: null }
+        : {
+            candidate: { name, status: "succeeded", ...fitOutputOf(spec, outcome.result, context) },
+            spec,
+            deltaAic: outcome.deltaAic,
+          };
     });
-    const fitted = candidates.filter((c) => c.status === "succeeded");
-    if (fitted.length === 0) {
-      throw new Error(
-        [
-          "No Candidate Model could be fitted:",
-          ...candidates.map((c) => `- ${c.name}: ${c.status === "failed" ? c.error : ""}`),
-        ].join("\n"),
+    const candidates = fitted.map(({ candidate }) => candidate);
+    const succeeded = candidates.filter((c) => c.status === "succeeded").length;
+    if (succeeded === 0) {
+      throw cannotFit(
+        "No Candidate Model could be fitted:",
+        candidates.map((c) => `${c.name}: ${c.status === "failed" ? c.error : ""}`),
       );
     }
-    const table = comparison(candidates, specs);
-    const best = table[0];
-    const method = input.estimation === "saem" ? "SAEM" : "FOCEi";
-    const lowest = best?.aic === null || best === undefined ? "" : `; lowest AIC: ${best.name}`;
+    const table = comparison(fitted);
+    const best = table[0]?.aic === null ? undefined : table[0];
     return {
       output: { candidates, comparison: table },
-      summary: `${method}: ${String(fitted.length)} of ${String(candidates.length)} Candidate Models fitted${lowest}`,
+      summary: `${estimationName(input.estimation)}: ${String(succeeded)} of ${String(candidates.length)} Candidate Models fitted${best === undefined ? "" : `; lowest AIC: ${best.name}`}`,
       datasetFingerprint: fingerprint,
-      runFiles,
+      runFiles: outcomes.flatMap((outcome) =>
+        outcome.status === "succeeded" ? fitFiles(outcome.result, outcome.name) : [],
+      ),
     };
   },
   // Each candidate's view is fit-model's: aggregates and per-subject

@@ -12,10 +12,13 @@
 # The fitting settings every candidate shares.
 shared_fit_settings <- c("data", "units", "blq", "estimation")
 
-# How many candidates are fitted at once: one per candidate, at most one per core.
+# How many candidates are fitted at once: one per candidate, at most one per
+# core this process may use (its CPU affinity, where the system tells).
 fit_workers <- function(candidates) {
   cores <- parallel::detectCores()
   if (is.na(cores) || cores < 1L) cores <- 1L
+  allowed <- tryCatch(length(parallel::mcaffinity()), error = function(e) 0L)
+  if (allowed > 0L) cores <- min(cores, allowed)
   as.integer(max(1L, min(candidates, cores)))
 }
 
@@ -29,13 +32,12 @@ fit_cluster_kind <- function() {
 
 # One candidate's fit, never an error: what fit_model returned, or why it failed.
 fit_candidate <- function(request) {
-  # One thread per worker: the workers already use the cores, and a forked
-  # process must not start the OpenMP threads its parent may have.
-  rxode2::setRxThreads(1L)
-  tryCatch(
-    list(status = "succeeded", result = fit_model(request)),
-    error = function(e) list(status = "failed", error = conditionMessage(e))
-  )
+  tryCatch({
+    # One thread per worker: the workers already use the cores, and a forked
+    # process must not start the OpenMP threads its parent may have.
+    rxode2::setRxThreads(1L)
+    list(status = "succeeded", result = fit_model(request))
+  }, error = function(e) list(status = "failed", error = conditionMessage(e)))
 }
 
 # What a worker returned, or a failure when the worker itself stopped.
@@ -46,21 +48,37 @@ candidate_outcome <- function(outcome) {
   list(status = "failed", error = "The R process fitting this candidate stopped unexpectedly.")
 }
 
+# Silent: whatever a worker prints must not reach Node, which reads this
+# process's stdout as the protocol.
 fit_forked <- function(requests, workers) {
-  parallel::mclapply(requests, fit_candidate, mc.cores = workers, mc.preschedule = FALSE)
+  parallel::mclapply(requests, fit_candidate, mc.cores = workers, mc.preschedule = FALSE, mc.silent = TRUE)
 }
 
 fit_psock <- function(requests, workers) {
   cluster <- parallel::makePSOCKcluster(workers)
   on.exit(parallel::stopCluster(cluster), add = TRUE)
-  # The engine's functions, from pkharness's namespace or, in a standalone
-  # script, from the script's own environment.
+  # The engine's code and constants, from pkharness's namespace or, in a
+  # standalone script, from the script's own environment.
   home <- environment(fit_candidate)
-  functions <- Filter(function(name) is.function(get(name, envir = home)), ls(home))
-  parallel::clusterExport(cluster, functions, envir = home)
+  parallel::clusterExport(cluster, ls(home), envir = home)
   worker <- function(request) fit_candidate(request)
   environment(worker) <- globalenv()
-  parallel::clusterApplyLB(cluster, requests, worker)
+  # A worker process that stops takes the cluster with it: every candidate
+  # is then reported failed with the reason.
+  tryCatch(
+    parallel::clusterApplyLB(cluster, requests, worker),
+    error = function(e) lapply(requests, function(request) NULL)
+  )
+}
+
+# How much each candidate's AIC is above the lowest; NULL without an AIC.
+delta_aic <- function(outcomes) {
+  aic <- vapply(outcomes, function(o) {
+    value <- if (identical(o$status, "succeeded")) o$result$aic else NULL
+    if (is.null(value)) NA_real_ else value
+  }, 0)
+  if (all(is.na(aic))) return(rep(list(NULL), length(outcomes)))
+  lapply(aic - min(aic, na.rm = TRUE), function(d) if (is.na(d)) NULL else d)
 }
 
 #' Fit Candidate Models in parallel.
@@ -68,7 +86,8 @@ fit_psock <- function(requests, workers) {
 #' @param params list(data, units, blq, estimation, candidates = list of
 #'   list(name, specification, parameters, covariateColumns, modelUnits,
 #'   reportUnits)).
-#' @return One list(name, status, result or error) per candidate, in order.
+#' @return One list(name, status, result and deltaAic, or error) per
+#'   candidate, in order.
 #' @noRd
 fit_models <- function(params) {
   require_fitting()
@@ -83,6 +102,8 @@ fit_models <- function(params) {
   } else {
     fit_forked(requests, workers)
   }
-  Map(function(candidate, outcome) c(list(name = candidate$name), candidate_outcome(outcome)),
-      candidates, outcomes, USE.NAMES = FALSE)
+  outcomes <- lapply(outcomes, candidate_outcome)
+  Map(function(candidate, outcome, delta) {
+    c(list(name = candidate$name), outcome, if (identical(outcome$status, "succeeded")) list(deltaAic = delta))
+  }, candidates, outcomes, delta_aic(outcomes), USE.NAMES = FALSE)
 }

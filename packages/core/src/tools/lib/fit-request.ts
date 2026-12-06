@@ -77,6 +77,72 @@ export function fitEstimation(method: EstimationMethod, seed: number | undefined
   return { method, seed: method === "saem" ? (seed ?? DEFAULT_SEED) : null };
 }
 
+/** A fitting Tool's input settings (`fitSettings`), once parsed. */
+export interface FitSettings {
+  readonly estimation: EstimationMethod;
+  readonly seed?: number | undefined;
+  readonly blq?: BlqHandling | undefined;
+  readonly basedOn?: string | undefined;
+  readonly timeLimitMinutes: number;
+}
+
+/** How Models were fitted, which each FittedModel summary records. */
+export interface FitContext {
+  readonly basedOn: string | null;
+  readonly datasetFingerprint: string;
+  readonly estimation: FitEstimation;
+  /** How BLQ records were handled; null when the Dataset has none. */
+  readonly blq: BlqHandling | null;
+  readonly units: FitUnits;
+}
+
+export function fitContext(
+  dataset: Dataset,
+  fingerprint: string,
+  settings: FitSettings,
+): FitContext {
+  return {
+    basedOn: settings.basedOn ?? null,
+    datasetFingerprint: fingerprint,
+    estimation: fitEstimation(settings.estimation, settings.seed),
+    blq: hasBlqRecords(dataset) ? (settings.blq ?? null) : null,
+    units: fitUnits(dataset),
+  };
+}
+
+/** What R's fitting methods take besides the Models: the records and how to fit them. */
+export function fitParams(
+  dataset: Dataset,
+  context: FitContext,
+  settings: FitSettings,
+  models: readonly ModelRequest[],
+) {
+  return {
+    data: fitRecords(dataset, models),
+    units: context.units,
+    blq: settings.blq ?? null,
+    estimation: context.estimation,
+  };
+}
+
+/** The R call's time limit, and its cancellation. */
+export function fitCallOptions(settings: FitSettings, signal: AbortSignal | undefined) {
+  return {
+    timeoutMs: settings.timeLimitMinutes * 60_000,
+    ...(signal === undefined ? {} : { signal }),
+  };
+}
+
+/** The estimation method as people write it. */
+export function estimationName(method: EstimationMethod): string {
+  return method === "saem" ? "SAEM" : "FOCEi";
+}
+
+/** Why a Model cannot be fitted, as an error under a heading. */
+export function cannotFit(heading: string, problems: readonly string[]): Error {
+  return new Error([heading, ...problems.map((p) => `- ${p}`)].join("\n"));
+}
+
 /** The Dataset's units as R's fitting code reads them. */
 export interface FitUnits {
   readonly time: string;

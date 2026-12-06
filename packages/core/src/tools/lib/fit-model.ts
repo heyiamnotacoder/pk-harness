@@ -11,11 +11,12 @@ import { z } from "zod";
 import { describeStructure, modelSpecification } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
-  fitEstimation,
+  cannotFit,
+  estimationName,
+  fitCallOptions,
+  fitContext,
+  fitParams,
   fitProblems,
-  fitRecords,
-  fitUnits,
-  hasBlqRecords,
   fitSettings,
   modelRequest,
   withSeedOnlyForSaem,
@@ -49,41 +50,21 @@ export const fitModel = defineTool({
     const spec = input.model;
     const problems = fitProblems(dataset, spec, input.blq);
     if (problems.length > 0) {
-      throw new Error(
-        [
-          "This Specification cannot be fitted to the Dataset:",
-          ...problems.map((p) => `- ${p}`),
-        ].join("\n"),
-      );
+      throw cannotFit("This Specification cannot be fitted to the Dataset:", problems);
     }
-
-    const units = fitUnits(dataset);
+    const context = fitContext(dataset, fingerprint, input);
     const request = modelRequest(dataset, spec);
-    const estimation = fitEstimation(input.estimation, input.seed);
     const raw = await r.call(
       "fit_model",
-      {
-        data: fitRecords(dataset, [request]),
-        ...request,
-        units,
-        blq: input.blq ?? null,
-        estimation,
-      },
-      { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
+      { ...fitParams(dataset, context, input, [request]), ...request },
+      fitCallOptions(input, signal),
     );
     const result = engineResult.parse(raw);
     const ofv =
       result.objectiveFunction === null ? "no OFV" : `OFV ${result.objectiveFunction.toFixed(2)}`;
-    const method = input.estimation === "saem" ? "SAEM" : "FOCEi";
     return {
-      output: fitOutputOf(spec, result, {
-        basedOn: input.basedOn ?? null,
-        datasetFingerprint: fingerprint,
-        estimation,
-        blq: hasBlqRecords(dataset) ? (input.blq ?? null) : null,
-        units,
-      }),
-      summary: `${method} fit of a ${describeStructure(spec.structure)} to ${String(result.counts.subjects)} subjects: ${ofv}`,
+      output: fitOutputOf(spec, result, context),
+      summary: `${estimationName(input.estimation)} fit of a ${describeStructure(spec.structure)} to ${String(result.counts.subjects)} subjects: ${ofv}`,
       datasetFingerprint: fingerprint,
       runFiles: fitFiles(result),
     };

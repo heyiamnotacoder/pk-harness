@@ -17,7 +17,7 @@ import {
   type ModelSpecification,
 } from "../../model/index.ts";
 import type { RunFile } from "../../project/index.ts";
-import type { FitEstimation, FitUnits } from "./fit-request.ts";
+import type { FitContext } from "./fit-request.ts";
 
 /** A number the fit may not give, such as an SE when the covariance step failed. */
 const optionalNumber = z.number().nullable();
@@ -204,16 +204,6 @@ export function fitFiles(result: EngineResult, folder: string | null = null): Ru
       : [{ name: name(MODEL_FILES.covariance), content: result.covariance }]),
     { name: name(MODEL_FILES.predictions), content: result.predictions },
   ];
-}
-
-/** How a Specification was fitted, which the FittedModel summary records. */
-export interface FitContext {
-  readonly basedOn: string | null;
-  readonly datasetFingerprint: string;
-  readonly estimation: FitEstimation;
-  /** How BLQ records were handled; null when the Dataset has none. */
-  readonly blq: FitOutput["fittedModel"]["blq"];
-  readonly units: FitUnits;
 }
 
 /** The output for one Specification from what R returned for it. */
