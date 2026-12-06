@@ -117,7 +117,9 @@ function formatRerun(report: RerunReport): string {
 /** `pkh rerun <run>`: repeat a Run and say whether it reproduces exactly. Exit code 1 if not. */
 export async function rerunRun(args: readonly string[], io: CliIo): Promise<number> {
   const id = runIdOf("rerun", args);
-  const report = await withRunner(io, (project, runner) => runner.rerun(project, id));
+  const report = await withRunner(io, (project, runner, signal) =>
+    runner.rerun(project, id, { signal }),
+  );
   io.stdout(formatRerun(report));
   return report.matches ? 0 : 1;
 }

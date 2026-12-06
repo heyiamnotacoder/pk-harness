@@ -244,7 +244,9 @@ function parseReportOptions(args: readonly string[]): { run: string } {
 
 async function runTool(toolName: string, input: unknown, io: CliIo): Promise<number> {
   return report(
-    await withRunner(io, (project, runner) => runner.run(project, toolName, input)),
+    await withRunner(io, (project, runner, signal) =>
+      runner.run(project, toolName, input, { signal }),
+    ),
     io,
   );
 }

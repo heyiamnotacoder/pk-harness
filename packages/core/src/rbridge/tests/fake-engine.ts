@@ -6,9 +6,12 @@
 //   crash  → exits without answering
 //   noisy  → prints a stray line on stdout before answering
 //   pid    → returns its process id
+//   worker → starts a process of its own, as R's forked workers are, writes
+//            its id to the file FAKE_ENGINE_WORKERS names, and never answers
 // FAKE_ENGINE_START=fail makes it exit before sending "ready"; =slow makes it
 // wait 10 s before sending it.
 // FAKE_ENGINE_STARTS=<file> makes it append its process id to that file as it starts.
+import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -52,5 +55,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "pid":
       send({ id, result: process.pid });
       break;
+    case "worker": {
+      const worker = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+        stdio: "ignore",
+      });
+      appendFileSync(process.env.FAKE_ENGINE_WORKERS ?? "", `${String(worker.pid)}\n`);
+      break;
+    }
   }
 });

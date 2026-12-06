@@ -71,6 +71,24 @@ export function withSeedRule<
   });
 }
 
+/** The fitting settings of a Tool's input (`fittingSettings`), once parsed. */
+export interface FittingSettings {
+  readonly estimation: EstimationMethod;
+  readonly seed?: number | undefined;
+  readonly blq?: BlqHandling | undefined;
+  readonly infusionDuration?: number | undefined;
+  readonly basedOn?: string | undefined;
+  readonly timeLimitMinutes: number;
+}
+
+/** A fit's R call options: the input's time limit, and the Run's cancellation. */
+export function fitCallOptions(settings: FittingSettings, signal: AbortSignal | undefined) {
+  return {
+    timeoutMs: settings.timeLimitMinutes * 60_000,
+    ...(signal === undefined ? {} : { signal }),
+  };
+}
+
 /** How R fits a Model: the estimation method and SAEM's seed (null for FOCEi). */
 export interface FitEstimation {
   readonly method: EstimationMethod;

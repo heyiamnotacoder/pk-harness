@@ -50,12 +50,19 @@ function openBrowser(url: string): void {
   child.unref();
 }
 
+/** The first Ctrl-C cancels what is running; the listener is then gone, so a second one stops pk-harness. */
+function onInterrupt(cancel: () => void): () => void {
+  process.once("SIGINT", cancel);
+  return () => process.removeListener("SIGINT", cancel);
+}
+
 process.exitCode = await runCli(process.argv.slice(2), {
   cwd: process.cwd(),
   stdout: (text) => process.stdout.write(text),
   stderr: (text) => process.stderr.write(text),
   readSecret,
   openBrowser,
+  onInterrupt,
   ...(process.stdin.isTTY ? { confirm, ask } : {}),
   ...(process.stdin.isTTY && process.stdout.isTTY
     ? { terminal: { stdin: process.stdin, stdout: process.stdout } }
