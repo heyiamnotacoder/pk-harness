@@ -20,20 +20,14 @@ fit_custom_model <- function(params) {
   if (length(inspected$refusals) > 0L) stop(custom_refusal_message(inspected$refusals), call. = FALSE)
   require_fitting()
   prepared <- fit_data(params, stats::setNames(inspected$columns, inspected$columns))
-  frame <- prepared$frame
-  # A duration or rate the model assigns applies to every dose (RATE -2 or -1).
+  # A duration or rate the model assigns applies to every dose.
   if ("dur" %in% inspected$properties) {
-    frame$RATE <- ifelse(frame$EVID == 1, -2, 0)
+    prepared$frame <- with_modelled_doses(prepared$frame, "duration")
   } else if ("rate" %in% inspected$properties) {
-    frame$RATE <- ifelse(frame$EVID == 1, -1, 0)
+    prepared$frame <- with_modelled_doses(prepared$frame, "rate")
   }
-  fit <- run_fit(custom_model_function(inspected$body), frame, params$estimation)
+  fit <- run_fit(custom_model_function(inspected$body), prepared$frame, params$estimation)
   custom_fit_results(fit, inspected, params, prepared)
-}
-
-custom_refusal_message <- function(refusals) {
-  lines <- vapply(refusals, function(r) sprintf("- line %d: %s", r$line, r$reason), "")
-  paste(c("This Custom Model cannot be fitted:", lines), collapse = "\n")
 }
 
 custom_fit_results <- function(fit, inspected, params, counts) {
@@ -45,6 +39,7 @@ custom_fit_results <- function(fit, inspected, params, counts) {
     r <- rows[rows$name == name, , drop = FALSE]
     value <- function(column) if (nrow(r) == 1L) finite_or_null(r[[column]]) else NULL
     cv <- value("cv")
+    rse <- value("rse")
     list(
       name = name,
       label = if (is.na(thetas$label[[i]])) NULL else thetas$label[[i]],
@@ -52,7 +47,7 @@ custom_fit_results <- function(fit, inspected, params, counts) {
       backTransformed = value("back"),
       fixed = isTRUE(thetas$fix[[i]]),
       se = value("se"),
-      rse = if (is.null(value("rse"))) NULL else abs(value("rse")),
+      rse = if (is.null(rse)) NULL else abs(rse),
       ciLower = value("lower"),
       ciUpper = value("upper"),
       variability = if (is.null(cv)) NULL else list(cv = cv, shrinkage = value("shrinkage"))
@@ -62,40 +57,40 @@ custom_fit_results <- function(fit, inspected, params, counts) {
   etas <- ini[!is.na(ini$neta1), , drop = FALSE]
   variances <- etas[etas$neta1 == etas$neta2, , drop = FALSE]
   shrinkage <- fit$shrink
-  random_effects <- lapply(variances$name, function(name) {
-    shrunk <- if (!is.null(shrinkage) && name %in% names(shrinkage) && "sd shrinkage (%)" %in% rownames(shrinkage)) {
-      finite_or_null(shrinkage["sd shrinkage (%)", name])
-    } else NULL
+  shrunk <- function(name) {
+    if (is.null(shrinkage) || !(name %in% names(shrinkage)) || !("sd shrinkage (%)" %in% rownames(shrinkage))) {
+      return(NULL)
+    }
+    finite_or_null(shrinkage["sd shrinkage (%)", name])
+  }
+  random_effects <- lapply(seq_len(nrow(variances)), function(i) {
     list(
-      name = name,
-      variance = finite_or_null(variances$est[variances$name == name]),
-      fixed = isTRUE(variances$fix[variances$name == name]),
-      shrinkage = shrunk
+      name = variances$name[[i]],
+      variance = finite_or_null(variances$est[[i]]),
+      fixed = isTRUE(variances$fix[[i]]),
+      shrinkage = shrunk(variances$name[[i]])
     )
   })
-  omega <- fit$omega
   pairs <- etas[etas$neta1 != etas$neta2, , drop = FALSE]
   correlations <- lapply(seq_len(nrow(pairs)), function(i) {
     a <- variances$name[variances$neta1 == pairs$neta1[[i]]]
     b <- variances$name[variances$neta1 == pairs$neta2[[i]]]
-    list(randomEffects = list(a, b), correlation = omega[a, b] / sqrt(omega[a, a] * omega[b, b]))
+    list(randomEffects = list(a, b), correlation = eta_correlation(fit$omega, a, b))
   })
 
   table <- fit_table(fit)
-  first <- which(!duplicated(table$ID))
-  values <- intersect(inspected$individual, names(table))
-  at <- function(column, i) finite_or_null(table[[column]][[i]])
-  individual <- lapply(first, function(i) {
-    list(
-      id = table$ID[[i]],
-      values = stats::setNames(lapply(values, at, i = i), values),
-      randomEffects = stats::setNames(lapply(variances$name, at, i = i), variances$name)
-    )
+  ids <- first_values(table, "ID")
+  values <- first_values(table, intersect(inspected$individual, names(table)))
+  random <- first_values(table, variances$name)
+  individual <- lapply(seq_along(ids), function(k) {
+    list(id = ids[[k]]$ID, values = values[[k]], randomEffects = random[[k]])
   })
 
+  dose <- inspected$doseCompartment
   header <- c(
     "# A Custom Model: written in nlmixr2's model language, checked against",
-    "# pk-harness's allow-list, not built from a Model Specification."
+    "# pk-harness's allow-list, not built from a Model Specification.",
+    if (!is.null(dose)) sprintf("# Doses enter %s, the first compartment the model defines.", dose)
   )
   c(
     list(
@@ -103,6 +98,7 @@ custom_fit_results <- function(fit, inspected, params, counts) {
       randomEffects = random_effects,
       correlations = correlations,
       individual = individual,
+      doseCompartment = dose,
       modelCode = fitted_code(fit, params, header)
     ),
     fit_summary(fit, table, counts)

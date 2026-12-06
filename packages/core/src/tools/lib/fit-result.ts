@@ -12,6 +12,7 @@ import {
   describeModel,
   fittedModel,
   MODEL_FILES,
+  type FittedModel,
   MODEL_PARAMETERS,
   modelSpecification,
   type ModelSpecification,
@@ -234,6 +235,46 @@ export interface FitContext {
   readonly units: FitUnits;
 }
 
+/** What a FittedModel summary says of the Model itself, beside how it was fitted. */
+export interface ModelIdentity {
+  readonly label: string | null;
+  readonly description: string;
+  readonly custom: boolean;
+  /** A Custom Model's text. */
+  readonly code?: string;
+}
+
+/** The FittedModel summary of a fit, from the Model, how it was fitted and what R returned. */
+export function fittedModelOf(
+  model: ModelIdentity,
+  result: FitSummary,
+  context: FitContext,
+): FittedModel {
+  return {
+    ...model,
+    basedOn: context.basedOn,
+    datasetFingerprint: context.datasetFingerprint,
+    estimation: context.estimation,
+    blq: context.blq,
+    objectiveFunction: result.objectiveFunction,
+    aic: result.aic,
+    bic: result.bic,
+    estimatedParameters: result.estimatedParameters,
+    subjects: result.counts.subjects,
+    observations: result.counts.observations,
+  };
+}
+
+/** The units a Model was fitted in, as a fit's output states them. */
+export function fittedUnits(units: FitUnits) {
+  return { time: units.time, concentration: units.concentration, amount: units.doseBasis };
+}
+
+/** BLQ records censored or dropped, as a fit's output states them. */
+export function blqCounts(result: FitSummary) {
+  return { censored: result.counts.censored, dropped: result.counts.dropped };
+}
+
 /** The output for one Specification from what R returned for it. */
 export function fitOutputOf(
   spec: ModelSpecification,
@@ -241,34 +282,20 @@ export function fitOutputOf(
   context: FitContext,
 ): FitOutput {
   return {
-    fittedModel: {
-      label: spec.label ?? null,
-      description: describeModel(spec),
-      custom: false,
-      basedOn: context.basedOn,
-      datasetFingerprint: context.datasetFingerprint,
-      estimation: context.estimation,
-      blq: context.blq,
-      objectiveFunction: result.objectiveFunction,
-      aic: result.aic,
-      bic: result.bic,
-      estimatedParameters: result.estimatedParameters,
-      subjects: result.counts.subjects,
-      observations: result.counts.observations,
-    },
+    fittedModel: fittedModelOf(
+      { label: spec.label ?? null, description: describeModel(spec), custom: false },
+      result,
+      context,
+    ),
     specification: asFitted(spec, result.initialValues),
-    units: {
-      time: context.units.time,
-      concentration: context.units.concentration,
-      amount: context.units.doseBasis,
-    },
+    units: fittedUnits(context.units),
     initialValues: result.initialValues,
     parameters: result.parameters,
     covariateEffects: result.covariateEffects,
     correlations: result.correlations,
     residualError: result.residualError,
     convergence: result.convergence,
-    counts: { censored: result.counts.censored, dropped: result.counts.dropped },
+    counts: blqCounts(result),
     individualParameters: result.individual,
   };
 }

@@ -79,9 +79,29 @@ specification_data <- function(params, structure) {
   prepared <- fit_data(params, stats::setNames(columns, sprintf("cov%d", seq_along(columns))))
   frame <- prepared$frame
   frame$CMT <- ifelse(frame$EVID == 1, dose_compartment(structure), "cp")
-  if (identical(structure$absorption, "zero-order")) frame$RATE <- ifelse(frame$EVID == 1, -2, 0)
+  if (identical(structure$absorption, "zero-order")) frame <- with_modelled_doses(frame, "duration")
   prepared$frame <- frame
   prepared
+}
+
+# Doses whose duration (RATE = -2) or rate (RATE = -1) the model gives.
+with_modelled_doses <- function(frame, modelled = c("duration", "rate")) {
+  rate <- if (match.arg(modelled) == "duration") -2 else -1
+  frame$RATE <- ifelse(frame$EVID == 1, rate, 0)
+  frame
+}
+
+# The correlation of two random effects in the fitted variance matrix.
+eta_correlation <- function(omega, a, b) omega[a, b] / sqrt(omega[a, a] * omega[b, b])
+
+# Each subject's values of these columns of the fit, from its first record.
+first_values <- function(table, columns) {
+  rows <- which(!duplicated(table$ID))
+  lapply(rows, function(i) {
+    stats::setNames(lapply(columns, function(column) {
+      if (is.null(table[[column]])) NULL else finite_or_null(table[[column]][[i]])
+    }), columns)
+  })
 }
 
 # A covariate's records with no value take the subject's value before them, or
@@ -318,21 +338,22 @@ fit_results <- function(fit, resolved, params, counts) {
   correlations <- lapply(resolved$model$correlations, function(pair) {
     a <- eta_name(pair[[1]])
     b <- eta_name(pair[[2]])
-    list(parameters = pair, correlation = omega[a, b] / sqrt(omega[a, a] * omega[b, b]))
+    list(parameters = pair, correlation = eta_correlation(omega, a, b))
   })
 
   table <- fit_table(fit)
-  first <- !duplicated(table$ID)
-  at <- function(column, i) if (is.null(table[[column]])) NULL else finite_or_null(table[[column]][[i]])
   with_variability <- names(resolved$model$variances)
-  individual <- lapply(which(first), function(i) {
+  ids <- first_values(table, "ID")
+  values <- first_values(table, unname(value_names[unlist(params$parameters)]))
+  etas <- first_values(table, vapply(with_variability, eta_name, ""))
+  individual <- lapply(seq_along(ids), function(k) {
     list(
-      id = table$ID[[i]],
+      id = ids[[k]]$ID,
       values = stats::setNames(lapply(params$parameters, function(p) {
-        value <- at(value_names[[p]], i)
+        value <- values[[k]][[value_names[[p]]]]
         if (is.null(value)) NULL else convert_unit(value, model_units[[p]], report_units[[p]])
       }), params$parameters),
-      randomEffects = stats::setNames(lapply(with_variability, function(p) at(eta_name(p), i)), with_variability)
+      randomEffects = stats::setNames(unname(etas[[k]]), with_variability)
     )
   })
 

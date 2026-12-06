@@ -10,7 +10,7 @@
  * predictions.
  */
 import { z } from "zod";
-import { covariateColumns } from "../../dataset/index.ts";
+import { covariateColumns, type Dataset } from "../../dataset/index.ts";
 import { fittedModel } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
@@ -21,8 +21,17 @@ import {
   recordProblems,
   recordsWith,
   withSeedRule,
+  type FitUnits,
 } from "./fit-request.ts";
-import { fitFiles, fitRunSummary, fitSummary, optionalNumber } from "./fit-result.ts";
+import {
+  blqCounts,
+  fitFiles,
+  fitRunSummary,
+  fitSummary,
+  fittedModelOf,
+  fittedUnits,
+  optionalNumber,
+} from "./fit-result.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /** Longer than any model function a person or the Agent writes by hand. */
@@ -50,12 +59,13 @@ const input = withSeedRule(
 );
 
 const check = z.object({
-  refusals: z.array(z.object({ line: z.number().int(), reason: z.string() })),
+  /** Every refusal with its line and reason, as one message; null when the text passed. */
+  refused: z.string().nullable(),
   /** The Dataset's covariate columns the model names. */
   columns: z.array(z.string()),
 });
 
-const engineResult = fitSummary.extend({
+const customEngineResult = fitSummary.extend({
   parameters: z.array(
     z.object({
       name: z.string(),
@@ -88,6 +98,7 @@ const engineResult = fitSummary.extend({
       randomEffects: z.record(z.string(), optionalNumber),
     }),
   ),
+  doseCompartment: z.string().nullable(),
 });
 
 const output = z.object({
@@ -95,28 +106,39 @@ const output = z.object({
   fittedModel,
   /** Time, concentration and dose basis the Model was fitted in: concentration = amount / volume. */
   units: z.object({ time: z.string(), concentration: z.string(), amount: z.string() }),
+  /** The compartment doses enter, the first state the model defines; null for a model without states (linCmt()). */
+  doseCompartment: customEngineResult.shape.doseCompartment,
   /**
    * Every θ by its name in the text, with its label: `estimate` on the scale
    * it is estimated on, with SE and RSE%; `backTransformed` and the 95% CI as
    * nlmixr2 back-transforms them (exponentiated for a θ in exp(θ + η));
    * variability: CV% and shrinkage (SD-based, %) of its random effect.
    */
-  parameters: engineResult.shape.parameters,
+  parameters: customEngineResult.shape.parameters,
   /** Each random effect's variance (ω²) and shrinkage (SD-based, %). */
-  randomEffects: engineResult.shape.randomEffects,
-  correlations: engineResult.shape.correlations,
+  randomEffects: customEngineResult.shape.randomEffects,
+  correlations: customEngineResult.shape.correlations,
   convergence: fitSummary.shape.convergence,
   /** BLQ records censored or dropped. */
   counts: z.object({ censored: z.number().int(), dropped: z.number().int() }),
-  /** Each subject's values of the model's variables that have a random effect, and its random effects (pseudonymous IDs). */
-  individualParameters: engineResult.shape.individual,
+  /**
+   * Each subject's values of the model's variables computed from θ and η
+   * alone (not from Dataset columns, so that they carry no Dataset value),
+   * and its random effects, under pseudonymous IDs.
+   */
+  individualParameters: customEngineResult.shape.individual,
 });
 
 /** The output of the fit-custom-model Tool. */
 export type FitCustomModelOutput = z.output<typeof output>;
 
-function refused(heading: string, problems: readonly string[]): Error {
-  return new Error([heading, ...problems.map((p) => `- ${p}`)].join("\n"));
+/** The Dataset's units as R fits in them, or why a Model cannot be fitted in them. */
+function unitsOf(dataset: Dataset): FitUnits | string {
+  try {
+    return fitUnits(dataset);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 export const fitCustomModel = defineTool({
@@ -132,18 +154,21 @@ export const fitCustomModel = defineTool({
     const checked = check.parse(
       await r.call("check_custom_model", { code: input.model, columns: covariates }),
     );
-    if (checked.refusals.length > 0) {
-      throw refused(
-        "This Custom Model cannot be fitted:",
-        checked.refusals.map(({ line, reason }) => `line ${String(line)}: ${reason}`),
+    if (checked.refused !== null) throw new Error(checked.refused);
+    const units = unitsOf(dataset);
+    const problems = [
+      ...(typeof units === "string" ? [units] : []),
+      ...recordProblems(dataset, checked.columns, input.blq),
+    ];
+    if (typeof units === "string" || problems.length > 0) {
+      throw new Error(
+        [
+          "This Custom Model cannot be fitted to the Dataset:",
+          ...problems.map((p) => `- ${p}`),
+        ].join("\n"),
       );
     }
-    const problems = recordProblems(dataset, checked.columns, input.blq);
-    if (problems.length > 0) {
-      throw refused("This Custom Model cannot be fitted to the Dataset:", problems);
-    }
 
-    const units = fitUnits(dataset);
     const estimation = fitEstimation(input.estimation, input.seed);
     const raw = await r.call(
       "fit_custom_model",
@@ -151,41 +176,39 @@ export const fitCustomModel = defineTool({
         data: recordsWith(dataset, checked.columns),
         code: input.model,
         columns: covariates,
-        units,
+        units: units,
         blq: input.blq ?? null,
         estimation,
       },
       { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
     );
-    const result = engineResult.parse(raw);
+    const result = customEngineResult.parse(raw);
+    const context = {
+      basedOn: input.basedOn ?? null,
+      datasetFingerprint: fingerprint,
+      estimation,
+      blq: hasBlqRecords(dataset) ? (input.blq ?? null) : null,
+      units: units,
+    };
     return {
       output: {
-        fittedModel: {
-          label: input.label ?? null,
-          description: input.label === undefined ? "Custom Model" : `Custom Model ${input.label}`,
-          custom: true,
-          code: input.model,
-          basedOn: input.basedOn ?? null,
-          datasetFingerprint: fingerprint,
-          estimation,
-          blq: hasBlqRecords(dataset) ? (input.blq ?? null) : null,
-          objectiveFunction: result.objectiveFunction,
-          aic: result.aic,
-          bic: result.bic,
-          estimatedParameters: result.estimatedParameters,
-          subjects: result.counts.subjects,
-          observations: result.counts.observations,
-        },
-        units: {
-          time: units.time,
-          concentration: units.concentration,
-          amount: units.doseBasis,
-        },
+        fittedModel: fittedModelOf(
+          {
+            label: input.label ?? null,
+            description: input.label === undefined ? "Custom Model" : `Custom Model ${input.label}`,
+            custom: true,
+            code: input.model,
+          },
+          result,
+          context,
+        ),
+        units: fittedUnits(context.units),
+        doseCompartment: result.doseCompartment,
         parameters: result.parameters,
         randomEffects: result.randomEffects,
         correlations: result.correlations,
         convergence: result.convergence,
-        counts: { censored: result.counts.censored, dropped: result.counts.dropped },
+        counts: blqCounts(result),
         individualParameters: result.individual,
       },
       summary: fitRunSummary(estimation, "Custom Model", result),

@@ -87,6 +87,20 @@ describe.runIf(inject("rAvailable"))("refusing a Custom Model before nlmixr2 see
     ["$", withLine("x <- a$b"), 5, "`$` takes a part of an R object"],
     ["@", withLine("x <- a@b"), 5, "`@` takes a slot of an R object"],
     ["backticks", withLine("x <- `exp`(a)"), 5, "Backticks (`) are not allowed"],
+    // A string in a call's place is parsed as a name: refused from the tree all the same.
+    [
+      '"::" by name',
+      withLine('x <- "::"(base, system)("ls")'),
+      5,
+      "`::` reaches into an R package",
+    ],
+    ['"$" by name', withLine('x <- "$"(a, b)'), 5, "`$` takes a part of an R object"],
+    [
+      "a string as a function name",
+      withLine('x <- "exp"(a)'),
+      5,
+      "A string is allowed only as the text of label()",
+    ],
     [
       "a string outside label()",
       withLine('x <- "text"'),
@@ -149,6 +163,7 @@ describe.runIf(inject("rAvailable"))("refusing a Custom Model before nlmixr2 see
       [
         "This Custom Model cannot be fitted:",
         "- line 4: `::` reaches into an R package; a Custom Model may only use nlmixr2's model language.",
+        "- line 5: A string is allowed only as the text of label() in ini().",
         "- line 5: system() is not a function a Custom Model may call.",
       ].join("\n"),
     );
@@ -173,9 +188,9 @@ describe.runIf(inject("rAvailable"))("refusing a Custom Model before nlmixr2 see
     const { stdout } = await promisify(execFile)("Rscript", [
       "--no-echo",
       "-e",
-      `cat(jsonlite::toJSON(pkharness:::check_custom_model(list(code = ${JSON.stringify(TRANSIT_MODEL)}, columns = list("WT", "HT"))), auto_unbox = TRUE))`,
+      `cat(jsonlite::toJSON(pkharness:::check_custom_model(list(code = ${JSON.stringify(TRANSIT_MODEL)}, columns = list("WT", "HT"))), auto_unbox = TRUE, null = "null"))`,
     ]);
-    expect(JSON.parse(stdout)).toEqual({ refusals: [], columns: ["WT"] });
+    expect(JSON.parse(stdout)).toEqual({ refused: null, columns: ["WT"] });
   });
 });
 
@@ -216,7 +231,20 @@ describe.runIf(inject("fitAvailable"))(
         observations: 264,
       });
       expect(output.units).toEqual({ time: "h", concentration: "mg/L", amount: "mg" });
-      expect(Object.keys(output.individualParameters[0]?.values ?? {})).toEqual(["cl", "v"]);
+      // cl is computed from WT, so its per-subject values would carry the
+      // Dataset's weights: only v, from θ and η alone, is given (ADR-0002).
+      expect(Object.keys(output.individualParameters[0]?.values ?? {})).toEqual(["v"]);
+      expect(Object.keys(output.individualParameters[0]?.randomEffects ?? {})).toEqual([
+        "eta.cl",
+        "eta.v",
+      ]);
+      expect(output.doseCompartment).toBe("depot");
+      // Between-subject variability, simulated with SDs 0.3 and 0.2 (CV 30.7%
+      // and 20.2%), is less certain with 24 subjects: within 30%.
+      const cv = (name: string) =>
+        output.parameters.find((p) => p.name === name)?.variability?.cv ?? 0;
+      expect(relative(cv("tcl"), 100 * Math.sqrt(Math.exp(0.3 ** 2) - 1))).toBeLessThan(0.3);
+      expect(relative(cv("tv"), 100 * Math.sqrt(Math.exp(0.2 ** 2) - 1))).toBeLessThan(0.3);
       expect(run.summary).toMatch(/^FOCEi fit of a Custom Model to 24 subjects: OFV /);
       expect(run.runFiles).toContain(`runs/${run.id}/model.R`);
       expect(await project.readText(`runs/${run.id}/model.R`)).toMatch(/A Custom Model/);

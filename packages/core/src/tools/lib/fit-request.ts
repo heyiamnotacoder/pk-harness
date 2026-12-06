@@ -154,7 +154,7 @@ export function recordProblems(
     const missing = subjectsWithout(dataset, column);
     if (missing > 0) {
       problems.push(
-        `${column} has no value for ${String(missing)} ${missing === 1 ? "subject" : "subjects"} with observations: fill them in and import the Dataset again, or leave the effect out.`,
+        `${column} has no value for ${String(missing)} ${missing === 1 ? "subject" : "subjects"} with observations: fill them in and import the Dataset again, or leave the column out of the Model.`,
       );
     }
   }
