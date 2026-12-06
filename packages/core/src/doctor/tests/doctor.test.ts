@@ -11,7 +11,11 @@ import {
   type SetupReport,
 } from "../index.ts";
 
-/** A pkharness source folder pinning jsonlite 2.0.0, PKNCA 0.12.1 and dplyr 1.1.4. */
+/**
+ * A pkharness source folder pinning jsonlite 2.0.0, PKNCA 0.12.1 and its
+ * dependency dplyr 1.1.4, and for Model fitting nlmixr2est 7.2.1, rxode2
+ * 5.1.8 and their own dependency lotri 1.0.5.
+ */
 const rPackageDir = fileURLToPath(new URL("fixtures/r/", import.meta.url));
 
 const complete: Record<string, string | undefined> = {
@@ -20,6 +24,9 @@ const complete: Record<string, string | undefined> = {
   dplyr: "1.1.4",
   renv: "1.3.1",
   pkharness: "0.1.0",
+  nlmixr2est: "7.2.1",
+  rxode2: "5.1.8",
+  lotri: "1.0.5",
 };
 
 interface FakeOptions {
@@ -81,23 +88,38 @@ test("a complete setup is ready, and checking it twice changes nothing", async (
     { name: "Dependencies", status: "found", found: "1 pinned package", required: true },
     { name: "pkharness", status: "found", found: "0.1.0", expected: "0.1.0", required: true },
   ]);
+  const fitting = { required: false, neededFor: "Model fitting" };
+  expect(first.checks.filter((c) => !c.required)).toEqual([
+    { name: "nlmixr2est", status: "found", found: "7.2.1", expected: "7.2.1", ...fitting },
+    { name: "rxode2", status: "found", found: "5.1.8", expected: "5.1.8", ...fitting },
+    { name: "Fitting dependencies", status: "found", found: "1 pinned package", ...fitting },
+  ]);
 });
 
-test("packages needed only by later milestones are informational", async () => {
-  const report = await checkSetup({
-    machine: fakeMachine({ packages: { rxode2: "3.0.0" } }),
-    rPackageDir,
+test("Model fitting's packages are optional, and installed on their own when asked", async () => {
+  const machine = fakeMachine({
+    packages: { nlmixr2est: undefined, rxode2: "5.0.0", lotri: undefined },
   });
+  const report = await checkSetup({ machine, rPackageDir });
 
   expect(report.ready).toBe(true);
-  expect(check(report, "rxode2")).toEqual({
-    name: "rxode2",
-    status: "found",
-    found: "3.0.0",
-    required: false,
-    neededFrom: "milestone 3",
+  expect(check(report, "nlmixr2est")).toMatchObject({ status: "missing", required: false });
+  expect(check(report, "rxode2")).toMatchObject({ status: "wrong-version", found: "5.0.0" });
+  expect(check(report, "Fitting dependencies")).toMatchObject({
+    status: "missing",
+    found: "1 of 1 differ from the lockfile",
   });
-  expect(check(report, "nlmixr2")).toMatchObject({ status: "missing", required: false });
+  expect(report.advice.map((a) => a.problem).join("\n")).toMatch(
+    /Model fitting needs nlmixr2est and rxode2/,
+  );
+  expect(report.fixes).toEqual([
+    expect.objectContaining({
+      title: expect.stringMatching(/for Model fitting/) as string,
+      step: expect.objectContaining({
+        args: [report.lockfile, "nlmixr2est", "rxode2", "lotri"],
+      }) as FixStep,
+    }),
+  ]);
 });
 
 test("missing and wrong-version packages are reported, and the pinned versions are installed only when asked", async () => {
@@ -125,7 +147,11 @@ test("missing and wrong-version packages are reported, and the pinned versions a
   expect(report.fixes).toHaveLength(1);
   const [install] = report.fixes;
   expect(install?.display).toContain(report.lockfile);
-  expect(install?.step).toMatchObject({ kind: "r-script", args: [report.lockfile] });
+  // Only what NCA needs: Model fitting's packages are installed on their own.
+  expect(install?.step).toMatchObject({
+    kind: "r-script",
+    args: [report.lockfile, "jsonlite", "PKNCA", "dplyr"],
+  });
   expect(machine.ran).toEqual([]);
 
   if (install === undefined) throw new Error("expected a fix");

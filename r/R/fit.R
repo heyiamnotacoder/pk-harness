@@ -53,6 +53,9 @@ fit_data <- function(params, covariates = character(0)) {
     EVID = ifelse(evid == 1, 1, 0),
     stringsAsFactors = FALSE
   )
+  # An infusion's duration, on its dose record: Node sends DUR for infusions only,
+  # with a duration on every dose.
+  if (!is.null(data$DUR)) frame$DUR <- ifelse(frame$EVID == 1, column("DUR", NA_real_), NA_real_)
   below <- frame$EVID == 0 & !is.na(blq) & blq == 1
   if (identical(params$blq, "censored")) {
     frame$CENS <- ifelse(below, 1, 0)

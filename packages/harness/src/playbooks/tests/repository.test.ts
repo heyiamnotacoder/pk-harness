@@ -14,6 +14,7 @@ const folder = fileURLToPath(new URL("../../../../../playbooks/", import.meta.ur
  */
 const released: Record<string, string> = {
   "import@1.0.0": "27bafde95ca354709a3349ce39e387a139ba0757a3f2ee26902041ce243e83c6",
+  "import@1.1.0": "c7addfa2b1d97ba34d49d1d694aadc62020fbcbd8f66748a07c346fc87a61ecd",
   "nca@1.0.0": "488c8c195f8fd6fd3e56c2209ab698c2ef9c2dbbf9bfa3521923bbd1e0e03ba0",
   "nca@1.1.0": "aeedcb6ba8e8a13aaee2e9a89c5ef9a4f14d8ab0c8732932effd56f7bd9eea57",
   "nca@1.2.0": "28ecb8e486c40226cd92bcbf2d45ff8d8d578411a8d8514d8d5014954e59f411",

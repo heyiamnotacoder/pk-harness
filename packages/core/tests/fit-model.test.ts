@@ -16,7 +16,7 @@ import {
 } from "@pkh/core";
 import { relative } from "./nca-fixtures.ts";
 import {
-  FIT_TIMEOUT_MS,
+  ONE_COMPARTMENT_INFUSION,
   ORAL,
   simulate,
   TWO_COMPARTMENT_IV,
@@ -138,168 +138,214 @@ describe.runIf(inject("rAvailable"))("refusing a Specification before R fits any
   });
 });
 
-describe.runIf(inject("fitAvailable"))(
-  "fitting simulated Datasets",
-  { timeout: FIT_TIMEOUT_MS },
-  () => {
-    let oral: Project;
-    beforeAll(async () => {
-      oral = await oralProject();
-    });
+/** A one-compartment IV Model, for infusions. */
+const IV_SPEC = {
+  format: 1,
+  structure: { compartments: 1, elimination: "linear" },
+  parameters: { CL: { variability: {} }, VC: { variability: {} } },
+  residualError: { type: "proportional" },
+};
 
-    test("recovers a one-compartment oral Model with FOCEi, and records how it started", async () => {
-      const { run, output } = await fitted(oral, {
-        model: oralSpec({
-          parameters: {
-            CL: { initial: { value: 80, unit: "mL/min" }, variability: {} },
-            VC: { variability: {} },
-            KA: {},
-          },
-        }),
-      });
-      // 24 subjects with 30% and 20% variability: typical values within 15%.
-      expect(relative(estimate(output, "CL"), (5 * 1000) / 60)).toBeLessThan(0.15);
-      expect(output.parameters.find((p) => p.name === "CL")?.unit).toBe("mL/min");
-      expect(relative(estimate(output, "VC"), 50)).toBeLessThan(0.15);
-      expect(relative(estimate(output, "KA"), 1.2)).toBeLessThan(0.15);
-      // The weight exponent is less certain: within 3 SE of the simulated 0.75.
-      const exponent = output.covariateEffects[0];
-      expect(Math.abs((exponent?.estimate ?? 0) - 0.75)).toBeLessThan(3 * (exponent?.se ?? 0));
-      expect(output.fittedModel).toMatchObject({
-        label: null,
-        custom: false,
-        basedOn: null,
-        estimation: { method: "focei", seed: null },
-        blq: null,
-        subjects: 24,
-        observations: 240,
-        estimatedParameters: 7,
-      });
-      expect(output.initialValues.parameters[0]?.value).toBeCloseTo(4.8, 10);
-      const [cl, vc, ka] = output.initialValues.parameters;
-      expect(cl).toMatchObject({ name: "CL", unit: "L/h", derivedBy: null });
-      expect(vc).toMatchObject({ name: "VC", unit: "L" });
-      expect(vc?.derivedBy).toMatch(/lambda-z/);
-      expect(ka).toMatchObject({ name: "KA", unit: "1/h" });
-      expect(ka?.derivedBy).toMatch(/Tmax/);
-      expect(output.convergence.covarianceStep).toBe("succeeded");
-      expect(run.versions.r?.packages).toHaveProperty("nlmixr2est");
-      expect(run.runFiles).toEqual([
-        `runs/${run.id}/model.R`,
-        `runs/${run.id}/covariance.csv`,
-        `runs/${run.id}/predictions.csv`,
-      ]);
-      // The Specification as fitted can be fitted again: every initial value is filled in.
-      expect(output.specification.parameters.VC?.initial?.unit).toBe("L");
-      expect(typeof output.specification.covariates?.[0]?.reference).toBe("number");
-      expect(Object.keys(output.individualParameters[0]?.randomEffects ?? {})).toEqual([
-        "CL",
-        "VC",
-      ]);
-      expect(await oral.readText(`runs/${run.id}/model.R`)).toMatch(
-        /cov1 is the Dataset column WT/,
-      );
+describe.runIf(inject("rAvailable"))("refusing an infusion fit", () => {
+  test("without each infusion's duration, or with it given twice", async () => {
+    const withoutDur = await importFile(
+      await simulate(ONE_COMPARTMENT_INFUSION, { withoutDur: true }),
+      "iv-infusion",
+    );
+    const none = await fit(withoutDur, { model: IV_SPEC });
+    expect(none.error?.message).toMatch(
+      /An iv-infusion Dataset without a DUR column needs infusionDuration: each infusion's duration, in h\./,
+    );
+    const withDur = await importFile(await simulate(ONE_COMPARTMENT_INFUSION), "iv-infusion");
+    const twice = await fit(withDur, { model: IV_SPEC, infusionDuration: 2 });
+    expect(twice.error?.message).toMatch(
+      /The Dataset gives each infusion's duration in DUR: leave infusionDuration out\./,
+    );
+    const oral = await fit(await oralProject(), { model: oralSpec(), infusionDuration: 2 });
+    expect(oral.error?.message).toMatch(
+      /infusionDuration applies to an iv-infusion Dataset only\./,
+    );
+    const bolus = await importFile(await simulate(ONE_COMPARTMENT_INFUSION), "iv-bolus");
+    expect((await fit(bolus, { model: IV_SPEC })).error?.message).toMatch(
+      /DUR column gives infusion durations, but its doses are recorded as iv-bolus/,
+    );
+  });
+});
 
-      // The Agent sees aggregates and per-subject parameters, never a record's value.
-      const view = JSON.stringify(tools.get("fit-model")?.agentView(output));
-      const predictions = (await oral.readText(`runs/${run.id}/predictions.csv`)).split("\n");
-      expect(predictions[0]).toBe('"ID","TIME","DV","PRED","IPRED","CWRES","IWRES"');
-      for (const row of predictions.slice(1, 40)) {
-        for (const value of row.split(",").slice(2)) {
-          if (value !== "" && Number(value) !== 0) expect(view).not.toContain(value);
-        }
-      }
-    });
+// A fit takes seconds alone, but SAEM with a rerun takes over 30 s when CI
+// runs other fits (such as the CLI's) at the same time on two cores.
+describe.runIf(inject("fitAvailable"))("fitting simulated Datasets", { timeout: 120_000 }, () => {
+  let oral: Project;
+  beforeAll(async () => {
+    oral = await oralProject();
+  });
 
-    test("repeats exactly on a rerun, which compiles nothing", async () => {
-      const { run } = await fitted(oral, { model: oralSpec() });
-      const compiled = await readdir(cache);
-      expect(compiled.length).toBeGreaterThan(0);
-      const report = await runner.rerun(oral, run.id);
-      expect(report.matches, JSON.stringify(report.differences)).toBe(true);
-      expect(await readdir(cache)).toEqual(compiled);
-    });
-
-    test("recovers a two-compartment IV Model with FOCEi", async () => {
-      const project = await importFile(await simulate(TWO_COMPARTMENT_IV), "iv-bolus");
-      const { output } = await fitted(project, {
-        model: {
-          format: 1,
-          structure: { compartments: 2, elimination: "linear" },
-          parameters: { CL: { variability: {} }, VC: { variability: {} }, Q: {}, VP: {} },
-          residualError: { type: "proportional" },
+  test("recovers a one-compartment oral Model with FOCEi, and records how it started", async () => {
+    const { run, output } = await fitted(oral, {
+      model: oralSpec({
+        parameters: {
+          CL: { initial: { value: 80, unit: "mL/min" }, variability: {} },
+          VC: { variability: {} },
+          KA: {},
         },
-      });
-      for (const [name, value] of [
-        ["CL", 4],
-        ["VC", 20],
-        ["Q", 10],
-        ["VP", 40],
-      ] as const) {
-        expect(relative(estimate(output, name), value), name).toBeLessThan(0.2);
+      }),
+    });
+    // 24 subjects with 30% and 20% variability: typical values within 15%.
+    expect(relative(estimate(output, "CL"), (5 * 1000) / 60)).toBeLessThan(0.15);
+    expect(output.parameters.find((p) => p.name === "CL")?.unit).toBe("mL/min");
+    expect(relative(estimate(output, "VC"), 50)).toBeLessThan(0.15);
+    expect(relative(estimate(output, "KA"), 1.2)).toBeLessThan(0.15);
+    // The weight exponent is less certain: within 3 SE of the simulated 0.75.
+    const exponent = output.covariateEffects[0];
+    expect(Math.abs((exponent?.estimate ?? 0) - 0.75)).toBeLessThan(3 * (exponent?.se ?? 0));
+    expect(output.fittedModel).toMatchObject({
+      label: null,
+      custom: false,
+      basedOn: null,
+      estimation: { method: "focei", seed: null },
+      blq: null,
+      subjects: 24,
+      observations: 240,
+      estimatedParameters: 7,
+    });
+    expect(output.initialValues.parameters[0]?.value).toBeCloseTo(4.8, 10);
+    const [cl, vc, ka] = output.initialValues.parameters;
+    expect(cl).toMatchObject({ name: "CL", unit: "L/h", derivedBy: null });
+    expect(vc).toMatchObject({ name: "VC", unit: "L" });
+    expect(vc?.derivedBy).toMatch(/lambda-z/);
+    expect(ka).toMatchObject({ name: "KA", unit: "1/h" });
+    expect(ka?.derivedBy).toMatch(/Tmax/);
+    expect(output.convergence.covarianceStep).toBe("succeeded");
+    expect(run.versions.r?.packages).toHaveProperty("nlmixr2est");
+    expect(run.runFiles).toEqual([
+      `runs/${run.id}/model.R`,
+      `runs/${run.id}/covariance.csv`,
+      `runs/${run.id}/predictions.csv`,
+    ]);
+    // The Specification as fitted can be fitted again: every initial value is filled in.
+    expect(output.specification.parameters.VC?.initial?.unit).toBe("L");
+    expect(typeof output.specification.covariates?.[0]?.reference).toBe("number");
+    expect(Object.keys(output.individualParameters[0]?.randomEffects ?? {})).toEqual(["CL", "VC"]);
+    expect(await oral.readText(`runs/${run.id}/model.R`)).toMatch(/cov1 is the Dataset column WT/);
+
+    // The Agent sees aggregates and per-subject parameters, never a record's value.
+    const view = JSON.stringify(tools.get("fit-model")?.agentView(output));
+    const predictions = (await oral.readText(`runs/${run.id}/predictions.csv`)).split("\n");
+    expect(predictions[0]).toBe('"ID","TIME","DV","PRED","IPRED","CWRES","IWRES"');
+    for (const row of predictions.slice(1, 40)) {
+      for (const value of row.split(",").slice(2)) {
+        if (value !== "" && Number(value) !== 0) expect(view).not.toContain(value);
       }
-    });
+    }
+  });
 
-    test("recovers a one-compartment oral Model with seeded SAEM, which repeats exactly", async () => {
-      const { run, output } = await fitted(oral, {
-        model: oralSpec({ covariates: [] }),
-        estimation: "saem",
-        seed: 7,
-      });
-      expect(output.fittedModel.estimation).toEqual({ method: "saem", seed: 7 });
-      // Without the weight effect, CL's typical value is that of the median weight.
-      expect(relative(estimate(output, "CL"), 5)).toBeLessThan(0.25);
-      expect(relative(estimate(output, "VC"), 50)).toBeLessThan(0.2);
-      expect(relative(estimate(output, "KA"), 1.2)).toBeLessThan(0.2);
-      const report = await runner.rerun(oral, run.id);
-      expect(report.matches, JSON.stringify(report.differences)).toBe(true);
-    });
+  test("repeats exactly on a rerun, which compiles nothing", async () => {
+    const { run } = await fitted(oral, { model: oralSpec() });
+    const compiled = await readdir(cache);
+    expect(compiled.length).toBeGreaterThan(0);
+    const report = await runner.rerun(oral, run.id);
+    expect(report.matches, JSON.stringify(report.differences)).toBe(true);
+    expect(await readdir(cache)).toEqual(compiled);
+  });
 
-    test("drops or censors BLQ records", async () => {
-      const project = await oralProject({ ...ORAL, lloq: 0.4 });
-      const dropped = await fitted(project, { model: oralSpec(), blq: "drop" });
-      expect(dropped.output.fittedModel.blq).toBe("drop");
-      expect(dropped.output.counts.dropped).toBeGreaterThan(0);
-      const censored = await fitted(project, { model: oralSpec(), blq: "censored" });
-      expect(censored.output.counts.censored).toBe(dropped.output.counts.dropped);
-      expect(censored.output.fittedModel.observations).toBe(240);
-      expect(relative(estimate(censored.output, "CL"), 5)).toBeLessThan(0.2);
-      expect(relative(estimate(dropped.output, "CL"), 5)).toBeLessThan(0.3);
+  test("recovers a two-compartment IV Model with FOCEi", async () => {
+    const project = await importFile(await simulate(TWO_COMPARTMENT_IV), "iv-bolus");
+    const { output } = await fitted(project, {
+      model: {
+        format: 1,
+        structure: { compartments: 2, elimination: "linear" },
+        parameters: { CL: { variability: {} }, VC: { variability: {} }, Q: {}, VP: {} },
+        residualError: { type: "proportional" },
+      },
     });
+    for (const [name, value] of [
+      ["CL", 4],
+      ["VC", 20],
+      ["Q", 10],
+      ["VP", 40],
+    ] as const) {
+      expect(relative(estimate(output, name), value), name).toBeLessThan(0.2);
+    }
+  });
 
-    test("can be cancelled, and a failing fit quotes no Dataset value", async () => {
-      const controller = new AbortController();
-      setTimeout(() => {
-        controller.abort();
-      }, 1000);
-      const cancelled = await runner.run(
-        oral,
-        "fit-model",
-        { model: oralSpec(), estimation: "saem" },
-        { signal: controller.signal },
-      );
-      expect(cancelled.status).toBe("failed");
-      expect(cancelled.error?.message).toMatch(/cancel/i);
+  test("recovers a one-compartment IV infusion Model, with durations from DUR or infusionDuration", async () => {
+    const fromDur = await fitted(
+      await importFile(await simulate(ONE_COMPARTMENT_INFUSION), "iv-infusion"),
+      { model: IV_SPEC },
+    );
+    expect(relative(estimate(fromDur.output, "CL"), 4), "CL").toBeLessThan(0.15);
+    expect(relative(estimate(fromDur.output, "VC"), 30), "VC").toBeLessThan(0.15);
+    const given = await fitted(
+      await importFile(
+        await simulate(ONE_COMPARTMENT_INFUSION, { withoutDur: true }),
+        "iv-infusion",
+      ),
+      { model: IV_SPEC, infusionDuration: 2 },
+    );
+    expect(given.output.fittedModel.objectiveFunction).toBe(
+      fromDur.output.fittedModel.objectiveFunction,
+    );
+  });
 
-      // Every observation is BLQ and dropped, so nlmixr2 itself fails; every
-      // initial value is given, so nothing is derived from the records first.
-      const empty = await oralProject({ ...ORAL, lloq: 1000 });
-      const failing = await fit(empty, {
-        blq: "drop",
-        model: oralSpec({
-          parameters: {
-            CL: { initial: { value: 5, unit: "L/h" } },
-            VC: { initial: { value: 50, unit: "L" } },
-            KA: { initial: { value: 1, unit: "1/h" } },
-          },
-          covariates: [],
-          residualError: { type: "proportional", proportional: 0.1 },
-        }),
-      });
-      expect(failing.status).toBe("failed");
-      expect(failing.error?.message).toMatch(/nlmixr2 could not fit the Model: /);
-      // No number at all, beside the engine's name.
-      expect(failing.error?.message.replaceAll("nlmixr2", "")).not.toMatch(/\d/);
+  test("recovers a one-compartment oral Model with seeded SAEM, which repeats exactly", async () => {
+    const { run, output } = await fitted(oral, {
+      model: oralSpec({ covariates: [] }),
+      estimation: "saem",
+      seed: 7,
     });
-  },
-);
+    expect(output.fittedModel.estimation).toEqual({ method: "saem", seed: 7 });
+    // Without the weight effect, CL's typical value is that of the median weight.
+    expect(relative(estimate(output, "CL"), 5)).toBeLessThan(0.25);
+    expect(relative(estimate(output, "VC"), 50)).toBeLessThan(0.2);
+    expect(relative(estimate(output, "KA"), 1.2)).toBeLessThan(0.2);
+    const report = await runner.rerun(oral, run.id);
+    expect(report.matches, JSON.stringify(report.differences)).toBe(true);
+  });
+
+  test("drops or censors BLQ records", async () => {
+    const project = await oralProject({ ...ORAL, lloq: 0.4 });
+    const dropped = await fitted(project, { model: oralSpec(), blq: "drop" });
+    expect(dropped.output.fittedModel.blq).toBe("drop");
+    expect(dropped.output.counts.dropped).toBeGreaterThan(0);
+    const censored = await fitted(project, { model: oralSpec(), blq: "censored" });
+    expect(censored.output.counts.censored).toBe(dropped.output.counts.dropped);
+    expect(censored.output.fittedModel.observations).toBe(240);
+    expect(relative(estimate(censored.output, "CL"), 5)).toBeLessThan(0.2);
+    expect(relative(estimate(dropped.output, "CL"), 5)).toBeLessThan(0.3);
+  });
+
+  test("can be cancelled, and a failing fit quotes no Dataset value", async () => {
+    const controller = new AbortController();
+    setTimeout(() => {
+      controller.abort();
+    }, 1000);
+    const cancelled = await runner.run(
+      oral,
+      "fit-model",
+      { model: oralSpec(), estimation: "saem" },
+      { signal: controller.signal },
+    );
+    expect(cancelled.status).toBe("failed");
+    expect(cancelled.error?.message).toMatch(/cancel/i);
+
+    // Every observation is BLQ and dropped, so nlmixr2 itself fails; every
+    // initial value is given, so nothing is derived from the records first.
+    const empty = await oralProject({ ...ORAL, lloq: 1000 });
+    const failing = await fit(empty, {
+      blq: "drop",
+      model: oralSpec({
+        parameters: {
+          CL: { initial: { value: 5, unit: "L/h" } },
+          VC: { initial: { value: 50, unit: "L" } },
+          KA: { initial: { value: 1, unit: "1/h" } },
+        },
+        covariates: [],
+        residualError: { type: "proportional", proportional: 0.1 },
+      }),
+    });
+    expect(failing.status).toBe("failed");
+    expect(failing.error?.message).toMatch(/nlmixr2 could not fit the Model: /);
+    // No number at all, beside the engine's name.
+    expect(failing.error?.message.replaceAll("nlmixr2", "")).not.toMatch(/\d/);
+  });
+});

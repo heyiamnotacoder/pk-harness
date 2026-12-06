@@ -13,12 +13,12 @@ export interface SetupCheck {
   /** The version pk-harness needs: a pinned version, or a minimum such as ">= 4.1.0". */
   readonly expected?: string;
   /**
-   * False for packages only later milestones need: they are reported for
+   * False for packages only some work needs: they are reported for
    * information and never make the setup incomplete.
    */
   readonly required: boolean;
-  /** For an informational check, when it becomes required, such as "milestone 3". */
-  readonly neededFrom?: string;
+  /** For an informational check, the work that needs it, such as "Model fitting". */
+  readonly neededFor?: string;
 }
 
 /** A plain-words explanation of one problem, with steps for the user's operating system. */

@@ -39,6 +39,7 @@ const STANDARD_DESCRIPTIONS: Readonly<
   EVID: { basis: "records", statistics: false },
   MDV: { basis: "records", statistics: false },
   CMT: { basis: "records", statistics: false },
+  DUR: { basis: "dose-records", statistics: true },
   BLQ: { basis: "records", statistics: false },
   LLOQ: { basis: "blq-records", statistics: true },
 };

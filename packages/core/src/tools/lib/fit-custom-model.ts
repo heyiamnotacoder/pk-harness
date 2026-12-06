@@ -158,7 +158,7 @@ export const fitCustomModel = defineTool({
     const units = unitsOf(dataset);
     const problems = [
       ...(typeof units === "string" ? [units] : []),
-      ...recordProblems(dataset, checked.columns, input.blq),
+      ...recordProblems(dataset, checked.columns, input),
     ];
     if (typeof units === "string" || problems.length > 0) {
       throw new Error(
@@ -173,7 +173,7 @@ export const fitCustomModel = defineTool({
     const raw = await r.call(
       "fit_custom_model",
       {
-        data: recordsWith(dataset, checked.columns),
+        data: recordsWith(dataset, checked.columns, input.infusionDuration),
         code: input.model,
         columns: covariates,
         units: units,
