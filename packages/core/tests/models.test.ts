@@ -168,7 +168,10 @@ describe.runIf(inject("rAvailable"))("compare-models", () => {
     expect(run.output).toMatchObject({ change: { objectiveFunction: -6 }, nesting: null });
     expect(run.summary).toMatch(/not known to be nested/);
   });
+});
 
+// Refused before R is called, so these run without it.
+describe("compare-models refusals", () => {
   test("refuses Models fitted to different Datasets, methods or BLQ handling", async () => {
     const base = await recordFit(project, BASE, { blq: "drop" });
     const other = await recordFit(project, BASE, {

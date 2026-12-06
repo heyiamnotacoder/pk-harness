@@ -29,10 +29,10 @@ export type { FailedCandidate, ModelInRun } from "./lib/runs.ts";
 export { buildModelHistory, modelSelection } from "./lib/history.ts";
 export type {
   ModelHistory,
+  ModelHistoryLine,
   ModelHistoryNode,
   ModelHistoryOptions,
   ModelSelection,
-  ModelSelectionRecord,
 } from "./lib/history.ts";
 export { covariateNesting } from "./lib/nesting.ts";
 export type { CovariateNesting, NestingModel } from "./lib/nesting.ts";

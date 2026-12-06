@@ -19,11 +19,15 @@ export const FITTING_TOOLS: readonly string[] = ["fit-model", "fit-custom-model"
 /** The Tool that chooses the Current Model. */
 export const SELECTION_TOOL = "select-model";
 
+/** The Tool that diagnoses a Model (M3-2), naming it in its input's `model`. */
+export const DIAGNOSIS_TOOL = "diagnose-model";
+
 /** The Project's Model History, with its Current Model. */
 export async function readModelHistory(project: ProjectReader): Promise<ModelHistory> {
   return buildModelHistory(await project.listRuns(), {
     fittingTools: FITTING_TOOLS,
     selectionTool: SELECTION_TOOL,
+    diagnosisTool: DIAGNOSIS_TOOL,
   });
 }
 

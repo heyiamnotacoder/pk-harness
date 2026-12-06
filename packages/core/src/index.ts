@@ -98,7 +98,13 @@ export type { DatasetOrigin, DoseRoute, StandardColumn } from "./dataset/index.t
 export { parseImportMapping } from "./tools/index.ts";
 /** The Project's Model History and Current Model, from its Run records (D14). */
 export { readModelHistory } from "./tools/index.ts";
-export type { FittedModel, ModelHistory, ModelHistoryNode, ModelSelection } from "./model/index.ts";
+export type {
+  FittedModel,
+  ModelHistory,
+  ModelHistoryLine,
+  ModelHistoryNode,
+  ModelSelection,
+} from "./model/index.ts";
 export type {
   CompareModelsOutput,
   DatasetProfile,

@@ -25,8 +25,6 @@ export const modelSelection = z.object({
   reason: z.string(),
 });
 
-export type ModelSelectionRecord = z.output<typeof modelSelection>;
-
 /** A selection, as the Run that made it recorded it. */
 export interface ModelSelection {
   /** The selection Run's id. */
@@ -55,8 +53,19 @@ export interface ModelHistoryNode {
    * failed, or does not exist), so the node is shown as a root.
    */
   readonly unknownBasis: boolean;
+  /** The latest succeeded diagnosis of this Model (its Run id); null when there is none. */
+  readonly latestDiagnosis: string | null;
   /** The Models and failed fits derived from this one, oldest first. */
   readonly children: readonly ModelHistoryNode[];
+}
+
+/** A node of the tree as it is listed: parents before their children. */
+export interface ModelHistoryLine {
+  readonly node: ModelHistoryNode;
+  /** 0 for a root. */
+  readonly depth: number;
+  /** The reference of the Model it is listed under; null for a root. */
+  readonly parent: string | null;
 }
 
 export interface ModelHistory {
@@ -64,6 +73,8 @@ export interface ModelHistory {
   readonly roots: readonly ModelHistoryNode[];
   /** Every Model and failed fit, oldest first. */
   readonly models: readonly ModelHistoryNode[];
+  /** The tree depth first, as people read it: each node under the one it was derived from. */
+  readonly lines: readonly ModelHistoryLine[];
   /** Every selection, oldest first. */
   readonly selections: readonly ModelSelection[];
   /** The latest selection; null before any. */
@@ -76,6 +87,8 @@ export interface ModelHistoryOptions {
   readonly fittingTools: readonly string[];
   /** The Tool that chooses the Current Model. */
   readonly selectionTool: string;
+  /** The Tool that diagnoses a Model, named by the Model reference in its input's `model`. */
+  readonly diagnosisTool: string;
 }
 
 interface Draft {
@@ -87,11 +100,11 @@ interface Draft {
   readonly basedOn: string | null;
 }
 
-/** The `basedOn` a Run was asked for, when its input names one. */
-function requestedBasis(record: RunRecord): string | null {
-  const input = record.input;
-  if (typeof input !== "object" || input === null || !("basedOn" in input)) return null;
-  const parsed = modelReference.safeParse(input.basedOn);
+/** The Model reference a Run's input gives in a field, such as `basedOn`; null when it gives none. */
+function inputReference(record: RunRecord, field: string): string | null {
+  const input: unknown = record.input;
+  if (typeof input !== "object" || input === null) return null;
+  const parsed = modelReference.safeParse((input as Record<string, unknown>)[field]);
   return parsed.success ? parsed.data : null;
 }
 
@@ -107,7 +120,7 @@ function drafts(record: RunRecord, options: ModelHistoryOptions): Draft[] {
         fittedModel: null,
         specification: null,
         error,
-        basedOn: requestedBasis(record),
+        basedOn: inputReference(record, "basedOn"),
       },
     ];
   }
@@ -125,7 +138,7 @@ function drafts(record: RunRecord, options: ModelHistoryOptions): Draft[] {
     fittedModel: null,
     specification: null,
     error: candidate.error,
-    basedOn: requestedBasis(record),
+    basedOn: inputReference(record, "basedOn"),
   }));
   // Candidate Models keep the order their Run listed them in.
   const listed = candidateNames(record);
@@ -176,12 +189,20 @@ export function buildModelHistory(
     if (draft.fittedModel !== null) fittedSoFar.add(draft.reference);
   }
 
+  const diagnoses = new Map<string, string>();
+  for (const record of ordered) {
+    if (record.status !== "succeeded" || record.tool.name !== options.diagnosisTool) continue;
+    const model = inputReference(record, "model");
+    if (model !== null) diagnoses.set(model, record.id);
+  }
+
   const nodes = new Map<string, ModelHistoryNode>();
   const build = (draft: Draft): ModelHistoryNode => {
     const node: ModelHistoryNode = {
       ...draft,
       status: draft.fittedModel === null ? "failed" : "fitted",
       unknownBasis: unknown.has(draft.reference),
+      latestDiagnosis: diagnoses.get(draft.reference) ?? null,
       children: (children.get(draft.reference) ?? []).map(build),
     };
     nodes.set(draft.reference, node);
@@ -191,8 +212,20 @@ export function buildModelHistory(
 
   return {
     roots: tree,
+    lines: depthFirst(tree, 0, null),
     models: all.map((draft) => nodes.get(draft.reference)).filter((node) => node !== undefined),
     selections,
     current: selections.at(-1) ?? null,
   };
+}
+
+function depthFirst(
+  nodes: readonly ModelHistoryNode[],
+  depth: number,
+  parent: string | null,
+): ModelHistoryLine[] {
+  return nodes.flatMap((node) => [
+    { node, depth, parent },
+    ...depthFirst(node.children, depth + 1, node.reference),
+  ]);
 }

@@ -1,19 +1,11 @@
 // `pkh models`, `pkh compare A B` and `pkh select MODEL`: the Model History,
 // comparing two Models and choosing the Current Model (D14).
 import { parseArgs } from "node:util";
-import { openProject, readModelHistory, type ModelHistoryNode } from "@pkh/core";
+import { openProject, readModelHistory } from "@pkh/core";
 import { show, table } from "./format.ts";
 import type { CliIo } from "./io.ts";
 import { report, withRunner } from "./run.ts";
 import { UsageError } from "./usage.ts";
-
-/** Each node of the tree with its depth, parents before their children. */
-function flatten(
-  nodes: readonly ModelHistoryNode[],
-  depth = 0,
-): { node: ModelHistoryNode; depth: number }[] {
-  return nodes.flatMap((node) => [{ node, depth }, ...flatten(node.children, depth + 1)]);
-}
 
 /** `pkh models`: the Model History as a tree, marking the Current Model. */
 export async function listModels(args: readonly string[], io: CliIo): Promise<number> {
@@ -24,7 +16,7 @@ export async function listModels(args: readonly string[], io: CliIo): Promise<nu
     return 0;
   }
   const current = history.current?.model;
-  const rows = flatten(history.roots).map(({ node, depth }) => {
+  const rows = history.lines.map(({ node, depth }) => {
     const fitted = node.fittedModel;
     const marker = node.reference === current ? "* " : "  ";
     const name = `${marker}${"  ".repeat(depth)}${node.reference}`;

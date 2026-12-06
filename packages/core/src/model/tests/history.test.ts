@@ -4,7 +4,11 @@ import { describe, expect, test } from "vitest";
 import type { RunRecord } from "../../project/index.ts";
 import { buildModelHistory, type FittedModel, type ModelHistoryNode } from "../index.ts";
 
-const TOOLS = { fittingTools: ["fit-model", "fit-models"], selectionTool: "select-model" };
+const TOOLS = {
+  fittingTools: ["fit-model", "fit-models"],
+  selectionTool: "select-model",
+  diagnosisTool: "diagnose-model",
+};
 
 function summary(overrides: Partial<FittedModel> = {}): FittedModel {
   return {
@@ -153,6 +157,36 @@ describe("the Model History", () => {
     );
     expect(shape(orphans.roots)).toEqual(["0001", "0002", "0003", "0004"]);
     expect(orphans.roots.map((node) => node.unknownBasis)).toEqual([false, false, true, true]);
+  });
+
+  test("lists the tree depth first, each node under the one it was derived from", () => {
+    expect(history.lines.map(({ node, depth, parent }) => [node.reference, depth, parent])).toEqual(
+      [
+        ["0002", 0, null],
+        ["0004", 1, "0002"],
+        ["0006", 2, "0004"],
+        ["0008", 2, "0004"],
+        ["0005", 1, "0002"],
+        ["0007/lag", 1, "0002"],
+        ["0007/mm", 1, "0002"],
+      ],
+    );
+  });
+
+  test("names each Model's latest succeeded diagnosis", () => {
+    const diagnose = (id: string, model: string, failed = false) =>
+      record(id, "diagnose-model", {
+        input: { model },
+        ...(failed ? { status: "failed" as const, error: { message: "x" } } : { output: {} }),
+      });
+    const diagnosed = buildModelHistory(
+      [...runs, diagnose("0011", "0004"), diagnose("0012", "0004"), diagnose("0013", "0004", true)],
+      TOOLS,
+    );
+    const latest = (reference: string) =>
+      diagnosed.models.find((node) => node.reference === reference)?.latestDiagnosis;
+    expect(latest("0004")).toBe("0012");
+    expect(latest("0002")).toBeNull();
   });
 
   test("an empty Project has an empty history", () => {

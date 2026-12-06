@@ -28,9 +28,6 @@ const LISTED_RUNS = 100;
 /** The latest this many Models are listed in the Model History, besides the Current Model's line. */
 const LISTED_MODELS = 100;
 
-/** The Tool whose Runs hold a Model's Diagnostic Summary, naming the Model in their input's `model`. */
-const DIAGNOSIS_TOOL = "diagnose-model";
-
 /**
  * The Project State: the Dataset's Origin, the Runs with their summaries, and
  * the latest succeeded Run of each Tool as the Agent sees it (its `agentView`,
@@ -95,7 +92,7 @@ function modelSection(
 ): string[] {
   if (history.models.length === 0) return [];
   const { current } = history;
-  const lines = flatten(history.roots, 0, null);
+  const { lines } = history;
   // The latest Models, and the Current Model with the Models it was derived from.
   const kept = new Set(history.models.slice(-LISTED_MODELS).map((node) => node.reference));
   const parents = new Map(lines.map(({ node, parent }) => [node.reference, parent]));
@@ -104,16 +101,9 @@ function modelSection(
   }
   const listed = lines.filter(({ node }) => kept.has(node.reference));
   const more = lines.length - listed.length;
-  const diagnosis =
-    current === null
-      ? undefined
-      : runs.findLast(
-          (run) =>
-            run.status === "succeeded" &&
-            run.tool.name === DIAGNOSIS_TOOL &&
-            tools.get(run.tool.name) !== undefined &&
-            inputModel(run) === current.model,
-        );
+  const currentNode = history.models.find((node) => node.reference === current?.model);
+  const diagnosisId = currentNode?.latestDiagnosis ?? null;
+  const diagnosis = diagnosisId === null ? undefined : runs.find((run) => run.id === diagnosisId);
   return [
     "",
     current === null
@@ -131,23 +121,11 @@ function modelSection(
       ? []
       : [
           "",
-          diagnosis === undefined
+          diagnosis === undefined || tools.get(diagnosis.tool.name) === undefined
             ? "Diagnostic Summary of the Current Model: none yet."
             : `Latest Diagnostic Summary of the Current Model, Run ${diagnosis.id}: ${JSON.stringify(runForAgent(diagnosis, tools))}`,
         ]),
   ];
-}
-
-/** Each node with its depth and its parent's reference, parents before their children. */
-function flatten(
-  nodes: readonly ModelHistoryNode[],
-  depth: number,
-  parent: string | null,
-): { node: ModelHistoryNode; depth: number; parent: string | null }[] {
-  return nodes.flatMap((node) => [
-    { node, depth, parent },
-    ...flatten(node.children, depth + 1, node.reference),
-  ]);
 }
 
 function modelLine(node: ModelHistoryNode, current: string | undefined): string {
@@ -173,10 +151,4 @@ function modelLine(node: ModelHistoryNode, current: string | undefined): string 
   ];
   const flagged = flags.length === 0 ? "" : ` [${flags.join(", ")}]`;
   return `${node.reference}${name}${flagged}: ${fitted.description} ${values.join(", ")}${basis}`;
-}
-
-/** The Model a Run's input names in `model`, if any. */
-function inputModel(run: RunRecord): unknown {
-  const input = run.input;
-  return typeof input === "object" && input !== null && "model" in input ? input.model : undefined;
 }
