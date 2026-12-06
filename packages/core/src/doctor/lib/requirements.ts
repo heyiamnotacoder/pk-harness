@@ -14,8 +14,14 @@ export interface Requirements {
   readonly pkharness: string;
   /** Every package the lockfile pins, with its version. */
   readonly pinned: ReadonlyMap<string, string>;
-  /** The packages pkharness imports directly; the other pinned packages are their dependencies. */
+  /** The packages pkharness imports directly. */
   readonly direct: readonly string[];
+  /** The pinned packages the direct ones depend on. */
+  readonly directDependencies: readonly string[];
+  /** The packages pkharness suggests, which Model fitting loads (nlmixr2est, rxode2). */
+  readonly fitting: readonly string[];
+  /** The pinned packages only Model fitting's packages depend on. */
+  readonly fittingDependencies: readonly string[];
 }
 
 /**
@@ -55,11 +61,41 @@ const SHIPPED_WITH_R = new Set([
 ]);
 
 /** The pkharness sources next to this package: the repository's r/ folder, from src/ or dist/. */
+/** renv is pinned so restores are repeatable, but it installs the lockfile rather than being needed by pkharness. */
+export const LOCKFILE_INSTALLER = "renv";
+
 export const DEFAULT_R_PACKAGE_DIR = fileURLToPath(new URL("../../../../../r", import.meta.url));
 
+const dependencyField = z.array(z.string()).optional();
+
 const lockfileSchema = z.object({
-  Packages: z.record(z.string(), z.object({ Version: z.string() })),
+  Packages: z.record(
+    z.string(),
+    z.object({
+      Version: z.string(),
+      Depends: dependencyField,
+      Imports: dependencyField,
+      LinkingTo: dependencyField,
+    }),
+  ),
 });
+
+type LockedPackages = z.output<typeof lockfileSchema>["Packages"];
+
+/** The packages and every pinned package they depend on, as the lockfile records. */
+function closure(names: readonly string[], packages: LockedPackages): Set<string> {
+  const found = new Set<string>();
+  const visit = (name: string) => {
+    if (found.has(name) || SHIPPED_WITH_R.has(name) || name === "R") return;
+    found.add(name);
+    const locked = packages[name];
+    if (locked === undefined) return;
+    const fields = [locked.Depends, locked.Imports, locked.LinkingTo];
+    for (const field of fields) packageNames((field ?? []).join(",")).forEach(visit);
+  };
+  names.forEach(visit);
+  return found;
+}
 
 /** The lockfile or DESCRIPTION is missing, unreadable or out of step with each other. */
 export class RequirementsError extends Error {
@@ -78,12 +114,29 @@ export async function readRequirements(rPackageDir: string): Promise<Requirement
   const direct = packageNames(description.get("Imports") ?? "").filter(
     (name) => !SHIPPED_WITH_R.has(name),
   );
-  const unpinned = direct.filter((name) => !pinned.has(name));
+  const fitting = packageNames(description.get("Suggests") ?? "").filter(
+    (name) => !SHIPPED_WITH_R.has(name),
+  );
+  const unpinned = [...direct, ...fitting].filter((name) => !pinned.has(name));
   if (unpinned.length > 0) {
     throw new RequirementsError(
-      `pkharness imports ${unpinned.join(", ")}, which ${lockfile} does not pin. Regenerate the lockfile (see r/README.md).`,
+      `pkharness imports or suggests ${unpinned.join(", ")}, which ${lockfile} does not pin. Regenerate the lockfile (see r/README.md).`,
     );
   }
+  // What NCA needs is installed without Model fitting's packages, which need
+  // a compiler and take long to build; what both need belongs to NCA.
+  const forDirect = closure(direct, lock.data.Packages);
+  const forFitting = closure(fitting, lock.data.Packages);
+  const fittingDependencies = [...pinned.keys()].filter(
+    (name) => forFitting.has(name) && !forDirect.has(name) && !fitting.includes(name),
+  );
+  const directDependencies = [...pinned.keys()].filter(
+    (name) =>
+      name !== LOCKFILE_INSTALLER &&
+      !direct.includes(name) &&
+      !fitting.includes(name) &&
+      !fittingDependencies.includes(name),
+  );
   const minimumR = /\bR\s*\(\s*>=\s*([\d.]+)\s*\)/.exec(description.get("Depends") ?? "")?.[1];
   const pkharness = description.get("Version");
   if (minimumR === undefined || pkharness === undefined) {
@@ -91,7 +144,17 @@ export async function readRequirements(rPackageDir: string): Promise<Requirement
       `${join(rPackageDir, "DESCRIPTION")} needs a Version and Depends: R (>= ...).`,
     );
   }
-  return { rPackageDir, lockfile, minimumR, pkharness, pinned, direct };
+  return {
+    rPackageDir,
+    lockfile,
+    minimumR,
+    pkharness,
+    pinned,
+    direct,
+    directDependencies,
+    fitting,
+    fittingDependencies,
+  };
 }
 
 async function read(path: string): Promise<string> {

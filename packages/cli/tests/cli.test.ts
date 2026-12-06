@@ -100,7 +100,7 @@ test("pkh doctor reports the setup and changes nothing without confirmation", as
   if (inject("rAvailable")) {
     expect(stdout).toMatch(/\nR\s+found\s/);
     expect(stdout).toMatch(/\nPKNCA\s+(found|wrong version)\s/);
-    expect(stdout).toMatch(/\nnlmixr2\s+(found|missing)\s+.*needed from milestone 3/);
+    expect(stdout).toMatch(/\nnlmixr2est\s+(found|missing|wrong version)\s+.*for Model fitting/);
   } else {
     expect(stdout).toMatch(/\nR\s+missing\s/);
   }

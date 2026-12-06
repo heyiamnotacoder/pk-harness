@@ -62,12 +62,12 @@ export async function doctor(args: readonly string[], io: CliIo): Promise<number
 function formatReport(report: SetupReport): string {
   const row = (check: SetupCheck) => [check.name, STATUS[check.status], detail(check)];
   const required = report.checks.filter((c) => c.required);
-  const later = report.checks.filter((c) => !c.required);
+  const optional = report.checks.filter((c) => !c.required);
   const sections = [
     `pk-harness setup on ${OS_NAMES[report.os]}\n\n${table(["Required", "Status", ""], required.map(row))}`,
   ];
-  if (later.length > 0) {
-    sections.push(table(["Later milestones (informational)", "Status", ""], later.map(row)));
+  if (optional.length > 0) {
+    sections.push(table(["Optional", "Status", ""], optional.map(row)));
   }
   if (report.advice.length > 0) {
     const advice = report.advice.map(
@@ -86,7 +86,11 @@ function formatReport(report: SetupReport): string {
 
 function detail(check: SetupCheck): string {
   if (!check.required) {
-    return [check.found, `needed from ${check.neededFrom ?? "a later milestone"}`]
+    const found =
+      check.expected === undefined || check.status === "found"
+        ? check.found
+        : `${check.found ?? "missing"}, pinned ${check.expected}`;
+    return [found, `for ${check.neededFor ?? "some work"}`]
       .filter((part) => part !== undefined)
       .join(", ");
   }
