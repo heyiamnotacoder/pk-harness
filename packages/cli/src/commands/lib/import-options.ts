@@ -28,7 +28,6 @@ function decisions(drop: readonly string[], keep: readonly string[]): Record<str
   return Object.fromEntries(entries);
 }
 
-/** A number option, or undefined when not given. */
 /** Turn `pkh import` arguments into the import-dataset Tool's input. */
 export function parseImportOptions(args: readonly string[], cwd: string): ImportOptions {
   const { values, positionals } = parseArgs({

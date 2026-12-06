@@ -5,6 +5,8 @@ import { runRecordSchema, type RunRecord } from "./run-record.ts";
 export interface ProjectReader {
   /** Read a Project file by Project-relative path. */
   readText(path: string): Promise<string>;
+  /** Read a Project file's bytes, such as a Run's PNG image, by Project-relative path. */
+  readBytes(path: string): Promise<Uint8Array>;
   exists(path: string): Promise<boolean>;
   /** The names of the entries of a Project folder, sorted; empty when there is no such folder. */
   listFiles(folder: string): Promise<string[]>;
@@ -18,6 +20,8 @@ export interface ProjectReader {
 export interface FileSource {
   /** The file's text, or undefined when there is no such file. */
   read(path: string): Promise<string | undefined>;
+  /** The file's bytes, or undefined when there is no such file. */
+  readBytes(path: string): Promise<Uint8Array | undefined>;
   exists(path: string): Promise<boolean>;
   /** The names of the entries of a folder; empty when there is no such folder. */
   list(folder: string): Promise<string[]>;
@@ -48,6 +52,11 @@ export function createReader(source: FileSource): ProjectReader {
       const text = await source.read(path);
       if (text === undefined) throw new ProjectError(`The Project has no file "${path}".`);
       return text;
+    },
+    async readBytes(path) {
+      const bytes = await source.readBytes(path);
+      if (bytes === undefined) throw new ProjectError(`The Project has no file "${path}".`);
+      return bytes;
     },
     exists: (path) => source.exists(path),
     async listFiles(folder) {

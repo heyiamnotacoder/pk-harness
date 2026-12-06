@@ -21,14 +21,14 @@ Install it for local use with `pkh doctor`, or with `R CMD INSTALL r` once the p
 
 `renv.lock` pins the exact version of every package pkharness imports and of their dependencies, so a result can name the software that produced it (for example in a paper's methods). Packages that ship with R (base and recommended, such as nlme) are left out: they come with the R version, which every Run records.
 
-pk-harness keeps these packages in an R library of its own, one folder per R version (`~/.local/share/pk-harness/R/<x.y>` on Linux, `~/Library/Application Support/pk-harness/R/<x.y>` on macOS, `%LOCALAPPDATA%\pk-harness\R\<x.y>` on Windows; `PKH_R_LIBRARY` overrides the root), placed ahead of the user's own R library whenever pk-harness starts R. `pkh doctor` compares what R loads with the lockfile and, once the user agrees, installs the pinned versions there with `renv::restore()`, so the packages the user's other R work relies on are never changed. Model fitting's packages, nlmixr2est and rxode2 (`DESCRIPTION`'s Suggests), are pinned too, with their dependencies. `pkh doctor` reports them as optional and installs them on their own, because rxode2 needs the compiler and can take long to build; NCA works without them. (The `nlmixr2` meta-package, which only attaches these and plotting packages, is not needed.)
+pk-harness keeps these packages in an R library of its own, one folder per R version (`~/.local/share/pk-harness/R/<x.y>` on Linux, `~/Library/Application Support/pk-harness/R/<x.y>` on macOS, `%LOCALAPPDATA%\pk-harness\R\<x.y>` on Windows; `PKH_R_LIBRARY` overrides the root), placed ahead of the user's own R library whenever pk-harness starts R. `pkh doctor` compares what R loads with the lockfile and, once the user agrees, installs the pinned versions there with `renv::restore()`, so the packages the user's other R work relies on are never changed. Model fitting's packages, nlmixr2est and rxode2, and rsvg, which rasterises diagnostic plots to PNG for the Agent (`DESCRIPTION`'s Suggests), are pinned too, with their dependencies. `pkh doctor` reports them as optional and installs them on their own, because rxode2 needs the compiler and can take long to build; NCA works without them. (The `nlmixr2` meta-package, which only attaches these and plotting packages, is not needed.)
 
 When `DESCRIPTION`'s Imports or Suggests change, regenerate the lockfile from a clean library holding only those packages from CRAN, so that nothing else from the machine leaks in (run from the repository root):
 
 ```r
 lib <- tempfile("pkh-lock-"); dir.create(lib)
 assign(".lib.loc", c(lib, .Library), envir = environment(.libPaths))  # ignore site libraries
-packages <- c("jsonlite", "PKNCA", "nlmixr2est", "rxode2", "renv")  # Imports, Suggests and renv
+packages <- c("jsonlite", "PKNCA", "nlmixr2est", "rxode2", "rsvg", "renv")  # Imports, Suggests and renv
 install.packages(packages, lib = lib, repos = "https://cloud.r-project.org")
 options(repos = c(CRAN = "https://cloud.r-project.org"))
 lock <- renv::lockfile_create(project = "r", libpaths = c(lib, .Library), packages = packages)

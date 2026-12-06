@@ -13,6 +13,7 @@ import {
 } from "@pkh/core";
 import { ProviderError, TranscriptError } from "@pkh/harness";
 import { chat } from "./chat.ts";
+import { parseDiagnoseOptions } from "./diagnose-options.ts";
 import { doctor } from "./doctor.ts";
 import { parseFitOptions } from "./fit-options.ts";
 import { importDataset } from "./import.ts";
@@ -90,6 +91,15 @@ Commands:
       --lambda-z <ID=t,..> Fit λz for subject ID on the observations at these times after
                            the (last) dose (at least 3);
                            repeat per subject. Other subjects use PKNCA's automatic rule.
+  diagnose <model>       Diagnose a fitted Model (a fitting Run's id, or <run>/<candidate>): CWRES,
+                         NPDE, shrinkage, prediction errors and a VPC, as aggregates, with
+                         goodness-of-fit, individual-fit, random-effect and VPC plots kept in
+                         the Run's folder.
+      --simulations <n>    Simulations for the VPC and NPDE (default 500).
+      --seed <n>           The simulations' seed (default 1), recorded.
+      --bins <n>           VPC time bins of about equal counts (default: one per sampling
+                           time when there are at most 12, else 8).
+      --breaks <t1,t2,..>  VPC time bin boundaries in TIME's unit, in place of --bins.
   fit <spec.json>        Fit a Population PK Model, given as a Model Specification (JSON), to
                          the Dataset with nlmixr2. Initial values it leaves out are derived
                          from the Dataset. Shows typical values with RSE and 95% CI, CV% and
@@ -169,6 +179,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       }
       case "nca":
         return await runTool("nca", parseNcaOptions(rest), io);
+      case "diagnose":
+        return await runTool("diagnose-model", parseDiagnoseOptions(rest), io);
       case "fit":
         return await runTool("fit-model", await parseFitOptions(rest, io.cwd), io);
       case "report":

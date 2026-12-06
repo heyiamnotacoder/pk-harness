@@ -38,7 +38,9 @@ const standIn = (name: string) =>
     agentView: (output) => output,
   });
 const tools = createToolRegistry([
-  ...coreTools.list().filter((tool) => !["fit-model", "select-model"].includes(tool.name)),
+  ...coreTools
+    .list()
+    .filter((tool) => !["fit-model", "select-model", "diagnose-model"].includes(tool.name)),
   standIn("fit-model"),
   standIn("select-model"),
   diagnoseModel,

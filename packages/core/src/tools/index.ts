@@ -1,5 +1,6 @@
 import type { Tool } from "../tool/index.ts";
 import { compareModels } from "./lib/compare-models.ts";
+import { diagnoseModel } from "./lib/diagnose-model.ts";
 import { fitCustomModel } from "./lib/fit-custom-model.ts";
 import { fitModel } from "./lib/fit-model.ts";
 import { fitModels } from "./lib/fit-models.ts";
@@ -17,6 +18,7 @@ export const builtinTools: readonly Tool[] = [
   profileDataset,
   nca,
   fitModel,
+  diagnoseModel,
   fitCustomModel,
   fitModels,
   compareModels,
@@ -31,6 +33,7 @@ export type { FitModelOutput } from "./lib/fit-model.ts";
 export type { FitCustomModelOutput } from "./lib/fit-custom-model.ts";
 export type { FitModelsOutput } from "./lib/fit-models.ts";
 export type { CompareModelsOutput } from "./lib/compare-models.ts";
+export type { DiagnoseModelOutput, DiagnosticSummary } from "./lib/diagnose-model.ts";
 export type { SelectModelOutput } from "./lib/select-model.ts";
 export { readModelHistory } from "./lib/models.ts";
 export type { DatasetProfile } from "./lib/profile-dataset.ts";

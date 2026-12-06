@@ -39,7 +39,7 @@ jobs:
         with:
           working-directory: r
           dependencies: '"hard"'
-          extra-packages: any::nlmixr2est any::rxode2
+          extra-packages: any::nlmixr2est any::rxode2 any::rsvg
       # Typecheck, lint, module boundaries, formatting and tests.
       - run: pnpm check
       - run: pnpm build
