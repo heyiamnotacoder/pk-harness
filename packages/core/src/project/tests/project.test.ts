@@ -162,6 +162,8 @@ describe("a Run's own files", () => {
       "../x",
       "a/../b",
       "a/b/c",
+      "run.json/model.R",
+      "Reproduce.R/x",
       "/a",
       "a/",
       "",

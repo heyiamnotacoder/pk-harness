@@ -335,7 +335,7 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
       // A Run's own files are compared as text, or by digest when either side is bytes.
       const recordedRunFiles: Record<string, string> = {};
       for (const path of run.runFiles) {
-        // The name the Tool gave it: its path within the Run's folder (runs/<id>/).
+        // Named as the Tool gave it, within runs/<id>/: "note.txt", "two-cmt/model.R".
         const name = path.split("/").slice(2).join("/");
         const bytes = await after.readBytes(path);
         const text = rerunRunFiles[name]?.startsWith(DIGEST_PREFIX) === true ? null : utf8(bytes);

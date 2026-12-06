@@ -145,10 +145,15 @@ export function fitProblems(
   spec: ModelSpecification,
   blq: BlqHandling | undefined,
 ): string[] {
-  const units = fitUnits(dataset);
+  // Not fitUnits: deriving the dose basis throws for units checkAgainstDataset reports.
+  const units = datasetUnits(dataset);
   const problems = checkAgainstDataset(spec, {
     route: dataset.route,
-    units: { time: units.time, concentration: units.concentration, dose: units.dose },
+    units: {
+      time: units.time.symbol,
+      concentration: units.concentration.symbol,
+      dose: units.dose.symbol,
+    },
     covariates: covariateColumns(dataset),
   });
   return problems.length > 0 ? problems : recordProblems(dataset, usedColumns(spec), blq);

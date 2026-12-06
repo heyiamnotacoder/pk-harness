@@ -68,7 +68,7 @@ function checkRunFileNames(files: readonly RunFile[]): void {
     if (
       parts.length > 2 ||
       !parts.every((part) => PLAIN_NAME.test(part)) ||
-      reserved.includes(folded)
+      reserved.includes(folded.split("/")[0] ?? "")
     ) {
       throw new ProjectError(
         `"${name}" cannot be a Run's own file: give a plain file name, or a folder and a file name such as two-cmt/model.R, other than ${Object.values(RUN_FILES).join(" and ")}.`,

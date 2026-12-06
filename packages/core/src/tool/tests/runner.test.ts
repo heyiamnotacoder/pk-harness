@@ -92,7 +92,11 @@ const keepNote = defineTool({
       : Promise.resolve({
           output: {},
           summary: "Kept a note",
-          runFiles: [{ name: "note.txt", content: `${input.text} ${String(factor)}` }],
+          runFiles: [
+            { name: "note.txt", content: `${input.text} ${String(factor)}` },
+            // A file in a folder of its own, with the same file name.
+            { name: "copy/note.txt", content: `copy ${String(factor)}` },
+          ],
         }),
   agentView: (output) => output,
 });
@@ -291,7 +295,7 @@ describe("a Run's standalone R script", () => {
 describe("a Run's own files", () => {
   test("are kept in the Run's folder when the Tool succeeds, and never when it fails", async () => {
     const kept = await runner.run(project, "keep-note", { text: "hello" });
-    expect(kept.runFiles).toEqual(["runs/0001/note.txt"]);
+    expect(kept.runFiles).toEqual(["runs/0001/note.txt", "runs/0001/copy/note.txt"]);
     expect(await project.readText("runs/0001/note.txt")).toBe("hello 2");
     const failed = await runner.run(project, "keep-note", { text: "hello", fail: true });
     expect(failed.runFiles).toEqual([]);
@@ -304,6 +308,7 @@ describe("a Run's own files", () => {
     factor = 3;
     expect((await runner.rerun(project, "1")).differences).toEqual([
       { path: 'runFiles["note.txt"]', recorded: "hello 2", rerun: "hello 3" },
+      { path: 'runFiles["copy/note.txt"]', recorded: "copy 2", rerun: "copy 3" },
     ]);
   });
   test("that are binary are compared by their SHA-256 digests", async () => {

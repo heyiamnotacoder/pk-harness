@@ -10,6 +10,7 @@
 import { z } from "zod";
 import { PROJECT_LAYOUT, type RunRecord } from "../../project/index.ts";
 import {
+  candidateName,
   fittedModel,
   formatModelReference,
   type FittedModel,
@@ -28,7 +29,7 @@ export const MODEL_FILES = {
 } as const;
 
 /** One fitted Model of a Run, as diagnostics, comparison and the Model History read it. */
-export interface RunModel {
+export interface ModelInRun {
   readonly reference: ModelReference;
   readonly fittedModel: FittedModel;
   /** The Specification as fitted (initial values filled in); null for a Custom Model. */
@@ -43,11 +44,12 @@ export interface FailedCandidate {
   readonly error: string;
 }
 
-const fit = z.object({ fittedModel, specification: modelSpecification.optional() });
+/** A Custom Model's output has no Specification, or a null one. */
+const fit = z.object({ fittedModel, specification: modelSpecification.nullish() });
 
 const candidate = z.discriminatedUnion("status", [
-  fit.extend({ name: z.string(), status: z.literal("succeeded") }),
-  z.object({ name: z.string(), status: z.literal("failed"), error: z.string() }),
+  fit.extend({ name: candidateName, status: z.literal("succeeded") }),
+  z.object({ name: candidateName, status: z.literal("failed"), error: z.string() }),
 ]);
 
 const fittingOutput = z.union([fit, z.object({ candidates: z.array(candidate) })]);
@@ -65,7 +67,7 @@ function runModel(
   record: RunRecord,
   candidateName: string | null,
   found: z.output<typeof fit>,
-): RunModel {
+): ModelInRun {
   const folder = [
     PROJECT_LAYOUT.runs,
     record.id,
@@ -88,7 +90,7 @@ function runModel(
 }
 
 /** Every fitted Model a Run holds: none, its one fit, or each succeeded Candidate Model. */
-export function fittedModelsIn(record: RunRecord): RunModel[] {
+export function fittedModelsIn(record: RunRecord): ModelInRun[] {
   const output = fittingOutputOf(record);
   if (output === null) return [];
   if ("fittedModel" in output) return [runModel(record, null, output)];
@@ -119,7 +121,7 @@ function inWords(names: readonly string[]): string {
  * The fitted Model a reference names, from the record of the Run it names,
  * or an error that says why there is none.
  */
-export function findFittedModel(record: RunRecord, reference: ModelReference): RunModel {
+export function findFittedModel(record: RunRecord, reference: ModelReference): ModelInRun {
   const text = formatModelReference(reference);
   if (record.id !== reference.run) {
     throw new Error(`The Run given for ${text} is Run ${record.id}, not ${reference.run}.`);

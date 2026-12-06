@@ -69,6 +69,7 @@ const candidates = record("0004", {
         name: "custom",
         status: "succeeded",
         fittedModel: { ...FITTED, custom: true, basedOn: "0004/one-cmt" },
+        specification: null,
       },
     ],
     comparison: [],
