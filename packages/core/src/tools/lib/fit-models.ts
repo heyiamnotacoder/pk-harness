@@ -175,7 +175,7 @@ export const fitModels = defineTool({
   async execute(input, { project, r, signal }) {
     const { dataset, fingerprint } = await readProjectDataset(project);
     const refused = input.candidates.flatMap(({ name, model }) => {
-      const problems = fitProblems(dataset, model, input.blq);
+      const problems = fitProblems(dataset, model, input);
       return problems.length === 0
         ? []
         : [cannotFit(`Candidate Model ${name} cannot be fitted to the Dataset:`, problems).message];

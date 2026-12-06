@@ -72,7 +72,7 @@ const COMPILER_STEPS: Record<OperatingSystem, readonly string[]> = {
 
 export function noCompiler(os: OperatingSystem, detail: string): SetupAdvice {
   return {
-    problem: `R could not compile a small C and C++ library. R needs a compiler to build packages from source, and later milestones compile each Model to C.\nThe compiler said:\n${detail}`,
+    problem: `R could not compile a small C and C++ library. R needs a compiler to build packages from source, and Model fitting compiles each Model to C.\nThe compiler said:\n${detail}`,
     steps: [...COMPILER_STEPS[os], "Then run `pkh doctor` again."],
   };
 }
@@ -136,18 +136,45 @@ if (is.na(cran) || cran == "@CRAN@") options(repos = c(CRAN = "https://cloud.r-p
 
 const RESTORE = String.raw`${PRELUDE}
 if (!requireNamespace("renv", quietly = TRUE)) install.packages("renv", lib = lib)
-renv::restore(lockfile = args[[1]], library = lib, prompt = FALSE, clean = FALSE)
+# Further arguments name the packages to restore; none restores the whole lockfile.
+packages <- if (length(args) > 1L) args[-1L] else NULL
+renv::restore(lockfile = args[[1]], library = lib, packages = packages, prompt = FALSE, clean = FALSE)
 `;
 
 const INSTALL_SOURCE = String.raw`${PRELUDE}
 install.packages(args[[1]], repos = NULL, type = "source", lib = lib)
 `;
 
-export function restoreFix(lockfile: string, library: string): SetupFix {
+/** Install the pinned versions of these packages; `purpose` names what they are for, when not everything. */
+export function restoreFix(
+  lockfile: string,
+  library: string,
+  packages: readonly string[],
+  purpose?: string,
+): SetupFix {
+  const listed = `c(${packages.map((name) => `"${name}"`).join(", ")})`;
   return {
-    title: `Install the pinned R package versions into ${library}`,
-    display: `renv::restore(lockfile = "${rPath(lockfile)}", library = "${rPath(library)}")`,
-    step: { kind: "r-script", script: RESTORE, args: [lockfile] },
+    title: `Install the pinned R package versions${purpose === undefined ? "" : ` for ${purpose}`} into ${library}`,
+    display: `renv::restore(lockfile = "${rPath(lockfile)}", library = "${rPath(library)}", packages = ${listed})`,
+    step: { kind: "r-script", script: RESTORE, args: [lockfile, ...packages] },
+  };
+}
+
+export function fittingPackagesNeeded(
+  fitting: readonly string[],
+  problems: readonly string[],
+  lockfile: string,
+  library: string,
+): SetupAdvice {
+  return {
+    problem: [
+      `Model fitting needs ${fitting.join(" and ")}, at the versions pk-harness pins; NCA works without them.`,
+      ...problems,
+    ].join("\n"),
+    steps: [
+      `Let \`pkh doctor\` install them into pk-harness's own R library, ${library}, from ${lockfile}.`,
+      "rxode2 compiles each Model with the C/C++ compiler, and versions with no ready-made binary for your R are built from source, which can take twenty minutes or more.",
+    ],
   };
 }
 

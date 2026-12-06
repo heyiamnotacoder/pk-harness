@@ -73,6 +73,7 @@ const NAMES: Readonly<Record<StandardColumn, readonly string[]>> = {
   EVID: ["evid", "eventid"],
   MDV: ["mdv"],
   CMT: ["cmt", "compartment"],
+  DUR: ["dur", "duration", "infusionduration", "infdur", "tinf", "infusiontime"],
   BLQ: ["blq", "bloq", "bql", "blqflag", "bloqflag", "bqlflag", "belowlloq", "cens", "censored"],
   LLOQ: ["lloq", "loq", "limitofquantification", "lowerlimitofquantification"],
 };

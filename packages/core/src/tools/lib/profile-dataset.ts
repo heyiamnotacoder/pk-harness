@@ -77,7 +77,7 @@ export const profileDataset = defineTool({
   name: "profile-dataset",
   description:
     "Profile the Project's Dataset: its structure and units; the numbers of records, subjects, doses, observations and BLQ observations, and per subject; missing values and summary statistics per column (n, mean, SD, geometric mean, CV%, median, range), concentrations without BLQ records, doses over dose records and covariates over subjects; and the range of sampling times and of times after dose. Saves mean and individual concentration–time plots in the Project for the user. Aggregates only, never row-level values.",
-  version: "0.1.0",
+  version: "0.2.0",
   input,
   output,
   async execute(_input, { project, r, signal }) {
