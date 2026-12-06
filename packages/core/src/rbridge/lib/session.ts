@@ -84,6 +84,12 @@ const DEFAULT_ARGS = rscriptArgs("pkharness::serve()");
 /** A warm engine loads its packages before it says it is ready. */
 const WARM_ARGS = rscriptArgs("pkharness::serve(warm = TRUE)");
 const STDERR_KEPT = 4000;
+/**
+ * R runs in a process group of its own, stopped as a whole, except on
+ * Windows, which has none and whose process tree is stopped instead. R then
+ * does not get the terminal's Ctrl-C itself: the harness cancels its calls.
+ */
+const GROUP_KILL = process.platform !== "win32";
 const DOCTOR_HINT = "Run `pkh doctor` to check your R setup.";
 
 /** A line from the engine: the start-up greeting, or the answer to a call. */
@@ -122,6 +128,9 @@ class EngineProcess {
     this.#child = spawn(command, [...args], {
       env: withPkhRLibrary(options.env ?? process.env),
       stdio: ["pipe", "pipe", "pipe"],
+      // In a process group of its own, so that stopping R stops the workers
+      // it forks to fit Candidate Models in parallel (see #kill).
+      detached: GROUP_KILL,
     });
     this.#child.stderr.setEncoding("utf8");
     this.#child.stderr.on("data", (chunk: string) => {
@@ -174,11 +183,29 @@ class EngineProcess {
     });
   }
 
-  /** Stop the process at once; a call in progress fails with `reason`. */
+  /**
+   * Stop the process at once, with every process it started (the workers
+   * that fit Candidate Models); a call in progress fails with `reason`.
+   */
   kill(reason: Error): void {
     if (this.#exited) return;
     this.#fail(reason);
-    this.#child.kill("SIGKILL");
+    const pid = this.#child.pid;
+    const killR = () => this.#child.kill("SIGKILL");
+    if (pid === undefined) return;
+    if (!GROUP_KILL) {
+      // Windows has no process groups: stop R's process tree, then make
+      // sure of R itself.
+      spawn("taskkill", ["/pid", String(pid), "/t", "/f"], { stdio: "ignore" })
+        .on("error", killR)
+        .on("exit", killR);
+      return;
+    }
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      killR(); // No group to stop: make sure of R itself.
+    }
   }
 
   async stop(): Promise<void> {

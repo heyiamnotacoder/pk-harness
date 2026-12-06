@@ -13,6 +13,12 @@ export interface CliIo {
   readSecret?(question: string): Promise<string>;
   /** Open a web page in the user's browser, if there is one. Best effort: the URL is also printed. */
   openBrowser?(url: string): void;
+  /**
+   * Call `cancel` on the user's first Ctrl-C, instead of stopping at once;
+   * returns a function that stops listening. A second Ctrl-C stops pk-harness.
+   * Absent where there is no one to interrupt.
+   */
+  onInterrupt?(cancel: () => void): () => void;
   /** The interactive terminal for the chat. Absent when stdin or stdout is not a terminal. */
   readonly terminal?: ChatTerminal;
 }

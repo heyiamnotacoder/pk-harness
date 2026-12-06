@@ -18,7 +18,15 @@ import {
   type ModelSpecification,
 } from "../../model/index.ts";
 import type { RunFile } from "../../project/index.ts";
-import type { FitEstimation, FitUnits } from "./fit-request.ts";
+import type { Dataset } from "../../dataset/index.ts";
+import {
+  fitEstimation,
+  fitUnits,
+  hasBlqRecords,
+  type FitEstimation,
+  type FittingSettings,
+  type FitUnits,
+} from "./fit-request.ts";
 
 /** A number the fit may not give, such as an SE when the covariance step failed. */
 export const optionalNumber = z.number().nullable();
@@ -233,6 +241,21 @@ export interface FitContext {
   /** How BLQ records were handled; null when the Dataset has none. */
   readonly blq: FitOutput["fittedModel"]["blq"];
   readonly units: FitUnits;
+}
+
+/** How a fitting Tool's input fits Models to the Dataset, as each FittedModel records it. */
+export function fitContextOf(
+  dataset: Dataset,
+  datasetFingerprint: string,
+  settings: FittingSettings,
+): FitContext {
+  return {
+    basedOn: settings.basedOn ?? null,
+    datasetFingerprint,
+    estimation: fitEstimation(settings.estimation, settings.seed),
+    blq: hasBlqRecords(dataset) ? (settings.blq ?? null) : null,
+    units: fitUnits(dataset),
+  };
 }
 
 /** What a FittedModel summary says of the Model itself, beside how it was fitted. */

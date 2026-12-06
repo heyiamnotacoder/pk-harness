@@ -12,7 +12,7 @@
 fitting_packages <- c("nlmixr2est", "rxode2")
 
 # The engine's methods that fit, whose standalone scripts need those packages.
-fitting_methods <- c("fit_model", "fit_custom_model")
+fitting_methods <- c("fit_model", "fit_custom_model", "fit_models")
 
 require_fitting <- function() {
   # Compiled Models are kept between fits and sessions (see the rbridge

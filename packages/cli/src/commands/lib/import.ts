@@ -79,7 +79,7 @@ async function previewImport(
  */
 export async function importDataset(options: ImportOptions, io: CliIo): Promise<number> {
   let input = await inputWithMappingFile(options);
-  return withRunner(io, async (project, runner) => {
+  return withRunner(io, async (project, runner, signal) => {
     let preview = await previewImport(project, runner, input);
     if (preview.suggestions.length > 0) {
       if (io.ask !== undefined && !options.confirmed) {
@@ -116,7 +116,7 @@ export async function importDataset(options: ImportOptions, io: CliIo): Promise<
     io.stdout("\n");
     // The Run refuses the file if it changed after the user saw this preview.
     const confirmedInput = { ...input, previewedFingerprint: preview.sourceFingerprint };
-    const run = await runner.run(project, "import-dataset", confirmedInput);
+    const run = await runner.run(project, "import-dataset", confirmedInput, { signal });
     const code = report(run, io);
     const saved = run.files.find((path) => path.endsWith("mapping.json"));
     if (code === 0 && saved !== undefined) {

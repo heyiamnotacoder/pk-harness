@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +17,17 @@ import {
   pkhRLibrary,
   withPkhRLibrary,
 } from "../index.ts";
+
+/** True while the process runs: it exists and, where ps can tell, is not a zombie waiting to be reaped. */
+function running(pid: number): boolean {
+  try {
+    if (process.platform === "win32") return process.kill(pid, 0);
+    const state = execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
+    return !state.trim().startsWith("Z");
+  } catch {
+    return false; // No such process: ps exits non-zero, kill throws.
+  }
+}
 
 const fakeEngine = fileURLToPath(new URL("fake-engine.ts", import.meta.url));
 const sessions: RSession[] = [];
@@ -78,6 +90,26 @@ describe("an R session", () => {
     expect(await session.call("echo", 2)).toBe(2);
   });
 
+  test.skipIf(process.platform === "win32")(
+    "stops the processes R started when a call is cancelled",
+    async () => {
+      const workers = join(await mkdtemp(join(tmpdir(), "pkh-workers-")), "pids");
+      const session = fake({ env: { ...process.env, FAKE_ENGINE_WORKERS: workers } });
+      const controller = new AbortController();
+      const pending = session.call("worker", {}, { signal: controller.signal });
+      await vi.waitFor(() => {
+        expect(existsSync(workers)).toBe(true);
+      });
+      const pid = Number(readFileSync(workers, "utf8").trim());
+      expect(running(pid)).toBe(true);
+      controller.abort();
+      await expect(pending).rejects.toThrow(/cancelled/);
+      await vi.waitFor(() => {
+        expect(running(pid)).toBe(false);
+      });
+    },
+  );
+
   test("explains when the engine cannot start", async () => {
     const session = fake({ env: { ...process.env, FAKE_ENGINE_START: "fail" } });
     await expect(session.call("echo", 1)).rejects.toThrow(REngineError);
@@ -92,16 +124,6 @@ describe("an R session", () => {
     await expect(session.call("echo", 1)).rejects.toThrow(/R was not found.*pkh doctor/s);
   });
 });
-
-/** Whether a process is running. */
-function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 describe("a warm R session", () => {
   /** A warm session on the fake engine, and the process ids of the engines it started. */

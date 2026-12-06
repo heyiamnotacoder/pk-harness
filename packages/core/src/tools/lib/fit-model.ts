@@ -11,11 +11,9 @@ import { z } from "zod";
 import { describeStructure, modelSpecification } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
-  fitEstimation,
+  fitCallOptions,
   fitProblems,
   fitRecords,
-  fitUnits,
-  hasBlqRecords,
   fittingSettings,
   modelRequest,
   withSeedRule,
@@ -24,6 +22,7 @@ import {
   engineResult,
   fitFiles,
   fitOutput,
+  fitContextOf,
   fitOutputOf,
   fitRunSummary,
   type FitOutput,
@@ -64,30 +63,23 @@ export const fitModel = defineTool({
       );
     }
 
-    const units = fitUnits(dataset);
+    const context = fitContextOf(dataset, fingerprint, input);
     const request = modelRequest(dataset, spec);
-    const estimation = fitEstimation(input.estimation, input.seed);
     const raw = await r.call(
       "fit_model",
       {
         data: fitRecords(dataset, [request], input.infusionDuration),
         ...request,
-        units,
+        units: context.units,
         blq: input.blq ?? null,
-        estimation,
+        estimation: context.estimation,
       },
-      { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
+      fitCallOptions(input, signal),
     );
     const result = engineResult.parse(raw);
     return {
-      output: fitOutputOf(spec, result, {
-        basedOn: input.basedOn ?? null,
-        datasetFingerprint: fingerprint,
-        estimation,
-        blq: hasBlqRecords(dataset) ? (input.blq ?? null) : null,
-        units,
-      }),
-      summary: fitRunSummary(estimation, describeStructure(spec.structure), result),
+      output: fitOutputOf(spec, result, context),
+      summary: fitRunSummary(context.estimation, describeStructure(spec.structure), result),
       datasetFingerprint: fingerprint,
       runFiles: fitFiles(result),
     };
