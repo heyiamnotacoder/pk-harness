@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// `pnpm benchmark:agent` and `pnpm benchmark:response-time`: the benchmarks
+// `pnpm benchmark:agent`, `pnpm benchmark:response-time` and `pnpm benchmark:poppk`: the benchmarks
 // from the command line, named by the first argument.
-import { benchmarkCli, responseTimeCli, type BenchmarkIo } from "./commands/index.ts";
+import { benchmarkCli, popPkCli, responseTimeCli, type BenchmarkIo } from "./commands/index.ts";
 
 const [benchmark, ...args] = process.argv.slice(2);
 const io: BenchmarkIo = {
@@ -17,7 +17,10 @@ switch (benchmark) {
   case "response-time":
     process.exitCode = await responseTimeCli(args, io);
     break;
+  case "poppk":
+    process.exitCode = await popPkCli(args, io);
+    break;
   default:
-    process.stderr.write("Usage: main.ts agent|response-time [options]\n");
+    process.stderr.write("Usage: main.ts agent|response-time|poppk [options]\n");
     process.exitCode = 2;
 }

@@ -26,6 +26,32 @@ const task = {
   },
 };
 
+/** A Model-building task: its expected result is the expert's Final Model. */
+const modelTask = {
+  ...task,
+  id: "weight",
+  dataset: { ...task.dataset, route: "extravascular" },
+  prompt: "Build a Model.",
+  expected: {
+    calls: [
+      { name: "fit-model", input: { model: {} }, required: false },
+      { name: "select-model", input: { model: "0002", reason: "The expert's choice." } },
+    ],
+    results: [],
+    model: {
+      source: "The Model the Dataset was simulated from.",
+      structure: { compartments: 1, absorption: "first-order", elimination: "linear" },
+      variability: ["CL", "VC"],
+      covariates: [{ parameter: "CL", column: "WT", form: "power" }],
+      residualError: "proportional",
+      estimates: [
+        { parameter: "CL", value: 4, unit: "L/h" },
+        { parameter: "KA", value: 1, unit: "1/h", relativeTolerance: 0.25 },
+      ],
+    },
+  },
+};
+
 async function taskFile(content: unknown): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "pkh-tasks-"));
   await writeFile(join(folder, "data.csv"), "ID,TIME,DV,AMT,EVID,MDV\n");
@@ -73,6 +99,26 @@ describe("loadTaskSet", () => {
       ]),
     );
     expect(problems).toHaveLength(5);
+  });
+
+  test("reads a Model-building task's expected Model, with its defaults", async () => {
+    const set = await loadTaskSet(await taskFile({ version: "1.1.0", tasks: [modelTask] }));
+    const [read] = set.tasks;
+    expect(read?.dataset.route).toBe("extravascular");
+    // Every call is required unless the task says otherwise.
+    expect(read?.expected.calls.map((call) => call.required)).toEqual([false, true]);
+    expect(read?.expected.model?.structure.lag).toBe(false);
+    // An estimate's tolerance left out is 10 %, relative.
+    expect(read?.expected.model?.estimates.map((e) => e.relativeTolerance)).toEqual([0.1, 0.25]);
+  });
+
+  test("a Model-building task needs a select-model call, since its Final Model is the Current Model", async () => {
+    const calls = modelTask.expected.calls.slice(0, 1);
+    const file = await taskFile({
+      version: "1.1.0",
+      tasks: [{ ...modelTask, expected: { ...modelTask.expected, calls } }],
+    });
+    await expect(loadTaskSet(file)).rejects.toThrow(/weight: .*need a select-model call/);
   });
 
   test("a file that is not JSON says so", async () => {

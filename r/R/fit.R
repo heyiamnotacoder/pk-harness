@@ -286,12 +286,18 @@ fit_results <- function(fit, resolved, params, counts) {
   report_units <- params$reportUnits
   model_units <- params$modelUnits
 
+  # Every typical value is estimated as log(value) (model.R), so it is
+  # back-transformed here rather than taken from nlmixr2's table, which
+  # leaves a θ whose mu-reference carries covariate terms on the log scale
+  # and gives its variability as an SD rather than a CV%.
+  z <- stats::qnorm(0.975)
+  omega <- fit$omega
   parameters <- lapply(params$parameters, function(p) {
     r <- row(theta_name(p))
     to <- function(x) finite_or_null(convert_unit(x, model_units[[p]], report_units[[p]]))
     list(
       name = p,
-      estimate = to(r$back),
+      estimate = to(exp(r$estimate)),
       unit = report_units[[p]],
       fixed = p %in% fixed_names,
       # θ and its SE on the log scale it is estimated on; 100 x SE
@@ -299,10 +305,10 @@ fit_results <- function(fit, resolved, params, counts) {
       logEstimate = finite_or_null(r$estimate),
       se = finite_or_null(r$se),
       rse = finite_or_null(100 * r$se),
-      ciLower = to(r$lower),
-      ciUpper = to(r$upper),
+      ciLower = to(exp(r$estimate - z * r$se)),
+      ciUpper = to(exp(r$estimate + z * r$se)),
       variability = if (p %in% names(resolved$model$variances)) {
-        list(cv = finite_or_null(r$cv), shrinkage = finite_or_null(r$shrinkage))
+        list(cv = finite_or_null(cv_of_variance(omega[eta_name(p), eta_name(p)])), shrinkage = finite_or_null(r$shrinkage))
       } else NULL
     )
   })

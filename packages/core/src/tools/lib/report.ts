@@ -1,12 +1,13 @@
 /**
- * The report Tool (D21, D38): the report of an nca Run (nca-report.ts) or of
- * a fitted Model (poppk-report.ts), in Markdown and as one self-contained
+ * The report Tool (D21, D38): the report of an nca Run (nca-report.ts), of a
+ * simulate-regimen Run (simulation-report.ts) or of a fitted Model
+ * (poppk-report.ts), in Markdown and as one self-contained
  * HTML file, with the Agent's narrative in the template's named sections.
  * Every number in it is a reference into a Run record, and narrative holding
  * a digit is refused, so numbers come only from Runs.
  */
 import { z } from "zod";
-import { modelReference } from "../../model/index.ts";
+import { fittedModelsIn, formatModelReference, modelReference } from "../../model/index.ts";
 import {
   fillReport,
   narrativeSections,
@@ -16,8 +17,13 @@ import {
 } from "../../report/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { ncaReport } from "./nca-report.ts";
+import { FITTING_TOOLS } from "./models.ts";
 import { populationReport } from "./poppk-report.ts";
-import type { NarrativeSection } from "./report-parts.ts";
+import { article, type NarrativeSection, type ReportBuild } from "./report-parts.ts";
+import { simulateRegimen } from "./simulate-regimen.ts";
+import { simulationReport } from "./simulation-report.ts";
+import type { ToolContext } from "../../tool/index.ts";
+import type { RunRecord } from "../../project/index.ts";
 
 const runId = z.string().regex(/^[0-9]+$/, { error: "Give a Run id, such as 0003." });
 
@@ -49,7 +55,9 @@ const narrativeInput = z
 
 const input = z
   .object({
-    run: runId.optional().describe("The id of the nca Run to report, such as 0003."),
+    run: runId
+      .optional()
+      .describe("The id of the nca or simulate-regimen Run to report, such as 0003."),
     model: modelReference
       .optional()
       .describe(
@@ -77,7 +85,7 @@ const input = z
       ctx.addIssue({
         code: "custom",
         path: ["model"],
-        message: "Give run (an nca Run) or model (a fitted Model), not both.",
+        message: "Give run (an nca or simulate-regimen Run) or model (a fitted Model), not both.",
       });
     }
     for (const field of ["diagnosis", "selection"] as const) {
@@ -88,7 +96,7 @@ const input = z
   });
 
 const output = z.object({
-  /** The Run the report was built from: the nca Run, or the Run that fitted the Model. */
+  /** The Run the report was built from: the nca or simulate-regimen Run, or the Run that fitted the Model. */
   source: z.object({ run: z.string(), tool: z.string(), toolVersion: z.string() }),
   /** A Population PK report's Model, as a Model reference. */
   model: modelReference.optional(),
@@ -114,15 +122,15 @@ export type ReportOutput = z.output<typeof output>;
 export const report = defineTool({
   name: "report",
   description:
-    "Build a report in Markdown and as one self-contained HTML file with its plots embedded. Give run for an nca Run's report (options, summary statistics, each subject's results, λz fits and flags, concentration–time plots drawn in R), or model for a fitted Model's Population PK report (the Model in words, its structure or Custom Model text, flagged; estimates with RSE and CI, variability and shrinkage, covariate effects, residual error, convergence; with diagnosis, the Diagnostic Summary and plots; the Model History path to it; with selection, why it was chosen). Add your narrative by section, in words only. Every number in a report is filled in from Run records, never typed. Written to reports/nca-<run> or reports/poppk-<model>, .md and .html; building it again replaces them.",
-  version: "0.2.0",
+    "Build a report in Markdown and as one self-contained HTML file with its plots embedded. Give run for an nca Run's report (options, summary statistics, each subject's results, λz fits and flags, concentration–time plots drawn in R) or a simulate-regimen Run's (the Model and its fitting Run, settings, Regimens and Exposure Targets in words, PTA at each MIC, exposure percentiles, concentration percentile bands and PTA against MIC drawn in R; marked not for clinical use), or model for a fitted Model's Population PK report (the Model in words, its structure or Custom Model text, flagged; estimates with RSE and CI, variability and shrinkage, covariate effects, residual error, convergence; with diagnosis, the Diagnostic Summary and plots; the Model History path to it; with selection, why it was chosen). Add your narrative by section, in words only. Every number in a report is filled in from Run records, never typed. Written to reports/nca-<run>, reports/simulation-<run> or reports/poppk-<model>, .md and .html; building it again replaces them.",
+  version: "0.3.0",
   input,
   output,
   async execute(input, context) {
     // The input's refinement gives exactly one of run and model.
     const build =
       input.model === undefined
-        ? await ncaReport(input.run ?? "", context)
+        ? await runReport(input.run ?? "", context)
         : await populationReport(
             { model: input.model, diagnosis: input.diagnosis, selection: input.selection },
             context,
@@ -165,3 +173,36 @@ export const report = defineTool({
   // Where the report is, and which Runs it reports: no values (ADR-0002).
   agentView: (result) => result,
 });
+
+/** The report of each Tool whose Runs `run` reports, by the Tool's name. */
+const RUN_REPORTS: Readonly<
+  Record<string, (source: RunRecord, context: ToolContext) => Promise<ReportBuild>>
+> = {
+  nca: ncaReport,
+  [simulateRegimen.name]: simulationReport,
+};
+
+/**
+ * The report of a Run given by id, by its Tool's template. Refuses a Run of
+ * another Tool (pointing a fit to model) and a failed Run.
+ */
+async function runReport(id: string, context: ToolContext): Promise<ReportBuild> {
+  const source = await context.project.readRun(id);
+  const tool = source.tool.name;
+  const build = RUN_REPORTS[tool];
+  if (build === undefined) {
+    // A fitted Model is reported by its reference: a fit's Run id, or one of its Candidate Models.
+    const example = FITTING_TOOLS.includes(tool)
+      ? (fittedModelsIn(source).map((model) => formatModelReference(model.reference))[0] ??
+        source.id)
+      : null;
+    const kinds = Object.keys(RUN_REPORTS).join(" and ");
+    throw new Error(
+      `Run ${source.id} is ${article(tool)} ${tool} Run, and run reports only ${kinds} Runs${example === null ? "." : `: report a fitted Model with model, such as ${example}.`}`,
+    );
+  }
+  if (source.status !== "succeeded") {
+    throw new Error(`Run ${source.id} failed, so it has no results to report.`);
+  }
+  return build(source, context);
+}

@@ -24,6 +24,7 @@ const released: Record<string, string> = {
   "nca@1.3.0": "24e21b121f2c0388fac4d11c66b5f0b64cda24c8c272c44ee74f84a5e96b68b2",
   "nca@1.4.0": "f4830ff7116edf7a5dda298c230736af0665516345b19f8d988c2a03825b95f3",
   "nca@1.5.0": "fc992f21b815549ddf1c83b996932d6e7e8f92c7e60733063ca91a6d0a0c7ecd",
+  "regimen-simulation@1.0.0": "1f2c0e2fd9fd39680db6d6f8f0c2318bb643873441acf18b4475fb5612896ccb",
 };
 
 test("each Playbook changes only with a new version", async () => {

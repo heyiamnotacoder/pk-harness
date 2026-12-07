@@ -67,19 +67,28 @@ structural_lines <- function(structure) {
   c(lines, central, zero_order, lag, "cp <- central / v")
 }
 
-# A covariate effect as a factor on its parameter's typical value. `effect$data`
-# is the data column the covariate was renamed to (cov1, cov2, ...).
-covariate_factor <- function(effect, index) {
+# A covariate effect on its parameter's individual value. Power, exponential
+# and categorical effects are terms added on the log scale, inside exp()
+# beside the typical value's θ and the random effect: the same Model as the
+# factors (cov/ref)^θ, exp(θ(cov - ref)) and exp(θ) per level, written so that
+# nlmixr2 mu-references them. SAEM estimates a mu-referenced covariate θ with
+# its typical value in each step; written as a factor outside exp() it can
+# fail to converge (validation arm 2, theophylline). A linear effect,
+# 1 + θ(cov - ref), has no log-scale form and stays a factor. `effect$data` is
+# the data column the covariate was renamed to (cov1, cov2, ...). Returns the
+# effect's log-scale term or its factor.
+covariate_code <- function(effect, index) {
   column <- effect$data
   beta <- effect_name(effect, index)
   reference <- format_number(effect$reference)
+  term <- function(code) list(term = code, factor = NULL)
   switch(effect$form,
-    power = sprintf("(%s / %s)^%s", column, reference, beta),
-    linear = sprintf("(1 + %s * (%s - %s))", beta, column, reference),
-    exponential = sprintf("exp(%s * (%s - %s))", beta, column, reference),
-    categorical = paste(vapply(seq_along(effect$levels), function(l) {
-      sprintf("exp(%s_l%d * (%s == %s))", beta, l, column, format_number(effect$levels[[l]]))
-    }, ""), collapse = " * ")
+    power = term(sprintf("%s * log(%s / %s)", beta, column, reference)),
+    exponential = term(sprintf("%s * (%s - %s)", beta, column, reference)),
+    categorical = term(paste(vapply(seq_along(effect$levels), function(l) {
+      sprintf("%s_l%d * (%s == %s)", beta, l, column, format_number(effect$levels[[l]]))
+    }, ""), collapse = " + ")),
+    linear = list(term = NULL, factor = sprintf("(1 + %s * (%s - %s))", beta, column, reference))
   )
 }
 
@@ -89,8 +98,9 @@ ini_value <- function(value, fixed) {
   if (isTRUE(fixed)) sprintf("fix(%s)", format_number(value)) else format_number(value)
 }
 
-# The variance of a random effect with this CV%: log(1 + CV²).
+# The variance of a random effect with this CV%: log(1 + CV²); and back.
 variance_of_cv <- function(cv) log(1 + (cv / 100)^2)
+cv_of_variance <- function(variance) 100 * sqrt(exp(variance) - 1)
 
 # The ini() lines for the random effects: one per uncorrelated parameter and a
 # block for the correlated ones, whose correlations start at 0.1 (0 for pairs
@@ -149,12 +159,14 @@ model_code <- function(model) {
 
   individual <- vapply(names(model$parameters), function(parameter) {
     eta <- if (parameter %in% names(model$variances)) sprintf(" + %s", eta_name(parameter)) else ""
-    factors <- vapply(seq_along(model$covariates), function(index) {
-      effect <- model$covariates[[index]]
-      if (effect$parameter != parameter) return("")
-      paste0(" * ", covariate_factor(effect, index))
-    }, "")
-    sprintf("%s <- exp(%s%s)%s", value_names[[parameter]], theta_name(parameter), eta, paste(factors, collapse = ""))
+    own <- Filter(function(index) model$covariates[[index]]$parameter == parameter, seq_along(model$covariates))
+    code <- lapply(own, function(index) covariate_code(model$covariates[[index]], index))
+    terms <- vapply(Filter(Negate(is.null), lapply(code, `[[`, "term")), function(t) paste0(" + ", t), "")
+    factors <- vapply(Filter(Negate(is.null), lapply(code, `[[`, "factor")), function(f) paste0(" * ", f), "")
+    sprintf(
+      "%s <- exp(%s%s%s)%s", value_names[[parameter]], theta_name(parameter),
+      paste(terms, collapse = ""), eta, paste(factors, collapse = "")
+    )
   }, "")
   error <- switch(residual$type,
     additive = "cp ~ add(add.sd)",

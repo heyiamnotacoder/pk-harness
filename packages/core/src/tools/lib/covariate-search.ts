@@ -434,7 +434,7 @@ export const covariateSearch = defineTool({
   name: "covariate-search",
   description:
     "Stepwise covariate search (D41) from a fitted base Model, of effects the user approved: the user is asked before every call and shown its preview (the base Model, each effect with its reason, the most Models it can fit), so give each effect its reason. Forward inclusion adds, one step at a time, the listed covariate effect with the lowest likelihood-ratio p-value while it is below `forward` (default 0.05); backward elimination then removes, one step at a time, the added effect whose removal has the highest p-value while it is at least `backward` (default 0.01); ties go to the effect listed first. Every Model is fitted as the base Model was (estimation method, seed, BLQ handling, infusion duration), each step's in parallel; a Model fitted earlier is reused. Reports each step's tests (OFV, statistic, degrees of freedom, p-value), the selected Model and its effects. Models of the search are named alone in its output, such as f1-cl-wt: each is the Candidate Model <run>/<name> of the Run, in the Model History, for diagnose-model, compare-models and select-model. It does not change the Current Model.",
-  version: "0.1.0",
+  version: "0.2.0",
   input,
   output,
   // The effects tested are the user's to approve (D41).

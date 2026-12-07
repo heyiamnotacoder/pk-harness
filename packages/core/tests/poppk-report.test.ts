@@ -259,7 +259,7 @@ describe.runIf(inject("fitAvailable"))(
       const nca = await runner.run(project, "report", { run: fit.id });
       expect(nca.status).toBe("failed");
       expect(nca.error?.message).toBe(
-        `Run ${fit.id} is a fit-model Run, not an nca Run: report a fitted Model with model, such as ${fit.id}.`,
+        `Run ${fit.id} is a fit-model Run, and run reports only nca and simulate-regimen Runs: report a fitted Model with model, such as ${fit.id}.`,
       );
     });
 
