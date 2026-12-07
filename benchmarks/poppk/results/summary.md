@@ -2,9 +2,9 @@
 
 Written by `pnpm benchmark:poppk` from the newest results file in this folder; do not edit by hand. Each case imports a public or simulated Dataset and fits it with the fit-model Tool through core's Tool runner, then compares the estimates with reference values, each citing its source and judged by a named tolerance (listed with its reason at the end). The cases are `../cases.json`; `../README.md` says how they were chosen.
 
-## 2026-12-07 14:58 UTC: linux 6.18.44-fc-v1300 x64
+## 2026-12-07 15:33 UTC: linux 6.18.44-fc-v1300 x64
 
-Cases version 1.0.0. Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (f9a68efcf2ee), fit-model 0.3.0, R 4.6.2, pkharness 0.10.0, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
+Cases version 1.0.0. Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (7996b052b78d), fit-model 0.3.0, R 4.6.2, pkharness 0.11.0, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
 
 Every value is within its tolerance.
 
@@ -12,7 +12,7 @@ Every value is within its tolerance.
 
 Theophylline, one compartment with first-order absorption, exponential weight effect on CL, additive error: fit-model with FOCEi against saemix's published SAEM estimates. Dataset `benchmarks/datasets/theophylline-saemix.csv`.
 
-FOCEi; 12 subjects, 120 observations; 5.0 s; covariance step succeeded.
+FOCEi; 12 subjects, 120 observations; 5.4 s; covariance step succeeded.
 
 | Quantity | Reference | Source | pk-harness | Difference | Tolerance | Within |
 |---|---|---|---|---|---|---|
@@ -30,7 +30,7 @@ FOCEi; 12 subjects, 120 observations; 5.0 s; covariance step succeeded.
 
 The same Model fitted with seeded SAEM, the algorithm saemix uses. Its -2LL is not compared: nlmixr2 computes SAEM's likelihood by Gaussian quadrature with few nodes, which saemix's linearised -2LL does not match within any useful tolerance. Dataset `benchmarks/datasets/theophylline-saemix.csv`.
 
-SAEM, seed 1; 12 subjects, 120 observations; 4.0 s; covariance step succeeded.
+SAEM, seed 1; 12 subjects, 120 observations; 4.7 s; covariance step succeeded.
 
 | Quantity | Reference | Source | pk-harness | Difference | Tolerance | Within |
 |---|---|---|---|---|---|---|
@@ -47,7 +47,7 @@ SAEM, seed 1; 12 subjects, 120 observations; 4.0 s; covariance step succeeded.
 
 Phenobarbital in neonates, one compartment with IV boluses, CL and V proportional to weight, V larger when the Apgar score is below 5, proportional error: fit-model with FOCEi against NONMEM 7.4.2 with FOCE-I, from NONMEM's initial values. Dataset `benchmarks/datasets/phenobarbital.csv`.
 
-FOCEi; 59 subjects, 155 observations; 2.6 s; covariance step succeeded.
+FOCEi; 59 subjects, 155 observations; 2.3 s; covariance step succeeded.
 
 | Quantity | Reference | Source | pk-harness | Difference | Tolerance | Within |
 |---|---|---|---|---|---|---|
@@ -63,7 +63,7 @@ FOCEi; 59 subjects, 155 observations; 2.6 s; covariance step succeeded.
 
 Simulated, 120 subjects at four dose levels: two compartments with first-order absorption, a power weight effect on CL, proportional error, against the true values. Initial values are derived by fit-model from the Dataset. Dataset `benchmarks/datasets/simulated-two-compartment.csv`.
 
-FOCEi; 120 subjects, 2280 observations; 22.6 s; covariance step succeeded.
+FOCEi; 120 subjects, 2280 observations; 20.1 s; covariance step succeeded.
 
 | Quantity | Reference | Source | pk-harness | Difference | Tolerance | Within |
 |---|---|---|---|---|---|---|
