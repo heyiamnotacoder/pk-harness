@@ -45,6 +45,8 @@ export async function traceReport(
       expect(unescape(pointer).split("/").at(-1), where).toBe(text);
     } else if (value === null) {
       expect(text, where).toBe("NC");
+    } else if (typeof value === "boolean") {
+      expect(text, where).toBe(value ? "yes" : "no");
     } else if (typeof value === "number") {
       expect(Math.abs(Number(text) - value), where).toBeLessThanOrEqual(5e-4 * Math.abs(value));
     } else {

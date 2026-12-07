@@ -4,7 +4,15 @@
  * and phrases more than one template uses.
  */
 import type { ProjectFile, RunRecord } from "../../project/index.ts";
-import { line, ref, refKey, type Inline, type ReportTemplate } from "../../report/index.ts";
+import {
+  line,
+  narrative,
+  ref,
+  refKey,
+  type Inline,
+  type NarrativeSlot,
+  type ReportTemplate,
+} from "../../report/index.ts";
 
 /** A report's figures: the SVG of each, by the Project-relative path its template names. */
 export interface ReportFigures {
@@ -28,6 +36,23 @@ export interface ReportBuild {
   readonly figures: () => Promise<ReportFigures>;
   readonly datasetFingerprint: string;
 }
+
+/**
+ * The narrative sections the report Tool takes, with the heading each is
+ * shown under. Each template places the ones it has.
+ */
+export const NARRATIVE_SECTIONS = {
+  summary: "Summary",
+  diagnostics: "Reading the diagnostics",
+  modelBuilding: "How the Model was built",
+  discussion: "Discussion",
+} as const;
+
+export type NarrativeSection = keyof typeof NARRATIVE_SECTIONS;
+
+/** A template's place for the narrative section `section`, under its heading. */
+export const narrativeSlot = (section: NarrativeSection): NarrativeSlot =>
+  narrative(section, [NARRATIVE_SECTIONS[section]]);
 
 /** Inline content joined with a separator. */
 export function joined(parts: readonly (readonly Inline[])[], separator: string): Inline[] {

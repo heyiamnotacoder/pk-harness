@@ -17,9 +17,9 @@ import {
   type ModelReference,
 } from "../../model/index.ts";
 import { PROJECT_LAYOUT, type ProjectReader, type RunRecord } from "../../project/index.ts";
+import type { ToolContext } from "../../tool/index.ts";
 import {
   line,
-  narrative,
   ref,
   type Inline,
   type PathStep,
@@ -30,7 +30,7 @@ import { diagnoseModelOutput, type DiagnoseModelOutput } from "./diagnose-model.
 import { fitCustomModelOutput, type FitCustomModelOutput } from "./fit-custom-model.ts";
 import { fitOutput, type FitOutput } from "./fit-result.ts";
 import { DIAGNOSIS_TOOL, modelHistoryOf, SELECTION_TOOL } from "./models.ts";
-import { article, joined, software, type ReportBuild } from "./report-parts.ts";
+import { article, joined, narrativeSlot, software, type ReportBuild } from "./report-parts.ts";
 
 /** What a Population PK report is asked for: the Model, and optionally its diagnosis and selection. */
 export interface PopulationReportRequest {
@@ -55,6 +55,8 @@ interface Located {
 interface Diagnosis {
   readonly record: RunRecord;
   readonly output: DiagnoseModelOutput;
+  /** Project-relative paths of its plots' SVG files, in the order of its output's plots. */
+  readonly plots: readonly string[];
 }
 
 /** Everything the template shows, read and checked. */
@@ -64,6 +66,8 @@ export interface PopulationReportData {
   readonly selection: RunRecord | null;
   /** The Model History path to the Model, its first Model first and the Model last. */
   readonly path: readonly (Located & { readonly node: ModelHistoryNode })[];
+  /** Every Run the report refers to, oldest first. */
+  readonly runs: readonly RunRecord[];
 }
 
 /** Where a fitted Model's output is in its Run's record. */
@@ -144,7 +148,11 @@ async function readReportData(
         `Run ${record.id} diagnosed Model ${diagnosed.data.model}, not Model ${reference}.`,
       );
     }
-    diagnosis = { record, output: diagnosed.data };
+    diagnosis = {
+      record,
+      output: diagnosed.data,
+      plots: diagnosed.data.plots.map((plot) => `${PROJECT_LAYOUT.runs}/${record.id}/${plot.svg}`),
+    };
   }
 
   let selection: RunRecord | null = null;
@@ -167,7 +175,14 @@ async function readReportData(
     path.unshift({ ...locate(recordOf(node.run), nodeReference), node });
     at = at.parent === null ? undefined : parents.get(at.parent);
   }
-  return { model, diagnosis, selection, path };
+  const used = new Map<string, RunRecord>();
+  for (const record of [...path.map((step) => step.record), model.record]) {
+    used.set(record.id, record);
+  }
+  if (diagnosis !== null) used.set(diagnosis.record.id, diagnosis.record);
+  if (selection !== null) used.set(selection.id, selection);
+  const referred = [...used.values()].sort((a, b) => Number(a.id) - Number(b.id));
+  return { model, diagnosis, selection, path, runs: referred };
 }
 
 /**
@@ -176,38 +191,24 @@ async function readReportData(
  * and selection Runs named, each checked to be of that Model.
  */
 export async function populationReport(
-  project: ProjectReader,
   request: PopulationReportRequest,
+  { project }: Pick<ToolContext, "project">,
 ): Promise<ReportBuild> {
   const data = await readReportData(project, request);
   const reference = formatModelReference(data.model.reference);
-  const plots =
-    data.diagnosis === null
-      ? []
-      : data.diagnosis.output.plots.map(
-          (plot) => `${PROJECT_LAYOUT.runs}/${data.diagnosis?.record.id ?? ""}/${plot.svg}`,
-        );
-  const runs = new Map<string, RunRecord>();
-  for (const record of [
-    ...data.path.map((step) => step.record),
-    data.model.record,
-    data.diagnosis?.record,
-    data.selection,
-  ]) {
-    if (record !== undefined && record !== null) runs.set(record.id, record);
-  }
+  const { diagnosis } = data;
   return {
     source: data.model.record,
-    template: populationReportTemplate(data, plots),
-    runs: [...runs.values()].sort((a, b) => Number(a.id) - Number(b.id)),
+    template: populationReportTemplate(data),
+    runs: data.runs,
     base: `${PROJECT_LAYOUT.reports}/poppk-${reference.replace("/", "-")}`,
     name: `Population PK report of Model ${reference}`,
     datasetFingerprint: data.model.output.fittedModel.datasetFingerprint,
     async figures() {
       const svg = new Map<string, string>();
-      for (const path of plots) {
-        if (!data.diagnosis?.record.runFiles.includes(path)) {
-          throw new Error(`Run ${data.diagnosis?.record.id ?? ""} did not keep its plot ${path}.`);
+      for (const path of diagnosis?.plots ?? []) {
+        if (!diagnosis?.record.runFiles.includes(path)) {
+          throw new Error(`The diagnosis Run did not keep its plot ${path}.`);
         }
         svg.set(path, await project.readText(path));
       }
@@ -216,14 +217,8 @@ export async function populationReport(
   };
 }
 
-/** "yes" or "no", for a value the Run records as true or false. */
-const yesNo = (value: boolean) => (value ? "yes" : "no");
-
 /** The Population PK report's template. Every number is a reference into a Run record. */
-export function populationReportTemplate(
-  data: PopulationReportData,
-  plots: readonly string[],
-): ReportTemplate {
+export function populationReportTemplate(data: PopulationReportData): ReportTemplate {
   const { model } = data;
   const run = model.record;
   const of = (...path: PathStep[]) => ref(run.id, ...model.at, ...path);
@@ -251,7 +246,7 @@ export function populationReportTemplate(
       kind: "paragraph",
       content: line`${source}, fitted by ${ref(run.id, "tool", "name")} version ${ref(run.id, "tool", "version")}, finished at ${ref(run.id, "finishedAt")}. Dataset fingerprint: ${of("fittedModel", "datasetFingerprint")}.`,
     },
-    narrative("summary", ["Summary"]),
+    narrativeSlot("summary"),
     ...(model.custom ? customModelBlocks(model.output, of) : []),
     { kind: "heading", content: ["The Model"] },
     { kind: "paragraph", content: [of("fittedModel", "description")] },
@@ -277,8 +272,8 @@ export function populationReportTemplate(
             ],
           },
         ]
-      : diagnostics(data.diagnosis, plots)),
-    narrative("diagnostics", ["Reading the diagnostics"]),
+      : diagnostics(data.diagnosis)),
+    narrativeSlot("diagnostics"),
     { kind: "heading", content: ["Model History"] },
     {
       kind: "paragraph",
@@ -302,8 +297,8 @@ export function populationReportTemplate(
       }),
     },
     ...(data.selection === null ? [] : selectionBlocks(data.selection)),
-    narrative("modelBuilding", ["How the Model was built"]),
-    narrative("discussion", ["Discussion"]),
+    narrativeSlot("modelBuilding"),
+    narrativeSlot("discussion"),
     { kind: "heading", content: ["Software"] },
     { kind: "list", items: software(run) },
     ...(data.diagnosis === null ||
@@ -319,17 +314,7 @@ export function populationReportTemplate(
     {
       kind: "paragraph",
       content: line`Every number in this report is filled in from the records of Runs ${joined(
-        [
-          ...new Set([
-            ...data.path.map((step) => step.record),
-            run,
-            data.diagnosis?.record,
-            data.selection,
-          ]),
-        ]
-          .filter((record): record is RunRecord => record !== undefined && record !== null)
-          .sort((a, b) => Number(a.id) - Number(b.id))
-          .map((record) => [ref(record.id, "id")]),
+        data.runs.map((record) => [ref(record.id, "id")]),
         ", ",
       )}, not typed by hand.`,
     },
@@ -338,6 +323,10 @@ export function populationReportTemplate(
 }
 
 type Of = (...path: PathStep[]) => Inline;
+
+/** RSE and CI cells of an estimate, or "fixed" for one that was not estimated. */
+const uncertainty = (fixed: boolean, at: Of): Inline[][] =>
+  fixed ? [["fixed"], ["–"], ["–"]] : [[at("rse")], [at("ciLower")], [at("ciUpper")]];
 
 /** A Model Specification's structure, as fitted. */
 function structure(output: FitOutput, of: Of): Inline[][] {
@@ -411,12 +400,30 @@ const CI_NOTE =
 
 /** A Model Specification's estimates, variability, covariate effects and residual error. */
 function estimates(output: FitOutput, of: Of): TemplateBlock[] {
-  const uncertainty = (fixed: boolean, at: (...path: PathStep[]) => Inline): Inline[][] =>
-    fixed ? [["fixed"], ["–"], ["–"]] : [[at("rse")], [at("ciLower")], [at("ciUpper")]];
   const withVariability = output.parameters.flatMap((p, index) =>
     p.variability === null ? [] : [index],
   );
   const blocks: TemplateBlock[] = [
+    { kind: "heading", content: ["Initial values"] },
+    {
+      kind: "paragraph",
+      content: [
+        "What the fit started from, in the Model's units: given in the Specification, or derived from the Dataset in R as stated.",
+      ],
+    },
+    {
+      kind: "table",
+      header: [["Parameter"], ["Initial value"], ["Unit"], ["Derived by"]],
+      rows: output.initialValues.parameters.map((p, index) => {
+        const at = (...path: PathStep[]) => of("initialValues", "parameters", index, ...path);
+        return [
+          [at("name")],
+          [at("value")],
+          [at("unit")],
+          p.derivedBy === null ? ["given"] : [at("derivedBy")],
+        ];
+      }),
+    },
     { kind: "heading", content: ["Parameter estimates"] },
     { kind: "paragraph", content: [CI_NOTE] },
     {
@@ -526,9 +533,7 @@ function customEstimates(output: FitCustomModelOutput, of: Of): TemplateBlock[] 
           p.label === null ? ["–"] : [at("label")],
           [at("estimate")],
           [at("backTransformed")],
-          ...(p.fixed
-            ? [["fixed"], ["–"], ["–"]]
-            : [[at("rse")], [at("ciLower")], [at("ciUpper")]]),
+          ...uncertainty(p.fixed, at),
         ];
       }),
     },
@@ -566,7 +571,7 @@ function correlations(items: Inline[][]): TemplateBlock[] {
 }
 
 /** The Diagnostic Summary of a diagnosis, and its plots. */
-function diagnostics({ record, output }: Diagnosis, plots: readonly string[]): TemplateBlock[] {
+function diagnostics({ record, output, plots }: Diagnosis): TemplateBlock[] {
   const at = (...path: PathStep[]) => ref(record.id, "output", ...path);
   const summary = (...path: PathStep[]) => at("summary", ...path);
   const { residuals, npde, vpc } = output.summary;
@@ -699,18 +704,18 @@ function diagnostics({ record, output }: Diagnosis, plots: readonly string[]): T
         ),
       ],
       rows: vpc.bins.map((bin, index) => {
-        const of = (...path: PathStep[]) => summary("vpc", "bins", index, ...path);
+        const cell = (...path: PathStep[]) => summary("vpc", "bins", index, ...path);
         return [
-          [of("lower")],
-          [of("upper")],
-          [of("observations")],
-          [of("outside")],
+          [cell("lower")],
+          [cell("upper")],
+          [cell("observations")],
+          [cell("outside")],
           ...(anyBelowLloq
             ? bin.belowLloq === null
               ? [["–"], ["–"]]
-              : [[of("belowLloq", "observed")], [of("belowLloq", "simulated")]]
+              : [[cell("belowLloq", "observed")], [cell("belowLloq", "simulated")]]
             : []),
-          ...bin.percentiles.map((p) => [yesNo(p.withinConfidenceInterval)]),
+          ...bin.percentiles.map((_, k) => [cell("percentiles", k, "withinConfidenceInterval")]),
         ];
       }),
     },
@@ -726,13 +731,13 @@ function diagnostics({ record, output }: Diagnosis, plots: readonly string[]): T
 /** Why the Model was chosen as the Current Model. */
 function selectionBlocks(selection: RunRecord): TemplateBlock[] {
   const at = (...path: PathStep[]) => ref(selection.id, "output", ...path);
-  const previous = modelSelection.parse(selection.output).previous;
+  const { model, previous } = modelSelection.parse(selection.output);
   return [
     {
       kind: "paragraph",
       content: line`Chosen as the Current Model in Run ${ref(selection.id, "id")}: ${at("reason")}`,
     },
-    ...(previous === null || previous === modelSelection.parse(selection.output).model
+    ...(previous === null || previous === model
       ? []
       : [{ kind: "paragraph" as const, content: line`It replaced Model ${at("previous")}.` }]),
   ];

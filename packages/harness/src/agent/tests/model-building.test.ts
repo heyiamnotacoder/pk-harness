@@ -25,19 +25,26 @@ const base = {
   format: 1,
   label: "base",
   structure: { compartments: 1, absorption: "first-order", elimination: "linear" },
-  parameters: { CL: { variability: {} }, VC: { variability: {} }, KA: { variability: {} } },
+  parameters: { CL: { variability: {} }, VC: { variability: {} }, KA: {} },
   residualError: { type: "proportional" },
 };
 
 const combined = { ...base, label: "combined error", residualError: { type: "combined" } };
+
+const lag = {
+  ...base,
+  label: "absorption lag",
+  structure: { ...base.structure, lag: true },
+  parameters: { ...base.parameters, TLAG: {} },
+};
 
 /** The Tools the conversation calls, in order, after reading the Playbook. */
 const STEPS = [
   "profile-dataset",
   "nca",
   "fit-model",
+  "fit-models",
   "diagnose-model",
-  "fit-model",
   "diagnose-model",
   "compare-models",
   "select-model",
@@ -58,9 +65,10 @@ describe.runIf(inject("fitAvailable"))("a model-building conversation", () => {
     const cache = await mkdtemp(join(tmpdir(), "pkh-model-cache-"));
     const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-agent-models-")));
     runner = createRunner({ r: { env: { ...process.env, PKH_MODEL_CACHE: cache } } });
-    // Runs: 0001 import, 0002 Profile, 0003 NCA, 0004 base fit, 0005 its
-    // diagnosis, 0006 combined error, 0007 its diagnosis, 0008 comparison,
-    // 0009 selection, 0010 report.
+    // Runs: 0001 import, 0002 Profile, 0003 NCA, 0004 base fit, 0005 two
+    // Candidate Models derived from it, 0006 and 0007 diagnoses of the base
+    // and of the combined-error candidate, 0008 comparison, 0009 selection,
+    // 0010 report.
     const connection = scriptedConnection([
       {
         toolCalls: [
@@ -77,26 +85,42 @@ describe.runIf(inject("fitAvailable"))("a model-building conversation", () => {
       },
       { toolCalls: [{ name: "read_playbook", input: { name: "model-building" } }] },
       { toolCalls: [{ name: "profile-dataset", input: {} }] },
+      { toolCalls: [{ name: "read_playbook", input: { name: "nca" } }] },
       { toolCalls: [{ name: "nca", input: {} }] },
       { toolCalls: [{ name: "fit-model", input: { model: base } }] },
+      {
+        toolCalls: [
+          {
+            name: "fit-models",
+            input: {
+              candidates: [
+                { name: "lag", model: lag },
+                { name: "combined", model: combined },
+              ],
+              basedOn: "0004",
+            },
+          },
+        ],
+      },
       {
         toolCalls: [
           { name: "diagnose-model", input: { model: "0004", vpc: { simulations: 100 } } },
         ],
       },
-      { toolCalls: [{ name: "fit-model", input: { model: combined, basedOn: "0004" } }] },
       {
         toolCalls: [
-          { name: "diagnose-model", input: { model: "0006", vpc: { simulations: 100 } } },
+          { name: "diagnose-model", input: { model: "0005/combined", vpc: { simulations: 100 } } },
         ],
       },
-      { toolCalls: [{ name: "compare-models", input: { first: "0004", second: "0006" } }] },
+      {
+        toolCalls: [{ name: "compare-models", input: { first: "0004", second: "0005/combined" } }],
+      },
       {
         toolCalls: [
           {
             name: "select-model",
             input: {
-              model: "0006",
+              model: "0005/combined",
               reason: "The user chose the combined residual error after the comparison.",
             },
           },
@@ -107,13 +131,13 @@ describe.runIf(inject("fitAvailable"))("a model-building conversation", () => {
           {
             name: "report",
             input: {
-              model: "0006",
+              model: "0005/combined",
               diagnosis: "0007",
               selection: "0009",
               narrative: {
                 summary: "A one-compartment Model with first-order absorption describes the data.",
                 modelBuilding:
-                  "A combined residual error was tried on the base Model and chosen by the user.",
+                  "An absorption lag and a combined residual error were tried on the base Model; the user chose the combined error.",
               },
             },
           },
@@ -137,12 +161,21 @@ describe.runIf(inject("fitAvailable"))("a model-building conversation", () => {
     const playbook = playbooks.get("model-building");
     if (playbook === undefined) throw new Error("The repository has no model-building Playbook.");
     expect(connection.requests[0]?.system).toContain(`- model-building: ${playbook.description}`);
-    expect(session.playbooksRead).toEqual([{ name: "model-building", version: playbook.version }]);
+    expect(session.playbooksRead).toEqual([
+      { name: "model-building", version: playbook.version },
+      { name: "nca", version: playbooks.get("nca")?.version },
+    ]);
 
     const finished = events.flatMap((event) =>
       event.type === "tool_call_finished" ? [event.name] : [],
     );
-    expect(finished).toEqual(["import-dataset", "read_playbook", ...STEPS]);
+    expect(finished).toEqual([
+      "import-dataset",
+      "read_playbook",
+      "profile-dataset",
+      "read_playbook",
+      ...STEPS.slice(1),
+    ]);
     const asked = events.flatMap((event) =>
       event.type === "approval_requested" && event.request.kind === "action"
         ? [event.request.action.name]
@@ -154,7 +187,7 @@ describe.runIf(inject("fitAvailable"))("a model-building conversation", () => {
     expect(runs.map((run) => [run.tool.name, run.status])).toEqual(
       ["import-dataset", ...STEPS].map((name) => [name, "succeeded"]),
     );
-    expect(await project.readText("reports/poppk-0006.html")).toContain(
+    expect(await project.readText("reports/poppk-0005-combined.html")).toContain(
       '<section class="narrative" data-section="modelBuilding">',
     );
   }, 600_000);

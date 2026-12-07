@@ -7,10 +7,17 @@
  */
 import { z } from "zod";
 import { modelReference } from "../../model/index.ts";
-import { fillReport, narrativeSections, renderHtml, renderMarkdown } from "../../report/index.ts";
+import {
+  fillReport,
+  narrativeSections,
+  renderHtml,
+  renderMarkdown,
+  type Narrative,
+} from "../../report/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { ncaReport } from "./nca-report.ts";
 import { populationReport } from "./poppk-report.ts";
+import type { NarrativeSection } from "./report-parts.ts";
 
 const runId = z.string().regex(/^[0-9]+$/, { error: "Give a Run id, such as 0003." });
 
@@ -37,7 +44,7 @@ const narrativeInput = z
       .describe(
         "Near the end of every report: limitations, open questions, and published sources that disagree, laid out for the user.",
       ),
-  })
+  } satisfies Record<NarrativeSection, z.ZodType>)
   .strict();
 
 const input = z
@@ -112,21 +119,21 @@ export const report = defineTool({
   input,
   output,
   async execute(input, context) {
+    // The input's refinement gives exactly one of run and model.
     const build =
       input.model === undefined
         ? await ncaReport(input.run ?? "", context)
-        : await populationReport(context.project, {
-            model: input.model,
-            diagnosis: input.diagnosis,
-            selection: input.selection,
-          });
+        : await populationReport(
+            { model: input.model, diagnosis: input.diagnosis, selection: input.selection },
+            context,
+          );
     // Narrative is checked before any figure is drawn.
-    const narrative = input.narrative ?? {};
+    const narrative: Narrative = input.narrative ?? {};
     const filled = fillReport(build.template, build.runs, narrative);
     const figures = await build.figures();
     const paths = { markdown: `${build.base}.md`, html: `${build.base}.html` };
     const sections = narrativeSections(build.template).filter(
-      (section) => narrative[section as keyof typeof narrative] !== undefined,
+      (section) => narrative[section] !== undefined,
     );
     return {
       output: {

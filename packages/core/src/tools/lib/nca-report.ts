@@ -8,7 +8,6 @@ import { z } from "zod";
 import { PROJECT_LAYOUT, type RunRecord } from "../../project/index.ts";
 import {
   line,
-  narrative,
   ref,
   type Inline,
   type PathStep,
@@ -16,10 +15,11 @@ import {
   type TemplateBlock,
 } from "../../report/index.ts";
 import type { ToolContext } from "../../tool/index.ts";
+import { fittedModelsIn, formatModelReference } from "../../model/index.ts";
 import { FITTING_TOOLS } from "./models.ts";
 import { ncaOutput, ncaRecords, type NcaOutput } from "./nca.ts";
 import { readProjectDataset } from "./project-dataset.ts";
-import { article, joined, software, type ReportBuild } from "./report-parts.ts";
+import { article, joined, narrativeSlot, software, type ReportBuild } from "./report-parts.ts";
 
 /** The figures an NCA report shows, by Project-relative path. */
 export interface NcaReportFigures {
@@ -196,7 +196,7 @@ export function ncaReportTemplate(
       kind: "paragraph",
       content: line`Made from Run ${fromRun("id")}, ${fromRun("tool", "name")} version ${fromRun("tool", "version")}, finished at ${fromRun("finishedAt")}. Dataset fingerprint: ${fromRun("datasetFingerprint")}.`,
     },
-    narrative("summary", ["Summary"]),
+    narrativeSlot("summary"),
     { kind: "heading", content: ["Analysis options"] },
     { kind: "list", items: options },
     { kind: "heading", content: ["Summary statistics"] },
@@ -271,7 +271,7 @@ export function ncaReportTemplate(
         "Mean concentration at each of the Dataset's sampling times, over every dose, with bars of one SD; BLQ records left out.",
       ],
     },
-    narrative("discussion", ["Discussion"]),
+    narrativeSlot("discussion"),
     { kind: "heading", content: ["Software"] },
     { kind: "list", items: software(run) },
     {
@@ -298,9 +298,13 @@ export async function ncaReport(
   const source = await project.readRun(runId);
   const tool = source.tool.name;
   if (tool !== "nca") {
-    const fitted = FITTING_TOOLS.includes(tool);
+    // A fitted Model is reported by its reference: a fit's Run id, or one of its Candidate Models.
+    const example = FITTING_TOOLS.includes(tool)
+      ? (fittedModelsIn(source).map((model) => formatModelReference(model.reference))[0] ??
+        source.id)
+      : null;
     throw new Error(
-      `Run ${source.id} is ${article(tool)} ${tool} Run, not an nca Run${fitted ? `: report a fitted Model with model, such as ${source.id}.` : "."}`,
+      `Run ${source.id} is ${article(tool)} ${tool} Run, not an nca Run${example === null ? "." : `: report a fitted Model with model, such as ${example}.`}`,
     );
   }
   if (source.status !== "succeeded") {

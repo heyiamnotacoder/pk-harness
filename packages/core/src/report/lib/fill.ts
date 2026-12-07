@@ -21,7 +21,7 @@ export interface FilledValue {
   readonly path: readonly PathStep[];
   readonly show: "value" | "key";
   /** The value in the Run record (for a key reference, the property's name). */
-  readonly value: number | string | null;
+  readonly value: number | string | boolean | null;
   /** How the report shows it. */
   readonly text: string;
 }
@@ -64,10 +64,11 @@ const significant = new Intl.NumberFormat("en", {
   useGrouping: false,
 });
 
-/** How the report shows a value: a missing one as NC (not calculated). */
-function show(value: number | string | null): string {
+/** How the report shows a value: a missing one as NC (not calculated), true and false as yes and no. */
+function show(value: number | string | boolean | null): string {
   if (value === null) return "NC";
   if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "yes" : "no";
   return Number.isSafeInteger(value) ? String(value) : significant.format(value);
 }
 
@@ -111,9 +112,12 @@ function resolve(reference: Reference, runs: ReadonlyMap<string, RunRecord>): Fi
   if (
     value !== null &&
     typeof value !== "string" &&
+    typeof value !== "boolean" &&
     !(typeof value === "number" && Number.isFinite(value))
   ) {
-    throw new ReportError(`${where} is not a number or text, so a report cannot show it.`);
+    throw new ReportError(
+      `${where} is not a number, text or true/false, so a report cannot show it.`,
+    );
   }
   return {
     kind: "value",

@@ -22,11 +22,10 @@ These are the fitting Tools' inputs, not part of a Model. Keep them the same for
 - `blq`, required when the Dataset has BLQ records: `censored` keeps each BLQ record in the likelihood as below its LLOQ (the M3 method; Beal 2001), which avoids the bias of leaving them out when they are more than a few percent of the observations; `drop` leaves them out. Ask the user, suggesting `censored`.
 - `infusionDuration`: for an `iv-infusion` Dataset without a DUR column, every infusion's duration; ask the user when you do not know it.
 - `basedOn`: the Model each new one is derived from, as a Model reference (`0007`, or `0012/two-cmt` for a Candidate Model). Always give it, so that the Model History shows how the Model was built.
-- `label`: a short name for each Model, such as `base` or `wt-on-cl`.
 
 ## 3. Fit a base Model, and its structural alternatives
 
-- Start simple with `fit-model`: one compartment; first-order absorption for an extravascular Dataset (none for IV boluses and infusions); linear elimination; between-subject variability on CL and VC; proportional residual error, or combined when many concentrations lie near the LLOQ. Leave initial values out: R derives them from the Dataset and the Run records how.
+- Start simple with `fit-model`, giving each Model a short `label` in its Specification (such as `base` or `wt-on-cl`): one compartment; first-order absorption for an extravascular Dataset (none for IV boluses and infusions); linear elimination; between-subject variability on CL and VC; proportional residual error, or combined when many concentrations lie near the LLOQ. Leave initial values out: R derives them from the Dataset and the Run records how.
 - Fit structural alternatives side by side with `fit-models`, each a Candidate Model with a name of its own and `basedOn` the base Model: two compartments when concentrations fall in more than one phase; an absorption lag, or zero-order absorption, when the absorption phase is poorly fitted; Michaelis–Menten elimination only when the doses span a range wide enough to show it. Its comparison table lists the candidates by AIC; a failed candidate is reported with its error while the others are kept.
 - Structures that do not nest are chosen by AIC and BIC (lower is better) together with their diagnostics (step 4), never by objective function alone.
 
@@ -66,7 +65,7 @@ Only once the structure, variability and residual error are settled.
 - Propose covariates that are physiologically plausible, each with its reason, before testing any: body size on clearance and volume (a power form, centred on the median, the default reference); renal function on the clearance of a drug cleared by the kidneys; age, or maturation in children; and categorical ones such as sex or formulation when there is a reason. Ask the user to approve the list.
 - When published sources disagree about a covariate (one finds an effect that another does not, or they report different sizes), lay out the disagreement for the user with each source, and let the user decide whether to test it (D40). You have no web access: name the sources you know as such, and use those the user gives. Never settle a disagreement yourself.
 - Fit each covariate as a new Model `basedOn` the Model without it, then call `compare-models` with the Model without it first. For Models that differ only by covariate effects it reports the likelihood-ratio test. Add effects one at a time while the best one's p-value is below 0.05 (forward inclusion); then remove, one at a time, each effect whose removal's p-value is 0.01 or more (backward elimination). Keep an effect only when it is also plausible in size and precisely estimated, and say how much variability it explains.
-- To test several approved effects at once, `covariate-search` runs the whole forward inclusion and backward elimination from the base Model in one Run, fitting each step's Models as the base Model was fitted; every Model it fits is a Candidate Model of that Run in the Model History. It does not choose the Current Model: diagnose the Model it selects, and select it as in step 8.
+- To test several approved effects at once, `covariate-search` runs the whole forward inclusion and backward elimination in one Run from a base Model fitted from a Specification (not a Custom Model), fitting each step's Models as the base Model was fitted; every Model it fits is a Candidate Model of that Run in the Model History. It does not choose the Current Model: diagnose the Model it selects, and select it as in step 8.
 - Do not choose covariates from plots of individual estimates when their shrinkage is high.
 
 ## 8. Compare and select
@@ -77,8 +76,8 @@ Only once the structure, variability and residual error are settled.
 
 ## 9. Custom Models
 
-- Use `fit-custom-model` only for a structure a Model Specification cannot express: transit compartments, parallel absorption, bioavailability across routes, target-mediated disposition, or a pharmacodynamic Model. Say so to the user first, and why.
-- A Custom Model is always flagged in reports. Its text must give every initial value, and is checked against an allow-list, never run as R code; a refusal names each line and why.
+- Use `fit-custom-model` only for a structure a Model Specification cannot express, such as transit compartments, parallel absorption or target-mediated disposition. Say so to the user first, and why.
+- A Custom Model is always flagged in reports; its `label` is an input of the Tool. Its text must give every initial value, and doses enter the first compartment it defines. The text is checked against an allow-list and never run as R code; a refusal names each line and why.
 - pk-harness cannot diagnose Custom Models yet: tell the user that their evaluation rests on the fit's own results.
 
 ## 10. Report
