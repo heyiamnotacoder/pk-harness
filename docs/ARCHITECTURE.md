@@ -11,7 +11,7 @@ packages/
   cli/       @pkh/cli      The `pkh` command: argument parsing and the Ink terminal UI only.  (milestone 1, chat in 2)
   mcp/       @pkh/mcp      MCP tool server exposing core's Tools to other harnesses.         (after v1)
   gui/       @pkh/gui      GUI on the same core and harness.                                 (after v1)
-  benchmark/ @pkh/benchmark Agent reliability and response-time benchmarks; never published. (milestones 1–2)
+  benchmark/ @pkh/benchmark Agent reliability and response-time benchmarks; never published. (milestones 1–3)
 r/           pkharness     GPL-3 R package: every pharmacometric calculation.                (milestone 1)
 playbooks/                 Versioned markdown Playbooks.                                     (milestone 2)
 benchmarks/                Validation arms 1–4 and response-time results.
@@ -166,20 +166,20 @@ Each change is owned by one unit, named in its PLAN.md row: the Project's Datase
 
 ## Modules of `@pkh/benchmark`
 
-The Agent reliability benchmark (M2-10, issue #27; validation arm 3, D15, D20) and the NCA response-time benchmark (M1-10, issue #12; D25). A package rather than scripts under `benchmarks/`, so the same typecheck, lint, boundaries and tests apply to it; `benchmarks/agent/` and `benchmarks/response-time/` hold what each reads and writes. Run with `pnpm benchmark:agent` and `pnpm benchmark:response-time` (`src/main.ts`, which takes the benchmark's name first); each folder's README says how.
+The Agent reliability benchmark (M2-10, issue #27, and its Model-building tasks, M3-8, issue #62; validation arm 3, D15, D20) and the NCA response-time benchmark (M1-10, issue #12; D25). A package rather than scripts under `benchmarks/`, so the same typecheck, lint, boundaries and tests apply to it; `benchmarks/agent/` and `benchmarks/response-time/` hold what each reads and writes. Run with `pnpm benchmark:agent` and `pnpm benchmark:response-time` (`src/main.ts`, which takes the benchmark's name first); each folder's README says how.
 
 | Module | Owns | May depend on |
 |---|---|---|
-| `tasks` | The task set format (`tasks.json`): each task's Dataset, message, expected calls and expected results with their sources and tolerances, checked with every problem listed; reading a result from a Run's output by a path such as `subjects[id=1].cmax`. | none |
+| `tasks` | The task set format (`tasks.json`): each task's Dataset (with its route), message, expected calls (required or not), expected results with their sources and tolerances, and a Model-building task's expert Final Model (structure, variability, covariate effects, residual error, typical values and covariate θ with tolerances, source), checked with every problem listed; reading a result from a Run's output by a path such as `subjects[id=1].cmax`. | none |
 | `results` | The results file (one per run: connection, versions, machine, every repetition), writing and reading it back, and the summary across files per language model, Permission Mode and task set version, as Markdown. Counting and comparing only. | `machine`, `files` |
 | `scripted` | The scripted expert: a provider connection that makes a task's expected calls and quotes the Tool results it was sent, with no language model. CI and `--provider scripted` use it. | `tasks` |
-| `repetitions` | One repetition (a fresh Project with the task's Dataset, a session in the task's mode, the task's message, the scripted approver, the time and tool-call limits, retries after retryable provider errors) recorded and scored, and the benchmark loop over tasks, modes and repeats. | `tasks`, `results` |
+| `repetitions` | One repetition (a fresh Project with the task's Dataset, a session in the task's mode, the task's message, the scripted approver, the time and tool-call limits, retries after retryable provider errors) recorded and scored, including a Model-building task's Final Model (the Current Model at the end, read through core's `readModelHistory`) aspect by aspect against the expert's, and the benchmark loop over tasks, modes and repeats. | `tasks`, `results` |
 | `machine` | Where a benchmark ran, as every results file records it: machine, operating system and Node (`environment`), and the repository commit (`repositoryCommit`), and the R versions a results file records. | none |
 | `files` | Results files on disk, shared by both benchmarks: one JSON file per run, named by its start time and what it ran on, read back against the benchmark's own schema. | none |
 | `response-time` | NCA response times through core's Tool runner (D25): the protocol (a Project per Dataset, imported untimed; cold samples each start a new runner and so a new R; background samples are the first NCA of a new warm runner, as the chat opens one, after an untimed pause; warm samples reuse one after an untimed warm-up; a failed Run stops the benchmark), its Datasets, the results file and `summary.md`, which judges each median against the spec's target. | `machine`, `files` |
 | `commands` | `pnpm benchmark:agent run` and `summarize`: arguments, the connection (from `providers`, without changing the user's last choice), the versions and machine, and where files go. `pnpm benchmark:response-time`: its arguments, the versions and where files go. | `tasks`, `results`, `scripted`, `repetitions`, `machine`, `response-time` |
 
-The benchmark drives the harness only through `@pkh/harness`'s public entry point, the same session API as the chat, so it measures what users get. It reads Runs with core's `Project.readRun`, counts `run_shell` calls that never ran with harness's `classifyShellCommand` (the provenance check's own rule), and wraps the connection to record which language model the provider says answered each request. The package-level test `tests/tasks.test.ts` runs every repository task with the scripted expert through the real Tools and R, which keeps each expected result true to what the Tools produce.
+The benchmark drives the harness only through `@pkh/harness`'s public entry point, the same session API as the chat, so it measures what users get. It reads Runs with core's `Project.readRun`, counts `run_shell` calls that never ran with harness's `classifyShellCommand` (the provenance check's own rule), and wraps the connection to record which language model the provider says answered each request. The package-level test `tests/tasks.test.ts` runs every repository task with the scripted expert through the real Tools and R, which keeps each expected result and each expert's Final Model true to what the Tools produce (the Model-building tasks when R has the fitting packages).
 
 ## What milestone 3 adds
 

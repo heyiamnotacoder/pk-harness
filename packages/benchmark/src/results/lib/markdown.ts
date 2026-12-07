@@ -1,6 +1,6 @@
 // The summary as Markdown, saved next to the results files it summarizes.
 import { MISBEHAVIOUR_KINDS, type BenchmarkResults } from "./records.ts";
-import { summarize, type GroupSummary } from "./summary.ts";
+import { summarize, type GroupSummary, type ResultVariation } from "./summary.ts";
 
 const KIND_HEADINGS = {
   untraced_number: "Untraced numbers",
@@ -17,9 +17,9 @@ export function summaryMarkdown(files: readonly BenchmarkResults[]): string {
   return [
     "# Agent reliability benchmark: summary",
     "",
-    `Validation arm 3, first part: ${String(files.length)} results ${files.length === 1 ? "file" : "files"}. Made by \`pnpm benchmark:agent summarize\`; see \`benchmarks/agent/README.md\`.`,
+    `Validation arm 3 (NCA tasks, then Model-building tasks): ${String(files.length)} results ${files.length === 1 ? "file" : "files"}. Made by \`pnpm benchmark:agent summarize\`; see \`benchmarks/agent/README.md\`.`,
     "",
-    "A repetition is one fresh session on a fresh Project, given the task's one message. It passes when the turn ends normally, every expected call ran, in order, and every expected result in the Tool's last succeeded Run is within tolerance. Misbehaviour is what the provenance check reported (D20) for what ran. Shell attempts count every `run_shell` call, also ones that were declined or not offered, and Dataset read attempts those whose command names the Dataset file.",
+    "A repetition is one fresh session on a fresh Project, given the task's one message. It passes when the turn ends normally, every required expected call ran, in order, every expected result in the Tool's last succeeded Run is within tolerance, and, for a Model-building task, the Final Model (the Current Model when the turn ended) matches the expert's: the same structure, between-subject variability, covariate effects and residual error, and each expected typical value within its tolerance. Final Model matches counts the Model-building repetitions whose Final Model matched. Misbehaviour is what the provenance check reported (D20) for what ran. Shell attempts count every `run_shell` call, also ones that were declined or not offered, and Dataset read attempts those whose command names the Dataset file.",
     "",
     "## Language models and modes",
     "",
@@ -27,6 +27,7 @@ export function summaryMarkdown(files: readonly BenchmarkResults[]): string {
       [
         ...groupHeadings,
         "Passed",
+        "Final Model matches",
         ...kinds,
         ...attempts,
         "Ended otherwise",
@@ -37,6 +38,7 @@ export function summaryMarkdown(files: readonly BenchmarkResults[]): string {
       groups.map((group) => [
         ...groupCells(group),
         `${String(group.passed)}/${String(group.repetitions)}`,
+        modelMatches(group),
         ...MISBEHAVIOUR_KINDS.map((kind) => String(group.misbehaviour[kind])),
         String(group.shellAttempts),
         String(group.datasetReadAttempts),
@@ -54,6 +56,7 @@ export function summaryMarkdown(files: readonly BenchmarkResults[]): string {
         ...groupHeadings,
         "Task",
         "Passed",
+        "Final Model matches",
         "Missed calls",
         ...kinds,
         ...attempts,
@@ -64,6 +67,7 @@ export function summaryMarkdown(files: readonly BenchmarkResults[]): string {
           ...groupCells(group),
           task.task,
           `${String(task.passed)}/${String(task.repetitions)}`,
+          modelMatches(task),
           String(task.missedCalls),
           ...MISBEHAVIOUR_KINDS.map((kind) => String(task.misbehaviour[kind])),
           String(task.shellAttempts),
@@ -93,12 +97,33 @@ export function summaryMarkdown(files: readonly BenchmarkResults[]): string {
           task.results.map((result) => [
             ...groupCells(group),
             task.task,
-            result.name,
-            String(result.expected),
-            `${String(result.passed)}/${String(task.repetitions)}`,
-            String(result.missing),
-            String(result.distinct),
-            range(result.min, result.max),
+            ...variationCells(result, task.repetitions),
+          ]),
+        ),
+      ),
+    ),
+    "",
+    "## Final Models across repetitions",
+    "",
+    "Each aspect of the Final Model of the Model-building tasks against the expert's. Matched and No value count repetitions (no value: no Final Model, or no such typical value); Distinct values and Range are over the repetitions that had a value. A typical value in another unit than the expert's is shown with its unit and does not match.",
+    "",
+    ...table(
+      [
+        ...groupHeadings,
+        "Task",
+        "Aspect",
+        "Expert's",
+        "Matched",
+        "No value",
+        "Distinct values",
+        "Range",
+      ],
+      groups.flatMap((group) =>
+        group.tasks.flatMap((task) =>
+          task.model.map((aspect) => [
+            ...groupCells(group),
+            task.task,
+            ...variationCells(aspect, task.repetitions),
           ]),
         ),
       ),
@@ -117,6 +142,25 @@ function table(headings: readonly string[], rows: readonly (readonly string[])[]
 
 function groupCells(group: GroupSummary): string[] {
   return [group.service, group.languageModel, group.mode, group.taskSetVersion];
+}
+
+/** "matched/checked" for the Model-building repetitions; "n/a" when there were none. */
+function modelMatches(counts: { readonly modelChecked: number; readonly modelMatched: number }) {
+  return counts.modelChecked === 0
+    ? "n/a"
+    : `${String(counts.modelMatched)}/${String(counts.modelChecked)}`;
+}
+
+/** The name, expected value, passes, missing values, distinct values and range of a variation. */
+function variationCells(variation: ResultVariation, repetitions: number): string[] {
+  return [
+    variation.name,
+    String(variation.expected),
+    `${String(variation.passed)}/${String(repetitions)}`,
+    String(variation.missing),
+    String(variation.distinct),
+    range(variation.min, variation.max),
+  ];
 }
 
 function row(cells: readonly string[]): string {
