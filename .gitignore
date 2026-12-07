@@ -6,3 +6,7 @@ coverage/
 *.tsbuildinfo
 .Rproj.user/
 .Rhistory
+
+# Local secrets (API keys)
+.env
+.env.*
