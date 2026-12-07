@@ -19,6 +19,7 @@ import {
   sameRunReference,
   withCovariateEffects,
   type CovariateEffect,
+  type ModelEstimates,
   type ModelInRun,
   type ModelSpecification,
 } from "../../model/index.ts";
@@ -30,6 +31,7 @@ import {
   fitFiles,
   fitOutput,
   fitOutputOf,
+  estimatesIn,
   type FitContext,
   type FitOutput,
 } from "./fit-result.ts";
@@ -37,6 +39,7 @@ import {
   effectName,
   searchCovariates,
   type FitRequest,
+  type SearchFit,
   type SearchModel,
 } from "./covariate-steps.ts";
 import { readFittedModel } from "./models.ts";
@@ -281,10 +284,30 @@ async function baseInfusionDuration(
   return parsed.success ? parsed.data.infusionDuration : undefined;
 }
 
+/**
+ * Where the base Model's fit ended, from its Run. A Run this version cannot
+ * read gives none, and the first step's Models start at the base Model's
+ * initial values.
+ */
+async function baseEstimates(project: ProjectReader, base: ModelInRun): Promise<ModelEstimates> {
+  const record = await project.readRun(base.reference.run);
+  return (
+    estimatesIn(record, base.reference.candidate) ?? {
+      parameters: [],
+      covariateEffects: [],
+      residualError: {},
+    }
+  );
+}
+
 /** What the procedure needs of a fitted Model. */
-function searchFit(fitted: Pick<FitOutput, "specification" | "fittedModel">) {
+function searchFit(
+  fitted: Pick<FitOutput, "specification" | "fittedModel">,
+  estimates: ModelEstimates,
+): SearchFit {
   return {
     specification: fitted.specification,
+    estimates,
     estimatedParameters: fitted.fittedModel.estimatedParameters,
     objectiveFunction: fitted.fittedModel.objectiveFunction,
   };
@@ -336,7 +359,12 @@ function fitEngine(
       });
       candidates.push({ name: request.name, status: "succeeded", ...fitted });
       runFiles.push(...fitFiles(outcome.result, request.name));
-      return { name: request.name, effects: request.effects, fit: searchFit(fitted), error: null };
+      return {
+        name: request.name,
+        effects: request.effects,
+        fit: searchFit(fitted, fitted),
+        error: null,
+      };
     });
   };
   const test = async (
@@ -348,8 +376,8 @@ function fitEngine(
 export const covariateSearch = defineTool({
   name: "covariate-search",
   description:
-    "Stepwise covariate search (D41) from a fitted base Model: forward inclusion adds, one step at a time, the listed covariate effect with the lowest likelihood-ratio p-value while it is below `forward` (default 0.05); backward elimination then removes, one step at a time, the added effect whose removal has the highest p-value while it is at least `backward` (default 0.01); ties go to the effect listed first. Every Model is fitted as the base Model was (estimation method, seed, BLQ handling, infusion duration), each step's in parallel; a Model fitted earlier is reused. Reports each step's tests (OFV, statistic, degrees of freedom, p-value), the selected Model and its effects. Models of the search are named alone in its output, such as f1-cl-wt: each is the Candidate Model <run>/<name> of the Run, in the Model History, for diagnose-model, compare-models and select-model. It does not change the Current Model.",
-  version: "0.2.0",
+    "Stepwise covariate search (D41) from a fitted base Model: forward inclusion adds, one step at a time, the listed covariate effect with the lowest likelihood-ratio p-value while it is below `forward` (default 0.05); backward elimination then removes, one step at a time, the added effect whose removal has the highest p-value while it is at least `backward` (default 0.01); ties go to the effect listed first. Every Model is fitted as the base Model was (estimation method, seed, BLQ handling, infusion duration), each step's in parallel, starting from the estimates of the Model its step started from (an added effect at its own initial value); a Model fitted earlier is reused. Reports each step's tests (OFV, statistic, degrees of freedom, p-value), the selected Model and its effects. Models of the search are named alone in its output, such as f1-cl-wt: each is the Candidate Model <run>/<name> of the Run, in the Model History, for diagnose-model, compare-models and select-model. It does not change the Current Model.",
+  version: "0.3.0",
   input,
   output,
   async execute(input, { project, r, signal }) {
@@ -406,7 +434,10 @@ export const covariateSearch = defineTool({
         base: {
           name: input.basedOn,
           effects: [],
-          fit: searchFit({ specification: baseSpec, fittedModel: base.fittedModel }),
+          fit: searchFit(
+            { specification: baseSpec, fittedModel: base.fittedModel },
+            await baseEstimates(project, base),
+          ),
           error: null,
         },
         baseLabel: base.fittedModel.label ?? `Model ${formatModelReference(base.reference)}`,

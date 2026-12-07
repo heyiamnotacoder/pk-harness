@@ -138,6 +138,30 @@ describe.runIf(inject("fitAvailable"))("covariate-search", { timeout: SEARCH_TIM
       ["f3-vc-wt", "failed"],
     ]);
     expect(run.runFiles).toContain(`runs/${run.id}/f2-vc-age/model.R`);
+    // Each Model starts where the Model its step started from ended, and the
+    // effect it adds where it starts on its own (#90).
+    const succeeded = (name: string) => {
+      const c = output.candidates.find((x) => x.name === name);
+      if (c?.status !== "succeeded") throw new Error(`${name} did not fit.`);
+      return c;
+    };
+    const [f1, f2] = [succeeded("f1-cl-wt"), succeeded("f2-vc-age")];
+    const estimate = (name: string) => f1.parameters.find((p) => p.name === name)?.estimate;
+    expect(f2.specification.parameters.CL?.initial?.value).toBe(estimate("CL"));
+    expect(f2.specification.parameters.KA?.initial?.value).toBe(estimate("KA"));
+    expect(f2.specification.residualError.proportional).toBe(
+      f1.residualError.proportional?.estimate,
+    );
+    expect(f2.specification.covariates?.map((c) => [c.column, c.initial])).toEqual([
+      ["WT", f1.covariateEffects[0]?.estimate],
+      ["AGE", succeeded("f1-vc-age").specification.covariates?.[0]?.initial],
+    ]);
+    // So no test of an effect ends above the Model it adds the effect to.
+    for (const step of output.steps.filter((s) => s.direction === "forward")) {
+      for (const t of step.tests) {
+        if (t.likelihoodRatio !== null) expect(t.likelihoodRatio.statistic).toBeGreaterThan(-0.01);
+      }
+    }
     // Fitted as the base Model was.
     const fitted = output.candidates.find((c) => c.name === "f2-vc-age");
     expect(fitted?.status === "succeeded" && fitted.fittedModel.estimation).toEqual({

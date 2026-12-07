@@ -367,3 +367,97 @@ export function withCovariateEffects(
     covariates: [...(spec.covariates ?? []), ...effects],
   });
 }
+
+/** What a fit estimated, as `withInitialEstimates` reads it: a fitting Tool's output has this shape. */
+export interface ModelEstimates {
+  readonly parameters: readonly {
+    readonly name: ModelParameter;
+    /** In `unit`. */
+    readonly estimate: number | null;
+    readonly unit: string;
+    readonly fixed: boolean;
+    readonly variability: { readonly cv: number | null } | null;
+  }[];
+  readonly covariateEffects: readonly {
+    readonly parameter: ModelParameter;
+    readonly column: string;
+    /** The category, for a categorical effect. */
+    readonly level: number | null;
+    readonly estimate: number | null;
+    readonly fixed: boolean;
+  }[];
+  readonly residualError: {
+    readonly additive?: { readonly estimate: number; readonly unit: string } | undefined;
+    readonly proportional?: { readonly estimate: number } | undefined;
+  };
+}
+
+/** The CV% an estimated variability starts at: within the Specification's limit, and away from 0, where a fit could not move it. */
+const START_CV = { lowest: 1, highest: 1000 };
+
+const positive = (x: number | null | undefined): x is number =>
+  x !== null && x !== undefined && Number.isFinite(x) && x > 0;
+
+/**
+ * The Specification started where a fit of a Model like it ended: each
+ * estimated typical value, CV%, covariate θ and residual error SD the fit has
+ * an estimate for becomes its initial value. Fixed values stay, and so does
+ * whatever the fit did not estimate, such as an effect it did not have. A
+ * categorical effect takes its estimate only with one category besides the
+ * reference, since one initial θ serves them all.
+ */
+export function withInitialEstimates(
+  spec: ModelSpecification,
+  estimates: ModelEstimates,
+): ModelSpecification {
+  const parameters = Object.fromEntries(
+    Object.entries(spec.parameters).map(([name, p]) => {
+      const fitted = estimates.parameters.find((e) => e.name === name);
+      if (fitted === undefined || p.fixed === true) return [name, p];
+      const cv = fitted.variability?.cv;
+      return [
+        name,
+        {
+          ...p,
+          ...(positive(fitted.estimate)
+            ? { initial: { value: fitted.estimate, unit: fitted.unit } }
+            : {}),
+          ...(p.variability !== undefined && positive(cv)
+            ? {
+                variability: {
+                  ...p.variability,
+                  cv: Math.min(START_CV.highest, Math.max(START_CV.lowest, cv)),
+                },
+              }
+            : {}),
+        },
+      ];
+    }),
+  );
+  const covariates = spec.covariates?.map((effect) => {
+    if (effect.fixed === true) return effect;
+    const fitted = estimates.covariateEffects.filter(
+      (e) => e.parameter === effect.parameter && e.column === effect.column && !e.fixed,
+    );
+    const estimate = fitted.length === 1 ? fitted[0]?.estimate : null;
+    return estimate === null || estimate === undefined || !Number.isFinite(estimate)
+      ? effect
+      : { ...effect, initial: estimate };
+  });
+  const { additive, proportional } = estimates.residualError;
+  const residual = spec.residualError;
+  return modelSpecification.parse({
+    ...spec,
+    parameters,
+    ...(covariates === undefined ? {} : { covariates }),
+    residualError: {
+      ...residual,
+      ...(residual.additive !== undefined && positive(additive?.estimate)
+        ? { additive: { value: additive.estimate, unit: additive.unit } }
+        : {}),
+      ...(residual.proportional !== undefined && positive(proportional?.estimate)
+        ? { proportional: proportional.estimate }
+        : {}),
+    },
+  });
+}

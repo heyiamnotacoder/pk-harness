@@ -8,6 +8,8 @@ import {
   modelParameters,
   modelSpecification,
   withCovariateEffects,
+  withInitialEstimates,
+  type ModelEstimates,
   type ModelSpecification,
   type ModelStructure,
 } from "../index.ts";
@@ -198,5 +200,88 @@ describe("covariate effects on their own", () => {
     expect(() => withCovariateEffects(withCovariateEffects(BASE, [wt]), [wt])).toThrow(
       /CL already has an effect of WT/,
     );
+  });
+});
+
+describe("a fit's estimates as initial values", () => {
+  /** A Specification as fitted: every initial value filled in, references resolved. */
+  const FITTED = modelSpecification.parse({
+    format: 1,
+    structure: { compartments: 1, absorption: "first-order", elimination: "linear" },
+    parameters: {
+      CL: { initial: { value: 5, unit: "L/h" }, variability: { cv: 30 } },
+      VC: { initial: { value: 50, unit: "L" }, variability: { cv: 30 } },
+      KA: { initial: { value: 1.5, unit: "1/h" }, fixed: true },
+    },
+    covariates: [
+      { parameter: "CL", column: "WT", form: "power", reference: 70, initial: 0.1 },
+      { parameter: "CL", column: "SEX", form: "categorical", reference: 0, initial: 0.1 },
+      { parameter: "VC", column: "RACE", form: "categorical", reference: 1, initial: 0.1 },
+      { parameter: "VC", column: "AGE", form: "linear", reference: 40, initial: 0.01, fixed: true },
+    ],
+    residualError: {
+      type: "combined",
+      additive: { value: 0.1, unit: "mg/L" },
+      proportional: 0.1,
+    },
+  });
+  const effect = (column: string, level: number | null, estimate: number | null) => ({
+    parameter: column === "WT" || column === "SEX" ? ("CL" as const) : ("VC" as const),
+    column,
+    level,
+    estimate,
+    fixed: column === "AGE",
+  });
+  const ESTIMATES: ModelEstimates = {
+    parameters: [
+      { name: "CL", estimate: 4.2, unit: "L/h", fixed: false, variability: { cv: 0.2 } },
+      { name: "VC", estimate: null, unit: "L", fixed: false, variability: { cv: 2000 } },
+      { name: "KA", estimate: 1.5, unit: "1/h", fixed: true, variability: null },
+    ],
+    covariateEffects: [
+      effect("WT", null, 0.8),
+      effect("SEX", 1, -0.2),
+      effect("RACE", 2, 0.3),
+      effect("RACE", 3, 0.4),
+      effect("AGE", null, 0.01),
+    ],
+    residualError: {
+      additive: { estimate: 0.05, unit: "mg/L" },
+      proportional: { estimate: 0.12 },
+    },
+  };
+
+  test("start each estimated value where the fit ended, and leave the rest as they were", () => {
+    const started = withInitialEstimates(FITTED, ESTIMATES);
+    expect(started.parameters).toEqual({
+      // A CV% near 0 starts at 1, where the fit can still move it.
+      CL: { initial: { value: 4.2, unit: "L/h" }, variability: { cv: 1 } },
+      // No estimate: as it was; a CV% above the Specification's 1000 starts at 1000.
+      VC: { initial: { value: 50, unit: "L" }, variability: { cv: 1000 } },
+      KA: { initial: { value: 1.5, unit: "1/h" }, fixed: true },
+    });
+    expect(started.covariates?.map((c) => [c.column, c.initial])).toEqual([
+      ["WT", 0.8],
+      ["SEX", -0.2],
+      // One initial θ serves every level of a categorical effect, so two estimates leave it.
+      ["RACE", 0.1],
+      // Fixed.
+      ["AGE", 0.01],
+    ]);
+    expect(started.residualError).toEqual({
+      type: "combined",
+      additive: { value: 0.05, unit: "mg/L" },
+      proportional: 0.12,
+    });
+  });
+
+  test("leave an effect the fit did not have at its own initial value", () => {
+    const withWt = { ...FITTED, covariates: FITTED.covariates?.slice(0, 1) };
+    const added = withCovariateEffects(withWt, [
+      { parameter: "VC", column: "AGE", form: "linear", reference: 40, initial: 0 },
+    ]);
+    expect(withInitialEstimates(added, ESTIMATES).covariates?.map((c) => c.initial)).toEqual([
+      0.8, 0,
+    ]);
   });
 });

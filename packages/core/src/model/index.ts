@@ -10,9 +10,11 @@ export {
   PARAMETER_DIMENSIONS,
   RESIDUAL_ERROR_TYPES,
   withCovariateEffects,
+  withInitialEstimates,
 } from "./lib/specification.ts";
 export type {
   CovariateEffect,
+  ModelEstimates,
   ModelParameter,
   ModelSpecification,
   ModelStructure,

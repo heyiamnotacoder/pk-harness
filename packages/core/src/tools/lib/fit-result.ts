@@ -15,9 +15,10 @@ import {
   type FittedModel,
   MODEL_PARAMETERS,
   modelSpecification,
+  type ModelEstimates,
   type ModelSpecification,
 } from "../../model/index.ts";
-import type { RunFile } from "../../project/index.ts";
+import type { RunFile, RunRecord } from "../../project/index.ts";
 import type { Dataset } from "../../dataset/index.ts";
 import {
   fitEstimation,
@@ -169,6 +170,30 @@ export const fitOutput = z.object({
 
 /** The output for one fitted Specification: fit-model's whole output, one Candidate Model's of fit-models. */
 export type FitOutput = z.output<typeof fitOutput>;
+
+/** What a fit estimated, as a Specification's initial values can take them. */
+const fitEstimates = fitOutput.pick({
+  parameters: true,
+  covariateEffects: true,
+  residualError: true,
+});
+
+/**
+ * Where a fitted Specification's fit ended, from its Run's record: the Run's
+ * output, or its Candidate Model's. Null when the record holds no estimates
+ * this version reads.
+ */
+export function estimatesIn(record: RunRecord, candidate: string | null): ModelEstimates | null {
+  const output =
+    candidate === null
+      ? record.output
+      : z
+          .object({ candidates: z.array(z.object({ name: z.string() }).loose()) })
+          .safeParse(record.output)
+          .data?.candidates.find((c) => c.name === candidate);
+  const parsed = fitEstimates.safeParse(output);
+  return parsed.success ? parsed.data : null;
+}
 
 /** The Specification with the initial values and references R resolved filled in. */
 function asFitted(spec: ModelSpecification, initial: EngineResult["initialValues"]) {
