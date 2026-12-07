@@ -166,9 +166,12 @@ describe.runIf(inject("fitAvailable"))("covariate-search", { timeout: SEARCH_TIM
   test("removes effects at a stricter backward level, fitting or reusing the Models without them, and reruns exactly", async () => {
     // A loose forward level includes SEX too; at 3e-5 backward elimination
     // removes SEX (from a new fit's comparison) and then AGE, keeping WT.
+    // SEX changes nothing, and from the default initial θ of 0.1 FOCEi ends
+    // its fit 0.17 above its parent's OFV, which no level includes; started
+    // at no effect, the fit lands below its parent's OFV as it should.
     const run = await runner.run(project, "covariate-search", {
       basedOn: base,
-      effects: [WT_ON_CL, AGE_ON_VC, SEX_ON_CL],
+      effects: [WT_ON_CL, AGE_ON_VC, { ...SEX_ON_CL, initial: 0 }],
       forward: 0.9,
       backward: 3e-5,
     });
