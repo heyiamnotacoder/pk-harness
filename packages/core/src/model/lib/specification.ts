@@ -71,6 +71,9 @@ const quantity = z
   })
   .strict();
 
+/** The highest CV% a Specification takes as an initial value. */
+const MAX_CV = 1000;
+
 const parameter = z
   .object({
     initial: quantity
@@ -87,7 +90,7 @@ const parameter = z
         cv: z
           .number()
           .positive()
-          .max(1000)
+          .max(MAX_CV)
           .optional()
           .describe("Initial between-subject variability as CV%. Default: 30."),
       })
@@ -368,7 +371,7 @@ export function withCovariateEffects(
   });
 }
 
-/** What a fit estimated, as `withInitialEstimates` reads it: a fitting Tool's output has this shape. */
+/** What a fit estimated, as `withInitialEstimates` reads it, each value in its own unit. */
 export interface ModelEstimates {
   readonly parameters: readonly {
     readonly name: ModelParameter;
@@ -381,6 +384,8 @@ export interface ModelEstimates {
   readonly covariateEffects: readonly {
     readonly parameter: ModelParameter;
     readonly column: string;
+    readonly form: string;
+    readonly reference: number;
     /** The category, for a categorical effect. */
     readonly level: number | null;
     readonly estimate: number | null;
@@ -392,19 +397,20 @@ export interface ModelEstimates {
   };
 }
 
-/** The CV% an estimated variability starts at: within the Specification's limit, and away from 0, where a fit could not move it. */
-const START_CV = { lowest: 1, highest: 1000 };
-
 const positive = (x: number | null | undefined): x is number =>
   x !== null && x !== undefined && Number.isFinite(x) && x > 0;
 
 /**
  * The Specification started where a fit of a Model like it ended: each
- * estimated typical value, CV%, covariate θ and residual error SD the fit has
- * an estimate for becomes its initial value. Fixed values stay, and so does
- * whatever the fit did not estimate, such as an effect it did not have. A
- * categorical effect takes its estimate only with one category besides the
- * reference, since one initial θ serves them all.
+ * estimated typical value, CV%, covariate θ (the same effect: parameter,
+ * column, form and, when given as a number, reference) and residual error SD the fit has an estimate
+ * for becomes its initial value. Fixed values stay, and so does whatever the
+ * fit did not estimate, such as an effect it did not have. Two things cannot
+ * start at the fit's estimates, as a Specification holds no initial value for
+ * them: a categorical effect with more than one category besides the
+ * reference (one initial θ serves them all), and the correlation of
+ * correlated random effects. A CV% above the Specification's limit starts at
+ * the limit.
  */
 export function withInitialEstimates(
   spec: ModelSpecification,
@@ -426,7 +432,7 @@ export function withInitialEstimates(
             ? {
                 variability: {
                   ...p.variability,
-                  cv: Math.min(START_CV.highest, Math.max(START_CV.lowest, cv)),
+                  cv: Math.min(MAX_CV, cv),
                 },
               }
             : {}),
@@ -437,7 +443,13 @@ export function withInitialEstimates(
   const covariates = spec.covariates?.map((effect) => {
     if (effect.fixed === true) return effect;
     const fitted = estimates.covariateEffects.filter(
-      (e) => e.parameter === effect.parameter && e.column === effect.column && !e.fixed,
+      (e) =>
+        e.parameter === effect.parameter &&
+        e.column === effect.column &&
+        e.form === effect.form &&
+        // A median reference is computed in R, so any number is its value.
+        (typeof effect.reference !== "number" || e.reference === effect.reference) &&
+        !e.fixed,
     );
     const estimate = fitted.length === 1 ? fitted[0]?.estimate : null;
     return estimate === null || estimate === undefined || !Number.isFinite(estimate)

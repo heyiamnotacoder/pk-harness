@@ -225,13 +225,21 @@ describe("a fit's estimates as initial values", () => {
       proportional: 0.1,
     },
   });
-  const effect = (column: string, level: number | null, estimate: number | null) => ({
-    parameter: column === "WT" || column === "SEX" ? ("CL" as const) : ("VC" as const),
-    column,
-    level,
-    estimate,
-    fixed: column === "AGE",
-  });
+  /** The estimate of FITTED's effect of `column`, as a fit reports it. */
+  const effect = (column: string, level: number | null, estimate: number | null) => {
+    const own = FITTED.covariates?.find((c) => c.column === column);
+    if (own === undefined) throw new Error(`No effect of ${column}.`);
+    const { parameter, form, reference, fixed } = own;
+    return {
+      parameter,
+      column,
+      form,
+      reference: Number(reference),
+      level,
+      estimate,
+      fixed: fixed === true,
+    };
+  };
   const ESTIMATES: ModelEstimates = {
     parameters: [
       { name: "CL", estimate: 4.2, unit: "L/h", fixed: false, variability: { cv: 0.2 } },
@@ -254,8 +262,7 @@ describe("a fit's estimates as initial values", () => {
   test("start each estimated value where the fit ended, and leave the rest as they were", () => {
     const started = withInitialEstimates(FITTED, ESTIMATES);
     expect(started.parameters).toEqual({
-      // A CV% near 0 starts at 1, where the fit can still move it.
-      CL: { initial: { value: 4.2, unit: "L/h" }, variability: { cv: 1 } },
+      CL: { initial: { value: 4.2, unit: "L/h" }, variability: { cv: 0.2 } },
       // No estimate: as it was; a CV% above the Specification's 1000 starts at 1000.
       VC: { initial: { value: 50, unit: "L" }, variability: { cv: 1000 } },
       KA: { initial: { value: 1.5, unit: "1/h" }, fixed: true },
@@ -273,6 +280,18 @@ describe("a fit's estimates as initial values", () => {
       additive: { value: 0.05, unit: "mg/L" },
       proportional: 0.12,
     });
+  });
+
+  test("take a θ only from the same effect: its form and reference too", () => {
+    const wt = {
+      parameter: "CL",
+      column: "WT",
+      form: "linear",
+      reference: 70,
+      initial: 0.1,
+    } as const;
+    const linear = { ...FITTED, covariates: [wt] };
+    expect(withInitialEstimates(linear, ESTIMATES).covariates?.[0]?.initial).toBe(0.1);
   });
 
   test("leave an effect the fit did not have at its own initial value", () => {

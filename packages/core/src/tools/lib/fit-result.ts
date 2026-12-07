@@ -18,7 +18,7 @@ import {
   type ModelEstimates,
   type ModelSpecification,
 } from "../../model/index.ts";
-import type { RunFile, RunRecord } from "../../project/index.ts";
+import type { RunFile } from "../../project/index.ts";
 import type { Dataset } from "../../dataset/index.ts";
 import {
   fitEstimation,
@@ -179,18 +179,11 @@ const fitEstimates = fitOutput.pick({
 });
 
 /**
- * Where a fitted Specification's fit ended, from its Run's record: the Run's
- * output, or its Candidate Model's. Null when the record holds no estimates
- * this version reads.
+ * Where a fitted Specification's fit ended, from its recorded output (as
+ * `model`'s `fittedModelOutput` finds it). Null when the output holds no
+ * estimates this version reads.
  */
-export function estimatesIn(record: RunRecord, candidate: string | null): ModelEstimates | null {
-  const output =
-    candidate === null
-      ? record.output
-      : z
-          .object({ candidates: z.array(z.object({ name: z.string() }).loose()) })
-          .safeParse(record.output)
-          .data?.candidates.find((c) => c.name === candidate);
+export function estimatesOf(output: unknown): ModelEstimates | null {
   const parsed = fitEstimates.safeParse(output);
   return parsed.success ? parsed.data : null;
 }

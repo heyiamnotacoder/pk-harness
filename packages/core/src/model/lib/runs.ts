@@ -196,3 +196,16 @@ export function findFittedModel(record: RunRecord, reference: ModelReference): M
   }
   return runModel(record, found.name, found);
 }
+
+/**
+ * A fitted Model's own part of its Run's output, as recorded: the output of
+ * a Run that fitted one Model, or the Candidate Model's entry. Checked as
+ * `findFittedModel` checks the reference; what the part holds beyond the
+ * `FittedModel` is the fitting Tool's to read.
+ */
+export function fittedModelOutput(record: RunRecord, reference: ModelReference): unknown {
+  findFittedModel(record, reference);
+  if (reference.candidate === null) return record.output;
+  const { candidates } = record.output as { readonly candidates: readonly { name: string }[] };
+  return candidates.find((c) => c.name === reference.candidate);
+}

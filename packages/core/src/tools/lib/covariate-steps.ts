@@ -3,9 +3,10 @@
  * input and output: which Models each step fits, how a step's tests choose
  * the effect to add or remove, and the Models fitted so far. A Model of the
  * search is the base Model's Specification as fitted plus a set of the
- * listed effects, so a set fitted earlier is reused. Each Model starts where
- * the Model its step started from ended, and an effect it adds at the
- * effect's own initial value: started from the Specification's initial
+ * listed effects, so a set fitted earlier is reused, with the start it was
+ * fitted from. Each Model the search fits starts where the Model its step
+ * started from ended, and an effect it adds at the effect's own initial
+ * value (`withInitialEstimates`): started from the base Model's initial
  * values instead, FOCEi could end a Model that adds an effect above the
  * Model without it (#90). Fitting and testing are passed in, so that the
  * procedure only orchestrates: R fits and computes every statistic and
@@ -269,8 +270,9 @@ export async function searchCovariates(
     const chosen = choose(tests, direction, level);
     const next = pairs.find((pair) => pair.effect === chosen)?.model ?? current;
     steps.push({ direction, number, from: current.name, tests, chosen, result: next.name });
-    // A chosen Model was tested, so it fitted.
-    return chosen === null || next.fit === null ? null : { ...next, fit: next.fit };
+    if (chosen === null) return null;
+    if (next.fit === null) throw new Error("The search chose a Model that did not fit.");
+    return { ...next, fit: next.fit };
   };
 
   let current: FittedSearchModel = base;

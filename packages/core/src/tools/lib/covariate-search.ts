@@ -14,6 +14,7 @@ import { z } from "zod";
 import {
   candidateName,
   covariateEffect,
+  fittedModelOutput,
   formatModelReference,
   modelReference,
   sameRunReference,
@@ -27,11 +28,11 @@ import { defineTool } from "../../tool/index.ts";
 import { fitProblems, fitRecords, modelRequest, type FittingSettings } from "./fit-request.ts";
 import {
   engineResult,
+  estimatesOf,
   fitContextOf,
   fitFiles,
   fitOutput,
   fitOutputOf,
-  estimatesIn,
   type FitContext,
   type FitOutput,
 } from "./fit-result.ts";
@@ -285,14 +286,16 @@ async function baseInfusionDuration(
 }
 
 /**
- * Where the base Model's fit ended, from its Run. A Run this version cannot
- * read gives none, and the first step's Models start at the base Model's
- * initial values.
+ * Where the base Model's fit ended, from its Run. A Run whose estimates this
+ * version cannot read (an older fitting Tool's) gives none, and the first
+ * step's Models start at the base Model's initial values, as they did before
+ * covariate-search 0.3.0; each Model's Specification as fitted, in the output,
+ * shows what it started from.
  */
 async function baseEstimates(project: ProjectReader, base: ModelInRun): Promise<ModelEstimates> {
   const record = await project.readRun(base.reference.run);
   return (
-    estimatesIn(record, base.reference.candidate) ?? {
+    estimatesOf(fittedModelOutput(record, base.reference)) ?? {
       parameters: [],
       covariateEffects: [],
       residualError: {},
