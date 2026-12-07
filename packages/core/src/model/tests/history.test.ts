@@ -197,7 +197,7 @@ describe("the Model History", () => {
 describe("a covariate search in the Model History", () => {
   test("each step's Models sit under the Model the step started from, failed fits included", () => {
     const search = record("0003", "covariate-search", {
-      input: { base: "0002" },
+      input: { basedOn: "0002" },
       output: {
         candidates: [
           { name: "f1-cl-wt", status: "succeeded", fittedModel: summary({ basedOn: "0002" }) },

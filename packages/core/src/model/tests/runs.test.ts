@@ -180,7 +180,7 @@ describe("a Candidate Model derived from another of the same Run", () => {
   // Run's id is not known while it runs.
   const search = record("0007", {
     tool: { name: "covariate-search", version: "0.1.0" },
-    input: { base: "0003" },
+    input: { basedOn: "0003" },
     output: {
       candidates: [
         {

@@ -81,9 +81,8 @@ export interface Step {
 }
 
 export interface SearchSettings {
+  /** The base Model, whose Specification as fitted every Model of the search extends. */
   readonly base: SearchModel & { readonly fit: SearchFit; readonly effects: readonly [] };
-  /** The base Model's Specification as fitted, which every Model of the search extends. */
-  readonly baseSpecification: ModelSpecification;
   readonly baseLabel: string;
   readonly effects: readonly CovariateEffect[];
   /** Include an effect when its p-value is below this. */
@@ -104,8 +103,6 @@ export interface SearchEngine {
 
 export interface SearchResult {
   readonly steps: readonly Step[];
-  /** Every Model fitted or tried, in the order fitted, the base Model first. */
-  readonly models: readonly SearchModel[];
   /** The Model the search ends with. */
   readonly selected: SearchModel;
 }
@@ -145,21 +142,21 @@ function labelOf(base: string, effects: readonly CovariateEffect[]): string {
 
 const keyOf = (effects: readonly number[]) => [...effects].sort((a, b) => a - b).join(",");
 
-/** The lowest p-value, then the largest statistic, then the first listed; or highest p-value, smallest statistic. */
+/**
+ * The effect a step chooses among its tests that meet the level: forward,
+ * the lowest p-value; backward, the highest; ties go to the effect listed
+ * first. Null when none meets it.
+ */
 function choose(tests: readonly StepTest[], direction: Direction, level: number): number | null {
-  const candidates = tests.filter((t) => {
+  let best: { effect: number; p: number } | null = null;
+  for (const t of tests) {
     const p = t.likelihoodRatio?.pValue;
-    if (p === undefined || Number.isNaN(p)) return false;
-    return direction === "forward" ? p < level : p >= level;
-  });
-  const sign = direction === "forward" ? 1 : -1;
-  const [best] = [...candidates].sort((a, b) => {
-    const pa = a.likelihoodRatio?.pValue ?? 0;
-    const pb = b.likelihoodRatio?.pValue ?? 0;
-    const sa = a.likelihoodRatio?.statistic ?? 0;
-    const sb = b.likelihoodRatio?.statistic ?? 0;
-    return sign * (pa - pb) || sign * (sb - sa) || a.effect - b.effect;
-  });
+    if (p === undefined || Number.isNaN(p)) continue;
+    if (direction === "forward" ? p >= level : p < level) continue;
+    const better = best === null || (direction === "forward" ? p < best.p : p > best.p);
+    // Tests are in list order, so on a tie the earlier effect stays.
+    if (better) best = { effect: t.effect, p };
+  }
   return best?.effect ?? null;
 }
 
@@ -180,16 +177,18 @@ export async function searchCovariates(
   const specificationOf = (set: readonly number[]) => {
     const added = [...set].sort((a, b) => a - b).map((i) => effects[i] as CovariateEffect);
     return {
-      ...withCovariateEffects(settings.baseSpecification, added),
+      ...withCovariateEffects(base.fit.specification, added),
       label: labelOf(settings.baseLabel, added),
     };
   };
 
   const runStep = async (direction: Direction, number: number, current: SearchModel) => {
-    const testing =
-      direction === "forward"
-        ? effects.map((_, i) => i).filter((i) => !current.effects.includes(i))
-        : current.effects;
+    // In list order, so that ties go to the effect listed first.
+    const testing = effects
+      .map((_, i) => i)
+      .filter((i) =>
+        direction === "forward" ? !current.effects.includes(i) : current.effects.includes(i),
+      );
     if (testing.length === 0) return null;
     const setFor = (effect: number) =>
       direction === "forward"
@@ -265,5 +264,5 @@ export async function searchCovariates(
       current = next;
     }
   }
-  return { steps, models: [...models.values()], selected: current };
+  return { steps, selected: current };
 }

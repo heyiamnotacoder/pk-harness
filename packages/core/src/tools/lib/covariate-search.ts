@@ -15,22 +15,15 @@ import {
   candidateName,
   covariateEffect,
   formatModelReference,
-  MODEL_PARAMETERS,
-  COVARIATE_FORMS,
   modelReference,
+  sameRunReference,
   withCovariateEffects,
   type CovariateEffect,
   type ModelInRun,
   type ModelSpecification,
 } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
-import {
-  fittingSettings,
-  fitProblems,
-  fitRecords,
-  modelRequest,
-  type FittingSettings,
-} from "./fit-request.ts";
+import { fitProblems, fitRecords, modelRequest, type FittingSettings } from "./fit-request.ts";
 import {
   engineResult,
   fitContextOf,
@@ -48,7 +41,8 @@ import {
 } from "./covariate-steps.ts";
 import { readFittedModel } from "./models.ts";
 import { readProjectDataset } from "./project-dataset.ts";
-import type { RunFile } from "../../project/index.ts";
+import type { ProjectReader, RunFile } from "../../project/index.ts";
+import type { Dataset } from "../../dataset/index.ts";
 
 /** Effects in one search: each forward step fits every effect not yet in. */
 const MAX_EFFECTS = 24;
@@ -90,7 +84,6 @@ const input = z
       .describe(
         "Backward elimination keeps an effect while its removal's p-value is below this. Default: 0.01; at most `forward`.",
       ),
-    infusionDuration: fittingSettings.infusionDuration,
     timeLimitMinutes: z
       .number()
       .positive()
@@ -129,18 +122,18 @@ const input = z
     });
   });
 
-const effectSummary = z.object({
-  parameter: z.enum(MODEL_PARAMETERS),
-  column: z.string(),
-  form: z.enum(COVARIATE_FORMS),
-});
+const effectSummary = covariateEffect.pick({ parameter: true, column: true, form: true });
 
 const likelihoodRatio = z
   .object({ statistic: z.number(), degreesOfFreedom: z.number().int(), pValue: z.number() })
   .nullable();
 
-/** A Model of the search: the base Model's reference, or a Candidate Model's name in this Run. */
-const searchModel = z.union([modelReference, candidateName]);
+/**
+ * A Model of the search: the base Model's reference, or a Candidate Model of
+ * this Run by its name alone (its reference is <run>/<name>), since a Tool
+ * does not know its Run's id while it runs.
+ */
+const searchModel = sameRunReference;
 
 const step = z.object({
   direction: z.enum(["forward", "backward"]),
@@ -192,7 +185,7 @@ const output = z.object({
   steps: z.array(step),
   /**
    * The Model the search ends with: the base Model's reference when no
-   * effect was kept, else a Candidate Model of this Run, <run>/<name>.
+   * effect was kept, else the name of a Candidate Model of this Run.
    */
   selected: searchModel,
   /** The tested effects the selected Model holds, in the order listed. */
@@ -273,10 +266,89 @@ const engineOutcomes = z.array(
 
 const engineTests = z.array(likelihoodRatio);
 
+/**
+ * The infusion duration the base Model was fitted with, from its Run's
+ * input: every fitting Tool takes it there, and the FittedModel does not
+ * record it. Undefined when it was given none.
+ */
+async function baseInfusionDuration(
+  project: ProjectReader,
+  base: ModelInRun,
+): Promise<number | undefined> {
+  const parsed = z
+    .object({ infusionDuration: z.number().optional() })
+    .safeParse((await project.readRun(base.reference.run)).input);
+  return parsed.success ? parsed.data.infusionDuration : undefined;
+}
+
+/** What the procedure needs of a fitted Model. */
+function searchFit(fitted: Pick<FitOutput, "specification" | "fittedModel">) {
+  return {
+    specification: fitted.specification,
+    estimatedParameters: fitted.fittedModel.estimatedParameters,
+    objectiveFunction: fitted.fittedModel.objectiveFunction,
+  };
+}
+
+/**
+ * Fitting through R as the search's procedure asks: each step's Models in
+ * one fit_models call, recording each as a Candidate Model with its files,
+ * within what is left of the time limit.
+ */
+function fitEngine(
+  dataset: Dataset,
+  /** The records every fit reads, with every covariate column of the search. */
+  data: unknown,
+  settings: FittingSettings,
+  context: FitContext,
+  r: { call(method: string, params: unknown, options?: object): Promise<unknown> },
+  callOptions: () => object,
+) {
+  const candidates: CovariateSearchOutput["candidates"] = [];
+  const runFiles: RunFile[] = [];
+  const fit = async (requests: readonly FitRequest[]): Promise<SearchModel[]> => {
+    const modelRequests = requests.map((request) => modelRequest(dataset, request.specification));
+    const outcomes = engineOutcomes.parse(
+      await r.call(
+        "fit_models",
+        {
+          data,
+          units: context.units,
+          blq: settings.blq ?? null,
+          estimation: context.estimation,
+          candidates: requests.map(({ name }, index) => ({ name, ...modelRequests[index] })),
+        },
+        callOptions(),
+      ),
+    );
+    return requests.map((request, index) => {
+      const outcome = outcomes[index];
+      if (outcome?.name !== request.name) {
+        throw new Error("R did not answer for the search's Models, in their order.");
+      }
+      if (outcome.status === "failed") {
+        candidates.push({ ...outcome, basedOn: request.basedOn });
+        return { name: request.name, effects: request.effects, fit: null, error: outcome.error };
+      }
+      const fitted = fitOutputOf(request.specification, outcome.result, {
+        ...context,
+        basedOn: request.basedOn,
+      });
+      candidates.push({ name: request.name, status: "succeeded", ...fitted });
+      runFiles.push(...fitFiles(outcome.result, request.name));
+      return { name: request.name, effects: request.effects, fit: searchFit(fitted), error: null };
+    });
+  };
+  const test = async (
+    tests: readonly { reduced: number | null; full: number | null; degreesOfFreedom: number }[],
+  ) => engineTests.parse(await r.call("likelihood_ratio_tests", { tests }, callOptions()));
+  return { fit, test, candidates, runFiles };
+}
+
 export const covariateSearch = defineTool({
   name: "covariate-search",
   description:
-    "Stepwise covariate search (D41) from a fitted base Model: forward inclusion adds, one step at a time, the listed covariate effect with the lowest likelihood-ratio p-value while it is below `forward` (default 0.05); backward elimination then removes, one step at a time, the added effect whose removal has the highest p-value while it is at least `backward` (default 0.01). Every Model is fitted as the base Model was (estimation method, seed, BLQ handling), each step's in parallel; a Model fitted earlier is reused. Reports each step's tests (OFV, statistic, degrees of freedom, p-value), the selected Model and its effects. Every Model is a Candidate Model of the Run (<run>/<name>, such as f1-cl-wt), in the Model History, for diagnose-model, compare-models and select-model. It does not change the Current Model.",
+    "Stepwise covariate search (D41) from a fitted base Model: forward inclusion adds, one step at a time, the listed covariate effect with the lowest likelihood-ratio p-value while it is below `forward` (default 0.05); backward elimination then removes, one step at a time, the added effect whose removal has the highest p-value while it is at least `backward` (default 0.01); ties go to the effect listed first. Every Model is fitted as the base Model was (estimation method, seed, BLQ handling, infusion duration), each step's in parallel; a Model fitted earlier is reused. Reports each step's tests (OFV, statistic, degrees of freedom, p-value), the selected Model and its effects. Models of the search are named alone in its output, such as f1-cl-wt: each is the Candidate Model <run>/<name> of the Run, in the Model History, for diagnose-model, compare-models and select-model. It does not change the Current Model.",
   version: "0.1.0",
   input,
   output,
@@ -285,19 +357,22 @@ export const covariateSearch = defineTool({
     const { dataset, fingerprint } = await readProjectDataset(project);
     const base = await readFittedModel(project, input.basedOn);
     const effects = asEffects(input.effects);
+    // Every Model is fitted as the base Model was.
+    const { estimation, blq } = base.fittedModel;
+    const settings: FittingSettings = {
+      estimation: estimation.method,
+      seed: estimation.seed ?? undefined,
+      blq: blq ?? undefined,
+      infusionDuration: await baseInfusionDuration(project, base),
+      timeLimitMinutes: input.timeLimitMinutes,
+    };
+
     const refused = baseProblems(base, input.basedOn, fingerprint);
     const baseSpec = base.specification;
     if (refused.length === 0 && baseSpec !== null) {
       const all = withAll(baseSpec, effects);
       refused.push(...all.problems);
-      if (all.spec !== null) {
-        refused.push(
-          ...fitProblems(dataset, all.spec, {
-            blq: base.fittedModel.blq ?? undefined,
-            infusionDuration: input.infusionDuration,
-          }),
-        );
-      }
+      if (all.spec !== null) refused.push(...fitProblems(dataset, all.spec, settings));
     }
     if (refused.length > 0 || baseSpec === null) {
       throw new Error(
@@ -305,21 +380,6 @@ export const covariateSearch = defineTool({
       );
     }
 
-    // Every Model is fitted as the base Model was.
-    const { estimation, blq } = base.fittedModel;
-    const settings: FittingSettings = {
-      estimation: estimation.method,
-      seed: estimation.seed ?? undefined,
-      blq: blq ?? undefined,
-      infusionDuration: input.infusionDuration,
-      timeLimitMinutes: input.timeLimitMinutes,
-    };
-    const context = fitContextOf(dataset, fingerprint, settings);
-    const data = fitRecords(
-      dataset,
-      [modelRequest(dataset, withCovariateEffects(baseSpec, effects))],
-      input.infusionDuration,
-    );
     const callOptions = () => {
       const timeoutMs = deadline - Date.now();
       if (timeoutMs <= 0) {
@@ -329,77 +389,35 @@ export const covariateSearch = defineTool({
       }
       return { timeoutMs, ...(signal === undefined ? {} : { signal }) };
     };
-
-    const candidates: CovariateSearchOutput["candidates"] = [];
-    const runFiles: RunFile[] = [];
-    const fit = async (requests: readonly FitRequest[]): Promise<SearchModel[]> => {
-      const modelRequests = requests.map((request) => modelRequest(dataset, request.specification));
-      const outcomes = engineOutcomes.parse(
-        await r.call(
-          "fit_models",
-          {
-            data,
-            units: context.units,
-            blq: settings.blq ?? null,
-            estimation: context.estimation,
-            candidates: requests.map(({ name }, index) => ({ name, ...modelRequests[index] })),
-          },
-          callOptions(),
-        ),
-      );
-      return requests.map((request, index) => {
-        const outcome = outcomes[index];
-        if (outcome?.name !== request.name) {
-          throw new Error("R did not answer for the search's Models, in their order.");
-        }
-        if (outcome.status === "failed") {
-          candidates.push({ ...outcome, basedOn: request.basedOn });
-          return { name: request.name, effects: request.effects, fit: null, error: outcome.error };
-        }
-        const fitted: FitOutput = fitOutputOf(request.specification, outcome.result, {
-          ...context,
-          basedOn: request.basedOn,
-        } satisfies FitContext);
-        candidates.push({ name: request.name, status: "succeeded", ...fitted });
-        runFiles.push(...fitFiles(outcome.result, request.name));
-        return {
-          name: request.name,
-          effects: request.effects,
-          fit: {
-            specification: fitted.specification,
-            estimatedParameters: fitted.fittedModel.estimatedParameters,
-            objectiveFunction: fitted.fittedModel.objectiveFunction,
-          },
-          error: null,
-        };
-      });
-    };
-
+    const engine = fitEngine(
+      dataset,
+      fitRecords(
+        dataset,
+        [modelRequest(dataset, withCovariateEffects(baseSpec, effects))],
+        settings.infusionDuration,
+      ),
+      settings,
+      fitContextOf(dataset, fingerprint, settings),
+      r,
+      callOptions,
+    );
     const result = await searchCovariates(
       {
         base: {
           name: input.basedOn,
           effects: [],
-          fit: {
-            specification: baseSpec,
-            estimatedParameters: base.fittedModel.estimatedParameters,
-            objectiveFunction: base.fittedModel.objectiveFunction,
-          },
+          fit: searchFit({ specification: baseSpec, fittedModel: base.fittedModel }),
           error: null,
         },
-        baseSpecification: baseSpec,
         baseLabel: base.fittedModel.label ?? `Model ${formatModelReference(base.reference)}`,
         effects,
         forward: input.forward,
         backward: input.backward,
       },
-      {
-        fit,
-        test: async (tests) =>
-          engineTests.parse(await r.call("likelihood_ratio_tests", { tests }, callOptions())),
-      },
+      engine,
     );
 
+    const { candidates, runFiles } = engine;
     if (!candidates.some((c) => c.status === "succeeded")) {
       throw new Error(
         [

@@ -13,9 +13,9 @@ import {
 } from "@pkh/core";
 import { ProviderError, TranscriptError } from "@pkh/harness";
 import { chat } from "./chat.ts";
+import { parseCovariateOptions } from "./covariate-options.ts";
 import { parseDiagnoseOptions } from "./diagnose-options.ts";
 import { doctor } from "./doctor.ts";
-import { parseCovariateOptions } from "./covariate-options.ts";
 import { parseFitOptions } from "./fit-options.ts";
 import { importDataset } from "./import.ts";
 import { parseImportOptions } from "./import-options.ts";
@@ -122,14 +122,13 @@ Commands:
                          adds the effect with the lowest likelihood-ratio p-value while it is
                          below 0.05, then backward elimination removes the effect whose removal
                          has the highest p-value while it is at least 0.01. Each step's Models
-                         are fitted in parallel as the base Model was; every Model is in
+                         are fitted in parallel as the base Model was (estimation, BLQ
+                         handling, infusion duration); every Model is in
                          \`pkh models\` as <run>/<name>. Does not change the Current Model.
       --effect <PARAM~COLUMN:FORM[@REF]>  An effect to test, such as CL~WT:power,
                            VC~AGE:linear@40 or CL~SEX:categorical@0; repeat for each.
       --forward <p>        Forward inclusion level (default 0.05).
       --backward <p>       Backward elimination level (default 0.01).
-      --infusion-duration <t>  Each infusion's duration (TIME unit), for an iv-infusion
-                           Dataset without a DUR column.
       --time-limit <min>   Stop the search after this many minutes (default 240).
   compare <A> <B>        Compare two Models, such as \`pkh compare 0004 0007\`: the change in
                          OFV, AIC, BIC and estimated parameters, and the likelihood-ratio

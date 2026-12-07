@@ -29,6 +29,8 @@ export {
   formatModelReference,
   modelReference,
   parseModelReference,
+  resolveInRun,
+  sameRunReference,
 } from "./lib/fitted.ts";
 export type { BlqHandling, EstimationMethod, FittedModel, ModelReference } from "./lib/fitted.ts";
 export { failedCandidatesIn, findFittedModel, fittedModelsIn, MODEL_FILES } from "./lib/runs.ts";

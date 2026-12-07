@@ -102,6 +102,7 @@ export {
   fittedModelsIn,
   formatModelReference,
   parseModelReference,
+  resolveInRun,
 } from "./model/index.ts";
 export type { FailedCandidate, ModelInRun, ModelReference } from "./model/index.ts";
 export { parseImportMapping } from "./tools/index.ts";

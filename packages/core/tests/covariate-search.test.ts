@@ -18,7 +18,7 @@ import {
   type RunRecord,
   type ToolRunner,
 } from "@pkh/core";
-import { ORAL_COVARIATES, simulate } from "./fit-model-fixtures.ts";
+import { ONE_COMPARTMENT_INFUSION, ORAL_COVARIATES, simulate } from "./fit-model-fixtures.ts";
 
 const cache = await mkdtemp(join(tmpdir(), "pkh-model-cache-"));
 let runner: ToolRunner;
@@ -238,6 +238,32 @@ describe.runIf(inject("fitAvailable"))(
       expect(await refusal({ basedOn: withWt.id, effects: [WT_ON_CL] })).toMatch(
         /already has an effect CL~WT/,
       );
+      // A Custom Model has no Specification to add effects to.
+      const fitted = await project.readRun(base);
+      const custom = await project.recordRun(
+        {
+          tool: { name: "fit-custom-model", version: "0.1.0" },
+          status: "succeeded",
+          summary: "FOCEi fit of a Custom Model",
+          startedAt: "2026-12-06T00:00:00Z",
+          finishedAt: "2026-12-06T00:00:01Z",
+          input: {},
+          output: {
+            fittedModel: {
+              ...(fitted.output as { fittedModel: object }).fittedModel,
+              custom: true,
+              code: "function() {}",
+            },
+          },
+          versions: { pkh: "0.0.0-test", r: null },
+          datasetFingerprint: fitted.datasetFingerprint,
+        },
+        [],
+      );
+      expect(await refusal({ basedOn: custom.id, effects: [WT_ON_CL] })).toMatch(
+        /is a Custom Model/,
+      );
+
       // Nothing was fitted by the refused searches.
       const searches = (await project.listRuns()).filter((r) => r.tool.name === "covariate-search");
       expect(searches.every((r) => r.status === "failed" && r.runFiles.length === 0)).toBe(true);
@@ -245,6 +271,52 @@ describe.runIf(inject("fitAvailable"))(
       const history = await readModelHistory(project);
       const refused = searches.find((r) => (r.input as { basedOn: string }).basedOn === base);
       expect(history.lines.find((l) => l.node.reference === refused?.id)?.parent).toBe(base);
+
+      // A Dataset imported again makes the base Model's objective function
+      // incomparable with new fits.
+      const again = await runner.run(project, "import-dataset", {
+        file: await simulate({ ...ORAL_COVARIATES, seed: 7 }),
+        origin: "simulated",
+        units: { TIME: "h", DV: "mg/L", AMT: "mg", WT: "kg", AGE: "year", SEX: "1" },
+        route: "extravascular",
+      });
+      expect(again.status, again.error?.message).toBe("succeeded");
+      expect(await refusal({ basedOn: base, effects: [WT_ON_CL] })).toMatch(
+        /was fitted to another Dataset/,
+      );
+    });
+
+    test("keeps the base Model's own effects and fits as it was fitted, its infusion duration included", async () => {
+      // An infusion Dataset without DUR: the base Model was fitted with
+      // infusionDuration, which the search takes from its Run.
+      const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-covariates-")));
+      const imported = await runner.run(project, "import-dataset", {
+        file: await simulate(ONE_COMPARTMENT_INFUSION, { withoutDur: true }),
+        origin: "simulated",
+        units: { TIME: "h", DV: "mg/L", AMT: "mg", WT: "kg" },
+        route: "iv-infusion",
+      });
+      expect(imported.status, imported.error?.message).toBe("succeeded");
+      const withWt = await runner.run(project, "fit-model", {
+        model: {
+          ...BASE_SPEC,
+          structure: { compartments: 1, elimination: "linear" },
+          parameters: { CL: { variability: {} }, VC: { variability: {} } },
+          covariates: [{ parameter: "CL", column: "WT", form: "power" }],
+        },
+        infusionDuration: 2,
+      });
+      expect(withWt.status, withWt.error?.message).toBe("succeeded");
+      const run = await runner.run(project, "covariate-search", {
+        basedOn: withWt.id,
+        effects: [{ parameter: "VC", column: "WT", form: "power" }],
+        forward: 0.9,
+      });
+      const output = outputOf(run);
+      // Only the listed effect is tested, forward and backward.
+      for (const step of output.steps) expect(step.tests.map((t) => t.name)).toEqual(["VC~WT"]);
+      const [first] = output.candidates;
+      expect(first?.status === "succeeded" && first.specification.covariates?.length).toBe(2);
     });
   },
 );

@@ -1,3 +1,4 @@
+import { resolveInRun } from "@pkh/core";
 import type {
   CompareModelsOutput,
   CovariateSearchOutput,
@@ -507,8 +508,7 @@ function formatComparison(output: CompareModelsOutput): string {
 
 /** A covariate search's steps as tables, and the Model it selected, by full Model reference. */
 function formatCovariateSearch(output: CovariateSearchOutput, run: string): string {
-  // A name alone is a Candidate Model of this Run; the base Model is a full reference.
-  const reference = (model: string) => (/^\d/.test(model) ? model : `${run}/${model}`);
+  const reference = (model: string) => resolveInRun(run, model);
   const steps = output.steps.map((step) => {
     const title = `${step.direction === "forward" ? "Forward" : "Backward"} step ${String(step.number)} from ${reference(step.from)}:`;
     const rows = step.tests.map((test) => {

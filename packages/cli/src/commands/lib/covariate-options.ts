@@ -41,7 +41,6 @@ export function parseCovariateOptions(args: readonly string[]): unknown {
       effect: { type: "string", multiple: true },
       forward: { type: "string" },
       backward: { type: "string" },
-      "infusion-duration": { type: "string" },
       "time-limit": { type: "string" },
     },
   });
@@ -56,11 +55,6 @@ export function parseCovariateOptions(args: readonly string[]): unknown {
     effects: values.effect.map(parseEffect),
     forward: number(values.forward, "forward", "a p-value"),
     backward: number(values.backward, "backward", "a p-value"),
-    infusionDuration: number(
-      values["infusion-duration"],
-      "infusion-duration",
-      "a time in the Dataset's TIME unit",
-    ),
     timeLimitMinutes: number(values["time-limit"], "time-limit", "a number of minutes"),
   });
 }
