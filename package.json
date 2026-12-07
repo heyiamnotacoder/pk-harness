@@ -18,7 +18,8 @@
     "check": "pnpm typecheck && pnpm lint && pnpm lint:boundaries && pnpm lint:licenses && pnpm format:check && pnpm test",
     "lint:licenses": "node scripts/check-licenses.ts",
     "benchmark:agent": "node --conditions=@pkh/source packages/benchmark/src/main.ts agent",
-    "benchmark:response-time": "node --conditions=@pkh/source packages/benchmark/src/main.ts response-time"
+    "benchmark:response-time": "node --conditions=@pkh/source packages/benchmark/src/main.ts response-time",
+    "benchmark:poppk": "node --conditions=@pkh/source packages/benchmark/src/main.ts poppk"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
