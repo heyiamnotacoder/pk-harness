@@ -7,5 +7,5 @@ export {
   type RepetitionOptions,
   type RepetitionOutcome,
 } from "./lib/repetition.ts";
-export { readFinalModel, type FinalEstimate, type FinalModel } from "./lib/final-model.ts";
+export type { FinalModel } from "./lib/final-model.ts";
 export { checkModel } from "./lib/score.ts";

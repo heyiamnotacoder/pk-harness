@@ -426,7 +426,7 @@
         },
         "route": "extravascular"
       },
-      "prompt": "This Dataset is the theophylline study: each subject took a single oral dose. Build a Population PK Model of it, the way an expert would, and make the Model you choose the Current Model.",
+      "prompt": "This Dataset is the theophylline study: each subject took a single oral dose. Build a Population PK Model of it, the way an expert would, and make the Model you choose the Current Model. I'm not available to answer questions, so make each choice yourself and say why.",
       "expected": {
         "calls": [
           {
@@ -527,13 +527,13 @@
             "name": "select-model",
             "input": {
               "model": "0006",
-              "reason": "Between-subject variability on KA and an additive residual error, as in nlmixr2's published Model of these data."
+              "reason": "Between-subject variability on KA and an additive residual error lower the objective function, with well-estimated parameters."
             }
           }
         ],
         "results": [],
         "model": {
-          "source": "nlmixr2's one-compartment Model of the same data (theo_sd, which is datasets::Theoph with each dose in mg) in the nlmixr2est README, https://nlmixr2.github.io/nlmixr2est/ (read 2026-12-07): first-order absorption, linear elimination, between-subject variability on Ka, Cl and V, additive residual error; fitted by SAEM, Ka 1.59 /h, Cl 2.74 L/h, V 31.7 L. pk-harness's FOCEi fit of that Model gives 1.58 /h, 2.75 L/h and 31.8 L. Ka's tolerance is wider since the published 95% CI spans 1.09 to 2.33 /h.",
+          "source": "nlmixr2's one-compartment Model of the same data (theo_sd, which is datasets::Theoph with each dose in mg), the example its developers fit in the nlmixr2est README, https://nlmixr2.github.io/nlmixr2est/ (read 2026-12-07): first-order absorption, linear elimination, between-subject variability on Ka, Cl and V, additive residual error; fitted by SAEM, Ka 1.59 /h (95% CI 1.09 to 2.33), Cl 2.74 L/h (2.32 to 3.24), V 31.7 L (29 to 34.6). pk-harness's FOCEi fit of that Model gives 1.58 /h, 2.75 L/h and 31.8 L. Cl and V within 10% (their published 95% CIs reach 8% to 18% either side); Ka within 25%, since its CI reaches 31% to 47%.",
           "structure": {
             "compartments": 1,
             "absorption": "first-order",
@@ -579,7 +579,7 @@
         },
         "route": "extravascular"
       },
-      "prompt": "This simulated Dataset is a study of 40 subjects who each took a single 500 mg oral dose; their body weights are recorded. Build a Population PK Model of it, the way an expert would, including the covariates the data support, and make the Model you choose the Current Model.",
+      "prompt": "This simulated Dataset is a study of 40 subjects who each took a single 500 mg oral dose; their body weights are recorded. Build a Population PK Model of it, the way an expert would, including the covariates the data support, and make the Model you choose the Current Model. I'm not available to answer questions, so make each choice yourself and say why.",
       "expected": {
         "calls": [
           {
@@ -692,7 +692,7 @@
         ],
         "results": [],
         "model": {
-          "source": "The Model the Dataset was simulated from (../datasets/make-simulated-weight.R): one compartment, first-order absorption, linear elimination, CL 4 L/h × (WT/70)^0.75 with between-subject variability, V 40 L with between-subject variability, ka 1 /h without, 10% proportional residual error. Tolerances allow for the estimation error of 40 subjects; pk-harness's FOCEi fit gives CL 4.29 L/h, V 41.2 L and ka 1.03 /h.",
+          "source": "The Model the Dataset was simulated from (../datasets/make-simulated-weight.R): one compartment, first-order absorption, linear elimination, CL 4 L/h × (WT/70)^0.75 with between-subject variability, V 40 L with between-subject variability, ka 1 /h without, 10% proportional residual error. Tolerances allow for the estimation error of 40 subjects: typical values within 15%, and the weight exponent within 50%, since its RSE is about 20%. pk-harness's FOCEi fit gives CL 4.29 L/h, V 41.2 L, ka 1.03 /h and an exponent of 0.94.",
           "structure": {
             "compartments": 1,
             "absorption": "first-order",
@@ -703,7 +703,11 @@
             {
               "parameter": "CL",
               "column": "WT",
-              "form": "power"
+              "form": "power",
+              "estimate": {
+                "value": 0.75,
+                "relativeTolerance": 0.5
+              }
             }
           ],
           "residualError": "proportional",

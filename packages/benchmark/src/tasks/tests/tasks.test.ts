@@ -26,7 +26,7 @@ const task = {
   },
 };
 
-/** A Model-building task: its expected result is the expert's final Model. */
+/** A Model-building task: its expected result is the expert's Final Model. */
 const modelTask = {
   ...task,
   id: "weight",
@@ -112,7 +112,7 @@ describe("loadTaskSet", () => {
     expect(read?.expected.model?.estimates.map((e) => e.relativeTolerance)).toEqual([0.1, 0.25]);
   });
 
-  test("a Model-building task needs a select-model call, since its final Model is the Current Model", async () => {
+  test("a Model-building task needs a select-model call, since its Final Model is the Current Model", async () => {
     const calls = modelTask.expected.calls.slice(0, 1);
     const file = await taskFile({
       version: "1.1.0",

@@ -237,7 +237,7 @@ describe("Model-building tasks", () => {
     ]),
   ];
 
-  test("how often the final Model matches the expert's, per language model and mode, and each aspect", () => {
+  test("how often the Final Model matches the expert's, per language model and mode, and each aspect", () => {
     const { groups } = summarize(files);
     const strict = groups.find((g) => g.mode === "strict");
     expect(strict).toMatchObject({ repetitions: 3, modelChecked: 2, modelMatched: 1 });
@@ -260,14 +260,14 @@ describe("Model-building tasks", () => {
       },
       { name: "CL (L/h)", expected: 4, passed: 2, missing: 0, distinct: 2, min: 4.1, max: 4.3 },
     ]);
-    // An NCA task has no final Model to check.
+    // An NCA task has no Final Model to check.
     expect(strict?.tasks.find((t) => t.task === "oral")).toMatchObject({
       modelChecked: 0,
       model: [],
     });
   });
 
-  test("the Markdown summary has the final Model matches and each aspect", () => {
+  test("the Markdown summary has the Final Model matches and each aspect", () => {
     const markdown = summaryMarkdown(files);
     expect(markdown).toContain("| anthropic | lm-a | strict | 1.0.0 | 2/3 | 1/2 |");
     expect(markdown).toContain("| anthropic | lm-a | open | 1.0.0 | 0/1 | 0/1 |");
@@ -277,7 +277,7 @@ describe("Model-building tasks", () => {
     );
   });
 
-  test("a results file written before Model-building tasks reads as having no final Models", async () => {
+  test("a results file written before Model-building tasks reads as having no Final Models", async () => {
     const folder = await mkdtemp(join(tmpdir(), "pkh-results-"));
     const old = results("lm-a", [repetition({})]);
     // JSON leaves out a key whose value is undefined.

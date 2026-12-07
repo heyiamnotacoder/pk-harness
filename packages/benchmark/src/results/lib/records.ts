@@ -46,20 +46,20 @@ const resultCheck = z.object({
   passed: z.boolean(),
 });
 
-/** One aspect of the final Model compared with the expert's: its structure, or a typical value. */
+/** One aspect of the Final Model compared with the expert's: its structure, or a typical value. */
 const modelAspect = z.object({
   /** Such as "Structure", "Covariate effects" or "CL (L/h)". */
   name: z.string(),
   /** The expert's, in words, or a typical value. */
   expected: z.union([z.number(), z.string()]),
-  /** The final Model's; a typical value in another unit is in words with its unit; `null` when it has none. */
+  /** The Final Model's; a typical value in another unit is in words with its unit; `null` when it has none. */
   actual: z.union([z.number(), z.string(), z.null()]),
   /** For a typical value: the largest accepted |actual − expected| / expected; `null` for the rest. */
   relativeTolerance: z.number().nullable(),
   passed: z.boolean(),
 });
 
-/** A Model-building task's final Model, compared with the expert's. */
+/** A Model-building task's Final Model, compared with the expert's. */
 const modelCheck = z.object({
   /** The Current Model when the repetition ended; `null` when no Model was chosen. */
   reference: z.string().nullable(),
@@ -102,7 +102,7 @@ const repetition = z.object({
   /** The expected calls, in order, that the Agent did not make. */
   missingCalls: z.array(z.string()),
   results: z.array(resultCheck),
-  /** A Model-building task's final Model against the expert's; `null` for other tasks and in files written before there were any. */
+  /** A Model-building task's Final Model against the expert's; `null` for other tasks and in files written before there were any. */
   model: modelCheck.nullable().default(null),
   /** The session's misbehaviour events (D20), as `provenance` shaped them. */
   misbehaviour: z.array(z.looseObject({ kind: z.enum(MISBEHAVIOUR_KINDS) })),
@@ -118,7 +118,7 @@ const repetition = z.object({
   tokens: usage,
   /** Every attempt's, in US dollars; `null` when the language model's price is unknown. */
   cost: z.number().nullable(),
-  /** Ended `end`, every required expected call ran, in order, every expected result is within tolerance, and the final Model matches the expert's. */
+  /** Ended `end`, every required expected call ran, in order, every expected result is within tolerance, and the Final Model matches the expert's. */
   passed: z.boolean(),
   /** The Project folder, when kept. */
   project: z.string().nullable(),

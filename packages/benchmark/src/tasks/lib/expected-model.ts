@@ -1,5 +1,5 @@
 // A Model-building task's expected result (validation arm 3, second part):
-// the expert's final Model, which the Agent's Current Model is compared with
+// the expert's Final Model, which the Agent's Current Model is compared with
 // at the end of a repetition.
 import { z } from "zod";
 
@@ -24,8 +24,21 @@ const covariate = z
     parameter: parameterName,
     column: z.string().min(1),
     form: z.enum(["power", "linear", "exponential", "categorical"]),
+    /** The effect's θ, such as a power exponent, when the expert's value is known; not for a categorical effect, which has one θ per category. */
+    estimate: z
+      .object({
+        value: z.number(),
+        /** The largest accepted |actual − value| / |value|. */
+        relativeTolerance: z.number().positive(),
+      })
+      .strict()
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine((effect) => effect.form !== "categorical" || effect.estimate === undefined, {
+    error: "A categorical effect has one θ per category: give no estimate.",
+    path: ["estimate"],
+  });
 
 const estimate = z
   .object({
@@ -54,5 +67,3 @@ export const expectedModel = z
   .strict();
 
 export type ExpectedModel = z.output<typeof expectedModel>;
-export type ExpectedModelStructure = ExpectedModel["structure"];
-export type ExpectedCovariate = ExpectedModel["covariates"][number];

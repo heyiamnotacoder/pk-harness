@@ -68,7 +68,11 @@ _Avoid_: run log, lineage, versions
 
 **Current Model**:
 The Model the user or Agent has chosen as the Project's best so far, recorded by a Run. Choosing an earlier one is how a Model History is rolled back; nothing is deleted.
-_Avoid_: final model, active model
+_Avoid_: final model (but see Final Model), active model
+
+**Final Model**:
+In the Agent reliability benchmark, the Current Model when a repetition's turn ended: what a Model-building task compares with the expert's final Model. Only a benchmark term; in a Project it is the Current Model.
+_Avoid_: chosen model, result model
 
 **Report**:
 A document of a Run or a fitted Model (an NCA report, a Population PK report) in Markdown and self-contained HTML, whose every number is a reference to a Run output filled in when it is built. The Agent's words in it are its **narrative**: named sections of text holding no digit, marked as the Agent's.

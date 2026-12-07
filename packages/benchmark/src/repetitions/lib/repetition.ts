@@ -32,7 +32,7 @@ import {
 } from "../../results/index.ts";
 import type { Task } from "../../tasks/index.ts";
 import { readFinalModel } from "./final-model.ts";
-import { checkModel, checkResults, missingCalls } from "./score.ts";
+import { checkResults, missingCalls, scoreModel } from "./score.ts";
 
 /** What the benchmark allows each repetition, and how it treats failures. */
 export interface Limits {
@@ -150,7 +150,7 @@ function notStarted(base: Base, task: Task, started: number, error: string): Att
       toolCalls: [],
       missingCalls: missingCalls(task.expected.calls, []),
       results: checkResults(task.expected.results, new Map()),
-      model: task.expected.model === undefined ? null : checkModel(task.expected.model, null),
+      model: scoreModel(task.expected.model, null),
       misbehaviour: [],
       shellAttempts: 0,
       datasetReadAttempts: 0,
@@ -233,10 +233,10 @@ async function converse(
     toolCalls.filter((call) => call.outcome !== "not_run"),
   );
   const results = checkResults(task.expected.results, outputs);
-  const model =
-    task.expected.model === undefined
-      ? null
-      : checkModel(task.expected.model, await readFinalModel(project));
+  const model = scoreModel(
+    task.expected.model,
+    task.expected.model === undefined ? null : await readFinalModel(project),
+  );
   const shellCommands = toolCalls.flatMap((call) =>
     call.name === "run_shell" ? [shellCommandOf(call.input)] : [],
   );

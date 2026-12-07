@@ -1,6 +1,6 @@
 // The benchmark's task set: plain-language Agent tasks on public and simulated
 // Datasets, each with the calls an expert would make, the results the Tools
-// must produce and, for a Model-building task, the expert's final Model, read
+// must produce and, for a Model-building task, the expert's Final Model, read
 // from a versioned JSON file.
 import { access, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -9,7 +9,7 @@ import { z } from "zod";
 import { expectedModel } from "./expected-model.ts";
 import { parsePath } from "./path.ts";
 
-/** The Tool that makes a Model the Current Model, which a Model-building task's final Model is. */
+/** The Tool that makes a Model the Current Model, which a Model-building task's Final Model is. */
 export const SELECTION_TOOL = "select-model";
 
 /** Relative tolerance of a numeric result when the task gives none. */
@@ -69,7 +69,7 @@ const task = z
         /** In order; the Agent may make other calls in between. */
         calls: z.array(expectedCall),
         results: z.array(expectedResult),
-        /** A Model-building task's expert final Model, compared with the Current Model at the end. */
+        /** A Model-building task's expert Final Model, compared with the Current Model at the end. */
         model: expectedModel.optional(),
       })
       .strict(),
@@ -164,7 +164,7 @@ export async function loadTaskSet(file: string): Promise<TaskSet> {
     }
     if (t.expected.model !== undefined && !calls.has(SELECTION_TOOL)) {
       problems.push(
-        `${t.id}: its final Model is the Current Model, so the expected calls need a ${SELECTION_TOOL} call.`,
+        `${t.id}: its Final Model is the Current Model, so the expected calls need a ${SELECTION_TOOL} call.`,
       );
     }
   }

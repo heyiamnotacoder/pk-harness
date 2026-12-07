@@ -1,5 +1,5 @@
 // The tasks module: the versioned task set (tasks, expected calls, expected
-// results, expected final Models and their sources) and reading a result out
+// results, expected Final Models and their sources) and reading a result out
 // of a Run's output.
 export {
   loadTaskSet,

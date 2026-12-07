@@ -1,6 +1,6 @@
 // Scoring one repetition against its task: which expected calls the Agent
 // made, in order, whether the Tools' Runs hold the expected results, and
-// whether the final Model is the expert's.
+// whether the Final Model is the expert's.
 import type { ModelAspectCheck, ModelCheck, ResultCheck } from "../../results/index.ts";
 import {
   valueAt,
@@ -58,10 +58,10 @@ export function checkResults(
 }
 
 /**
- * The final Model (`null` when no Model was chosen) against the expert's:
+ * The Final Model (`null` when no Model was chosen) against the expert's:
  * structure, between-subject variability, covariate effects and residual
- * error must be the same, and each expected typical value within its
- * tolerance, in the same unit.
+ * error must be the same, each expected typical value within its tolerance in
+ * the same unit, and each expected covariate effect's θ within its tolerance.
  */
 export function checkModel(expected: ExpectedModel, final: FinalModel | null): ModelCheck {
   const spec = final?.specification;
@@ -74,6 +74,18 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
     const actual = spec == null ? custom : of(spec);
     return { name, expected: want, actual, relativeTolerance: null, passed: actual === want };
   };
+  const numeric = (
+    name: string,
+    want: number,
+    actual: number | string | null,
+    relativeTolerance: number,
+  ): ModelAspectCheck => ({
+    name,
+    expected: want,
+    actual,
+    relativeTolerance,
+    passed: matches(actual, want, relativeTolerance),
+  });
   const aspects = [
     inWords("Structure", describeStructure(expected.structure), (s) =>
       describeStructure(s.structure),
@@ -91,19 +103,30 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
     inWords("Residual error", expected.residualError, (s) => s.residualError.type),
     ...expected.estimates.map(({ parameter, value, unit, relativeTolerance }) => {
       const found = final?.estimates.find((e) => e.parameter === parameter);
+      // R converts units, the benchmark does not: a value in another unit is shown with it and does not match.
       const actual =
         found?.estimate == null
           ? null
           : found.unit === unit
             ? found.estimate
             : `${String(found.estimate)} ${found.unit}`;
-      return {
-        name: `${parameter} (${unit})`,
-        expected: value,
-        actual,
-        relativeTolerance,
-        passed: matches(actual, value, relativeTolerance),
-      };
+      return numeric(`${parameter} (${unit})`, value, actual, relativeTolerance);
+    }),
+    ...expected.covariates.flatMap((effect) => {
+      if (effect.estimate === undefined) return [];
+      const found = final?.covariateEffects.find(
+        (e) =>
+          e.parameter === effect.parameter && e.column === effect.column && e.form === effect.form,
+      );
+      const { value, relativeTolerance } = effect.estimate;
+      return [
+        numeric(
+          `θ of ${describeCovariate(effect)}`,
+          value,
+          found?.estimate ?? null,
+          relativeTolerance,
+        ),
+      ];
     }),
   ];
   return {
@@ -113,12 +136,19 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
   };
 }
 
-interface Structure {
-  readonly compartments: number;
-  readonly absorption?: string | undefined;
-  readonly lag?: boolean | undefined;
-  readonly elimination: string;
+/** A task's Final Model score; `null` for a task with no expected Model. */
+export function scoreModel(
+  expected: ExpectedModel | undefined,
+  final: FinalModel | null,
+): ModelCheck | null {
+  return expected === undefined ? null : checkModel(expected, final);
 }
+
+type Structure = ExpectedModel["structure"] | NonNullable<FittedSpecification>["structure"];
+
+type Covariate =
+  | ExpectedModel["covariates"][number]
+  | NonNullable<NonNullable<FittedSpecification>["covariates"]>[number];
 
 /** "2 compartments, first-order absorption with lag, linear elimination". */
 function describeStructure({ compartments, absorption, lag, elimination }: Structure): string {
@@ -131,12 +161,9 @@ function describeStructure({ compartments, absorption, lag, elimination }: Struc
   ].join(", ");
 }
 
-function describeCovariate(effect: {
-  readonly parameter: string;
-  readonly column: string;
-  readonly form: string;
-}): string {
-  return `${effect.column} on ${effect.parameter} (${effect.form})`;
+/** "WT on CL (power)". */
+function describeCovariate({ parameter, column, form }: Covariate): string {
+  return `${column} on ${parameter} (${form})`;
 }
 
 /** Sorted, so that the order they were written in does not matter; "none" when empty. */

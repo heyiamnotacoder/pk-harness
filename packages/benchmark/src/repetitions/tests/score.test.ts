@@ -1,4 +1,4 @@
-// Scoring a Model-building repetition: the final Model (the Current Model at
+// Scoring a Model-building repetition: the Final Model (the Current Model at
 // the end) against the expert's, aspect by aspect, so the summary can say
 // which part of the Model an Agent got wrong.
 import { describe, expect, test } from "vitest";
@@ -9,7 +9,14 @@ const expert: ExpectedModel = {
   source: "The Model the Dataset was simulated from.",
   structure: { compartments: 1, absorption: "first-order", lag: false, elimination: "linear" },
   variability: ["CL", "VC"],
-  covariates: [{ parameter: "CL", column: "WT", form: "power" }],
+  covariates: [
+    {
+      parameter: "CL",
+      column: "WT",
+      form: "power",
+      estimate: { value: 0.75, relativeTolerance: 0.5 },
+    },
+  ],
   residualError: "proportional",
   estimates: [
     { parameter: "CL", value: 4, unit: "L/h", relativeTolerance: 0.15 },
@@ -32,10 +39,11 @@ const agents: FinalModel = {
     { parameter: "VC", estimate: 41.2, unit: "L" },
     { parameter: "KA", estimate: 1.03, unit: "1/h" },
   ],
+  covariateEffects: [{ parameter: "CL", column: "WT", form: "power", estimate: 0.94 }],
 };
 
 describe("checkModel", () => {
-  test("a final Model like the expert's matches on every aspect", () => {
+  test("a Final Model like the expert's matches on every aspect", () => {
     const check = checkModel(expert, agents);
     expect(check).toEqual({
       reference: "0006",
@@ -71,6 +79,13 @@ describe("checkModel", () => {
         },
         { name: "CL (L/h)", expected: 4, actual: 4.29, relativeTolerance: 0.15, passed: true },
         { name: "VC (L)", expected: 40, actual: 41.2, relativeTolerance: 0.15, passed: true },
+        {
+          name: "θ of WT on CL (power)",
+          expected: 0.75,
+          actual: 0.94,
+          relativeTolerance: 0.5,
+          passed: true,
+        },
       ],
     });
   });
@@ -90,6 +105,7 @@ describe("checkModel", () => {
         { parameter: "CL", estimate: 3, unit: "L/h" },
         { parameter: "VC", estimate: 690, unit: "mL" },
       ],
+      covariateEffects: [],
     });
     expect(check.passed).toBe(false);
     expect(check.aspects.map(({ name, actual, passed }) => [name, actual, passed])).toEqual([
@@ -99,6 +115,7 @@ describe("checkModel", () => {
       ["Residual error", "proportional", true],
       ["CL (L/h)", 3, false],
       ["VC (L)", "690 mL", false],
+      ["θ of WT on CL (power)", null, false],
     ]);
   });
 
@@ -108,9 +125,14 @@ describe("checkModel", () => {
     expect(none.passed).toBe(false);
     expect(none.aspects.every((aspect) => aspect.actual === null && !aspect.passed)).toBe(true);
 
-    const custom = checkModel(expert, { reference: "0004", specification: null, estimates: [] });
+    const custom = checkModel(expert, {
+      reference: "0004",
+      specification: null,
+      estimates: [],
+      covariateEffects: [],
+    });
     expect(custom.passed).toBe(false);
     expect(custom.aspects[0]).toMatchObject({ name: "Structure", actual: "Custom Model" });
-    expect(custom.aspects.at(-1)).toMatchObject({ name: "VC (L)", actual: null });
+    expect(custom.aspects.at(-2)).toMatchObject({ name: "VC (L)", actual: null });
   });
 });
