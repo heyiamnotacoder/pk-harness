@@ -11,6 +11,7 @@ import { profileDataset } from "./lib/profile-dataset.ts";
 import { profileFile } from "./lib/profile-file.ts";
 import { report } from "./lib/report.ts";
 import { selectModel } from "./lib/select-model.ts";
+import { simulateRegimen } from "./lib/simulate-regimen.ts";
 
 /** Every Tool pk-harness ships, in the order they are listed to users. */
 export const builtinTools: readonly Tool[] = [
@@ -25,6 +26,7 @@ export const builtinTools: readonly Tool[] = [
   covariateSearch,
   compareModels,
   selectModel,
+  simulateRegimen,
   report,
 ];
 
@@ -38,6 +40,7 @@ export type { CompareModelsOutput } from "./lib/compare-models.ts";
 export type { CovariateSearchOutput } from "./lib/covariate-search.ts";
 export type { DiagnoseModelOutput, DiagnosticSummary } from "./lib/diagnose-model.ts";
 export type { SelectModelOutput } from "./lib/select-model.ts";
+export type { SimulateRegimenOutput } from "./lib/simulate-regimen.ts";
 export { readModelHistory } from "./lib/models.ts";
 export type { DatasetProfile } from "./lib/profile-dataset.ts";
 export type { FileProfile } from "./lib/profile-file.ts";

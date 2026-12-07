@@ -38,6 +38,16 @@ export interface ModelInRun {
   readonly specification: ModelSpecification | null;
   /** Project-relative paths of the Model's files, null for a file the Run did not keep. */
   readonly files: { readonly [K in keyof typeof MODEL_FILES]: string | null };
+  /** The units the Model was fitted in (concentration = amount / volume); null when the Run's output does not state them. */
+  readonly units: ModelUnits | null;
+}
+
+/** The units a Model was fitted in, as its fitting Run's output states them. */
+export interface ModelUnits {
+  readonly time: string;
+  readonly concentration: string;
+  /** The dose basis: doses in this unit give concentrations in `concentration`. */
+  readonly amount: string;
 }
 
 /** A Candidate Model that failed to fit while the Run's others succeeded. */
@@ -53,7 +63,11 @@ export interface FailedCandidate {
 }
 
 /** A Custom Model's output has no Specification, or a null one. */
-const fit = z.object({ fittedModel, specification: modelSpecification.nullish() });
+const fit = z.object({
+  fittedModel,
+  specification: modelSpecification.nullish(),
+  units: z.object({ time: z.string(), concentration: z.string(), amount: z.string() }).optional(),
+});
 
 const candidate = z.discriminatedUnion("status", [
   fit.extend({ name: candidateName, status: z.literal("succeeded") }),
@@ -103,6 +117,7 @@ function runModel(
       predictions: kept(MODEL_FILES.predictions),
       covariance: kept(MODEL_FILES.covariance),
     },
+    units: found.units ?? null,
   };
 }
 

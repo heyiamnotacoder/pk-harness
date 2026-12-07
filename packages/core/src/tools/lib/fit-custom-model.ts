@@ -14,6 +14,7 @@ import { covariateColumns, type Dataset } from "../../dataset/index.ts";
 import { fittedModel } from "../../model/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import {
+  fitCallOptions,
   fitEstimation,
   fittingSettings,
   fitUnits,
@@ -32,6 +33,7 @@ import {
   fittedUnits,
   optionalNumber,
 } from "./fit-result.ts";
+import { checkCustomModel } from "./custom-model-check.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /** Longer than any model function a person or the Agent writes by hand. */
@@ -57,13 +59,6 @@ const input = withSeedRule(
     })
     .strict(),
 );
-
-const check = z.object({
-  /** Every refusal with its line and reason, as one message; null when the text passed. */
-  refused: z.string().nullable(),
-  /** The Dataset's covariate columns the model names. */
-  columns: z.array(z.string()),
-});
 
 const customEngineResult = fitSummary.extend({
   parameters: z.array(
@@ -150,10 +145,7 @@ export const fitCustomModel = defineTool({
   output,
   async execute(input, { project, r, signal }) {
     const { dataset, fingerprint } = await readProjectDataset(project);
-    const covariates = covariateColumns(dataset);
-    const checked = check.parse(
-      await r.call("check_custom_model", { code: input.model, columns: covariates }),
-    );
+    const checked = await checkCustomModel(r, input.model, dataset);
     if (checked.refused !== null) throw new Error(checked.refused);
     const units = unitsOf(dataset);
     const problems = [
@@ -175,12 +167,12 @@ export const fitCustomModel = defineTool({
       {
         data: recordsWith(dataset, checked.columns, input.infusionDuration),
         code: input.model,
-        columns: covariates,
+        columns: covariateColumns(dataset),
         units: units,
         blq: input.blq ?? null,
         estimation,
       },
-      { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
+      fitCallOptions(input, signal),
     );
     const result = customEngineResult.parse(raw);
     const context = {

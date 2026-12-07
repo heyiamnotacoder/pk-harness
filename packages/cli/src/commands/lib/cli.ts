@@ -17,6 +17,7 @@ import { parseCovariateOptions } from "./covariate-options.ts";
 import { parseDiagnoseOptions } from "./diagnose-options.ts";
 import { doctor } from "./doctor.ts";
 import { parseFitOptions } from "./fit-options.ts";
+import { parseSimulateOptions } from "./simulate-options.ts";
 import { importDataset } from "./import.ts";
 import { parseImportOptions } from "./import-options.ts";
 import type { CliIo } from "./io.ts";
@@ -113,6 +114,14 @@ Commands:
                            Dataset without a DUR column.
       --based-on <model>   The Model this one was derived from, such as 0007.
       --time-limit <min>   Stop the fit after this many minutes (default 60).
+  simulate <file.json>   Simulate candidate Regimens from a fitted Model and report each one's
+                         probability of target attainment (PTA) and exposure percentiles. The
+                         file gives the model (such as 0003 or 0005/two-cmt), regimens,
+                         duration, targets, and optionally population and uncertainty, as the
+                         simulate-regimen Tool takes them. Concentration percentiles over
+                         time are saved as the Run's own file. Not for clinical use.
+      --seed <n>           The simulation's random seed (default 1), recorded.
+      --time-limit <min>   Stop the simulation after this many minutes (default 60).
   report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
                          and as one self-contained HTML file with its plots, under reports/.
                          Every number in it is filled in from the Run.
@@ -196,6 +205,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await runTool("diagnose-model", parseDiagnoseOptions(rest), io);
       case "fit":
         return await runTool("fit-model", await parseFitOptions(rest, io.cwd), io);
+      case "simulate":
+        return await runTool("simulate-regimen", await parseSimulateOptions(rest, io.cwd), io);
       case "report":
         return await runTool("report", parseReportOptions(rest), io);
       case "runs":

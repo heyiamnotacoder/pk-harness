@@ -12,6 +12,7 @@ import type {
   ReportOutput,
   RunRecord,
   SelectModelOutput,
+  SimulateRegimenOutput,
 } from "@pkh/core";
 
 const display = new Intl.NumberFormat("en", { maximumSignificantDigits: 5, useGrouping: false });
@@ -559,6 +560,71 @@ function formatSelection(output: SelectModelOutput): string {
   return `${previous}Reason: ${output.reason}\nWritten to models/current.json; nothing was deleted.\n`;
 }
 
+const covariateSources = {
+  none: "the Model uses no covariates",
+  dataset: "covariates resampled from the Dataset's subjects",
+  stated: "covariates as stated",
+} as const;
+
+function percent(value: number): string {
+  return `${(100 * value).toFixed(1)}%`;
+}
+
+function formatSimulation(output: SimulateRegimenOutput): string {
+  const { model, settings, units } = output;
+  const replicates =
+    settings.replicates === null ? "" : ` × ${String(settings.replicates)} replicates`;
+  const excluded =
+    settings.excludedSubjects === 0
+      ? ""
+      : ` ${String(settings.excludedSubjects)} Dataset subjects with a missing covariate were not resampled.`;
+  const parts = [
+    `Model ${model.reference}${model.label === null ? "" : ` ${model.label}`}: ${model.description}`,
+    `${String(settings.subjects)} subjects${replicates}, seed ${String(settings.seed)}; ${covariateSources[settings.covariates]}; no residual error.${excluded}`,
+    table(
+      ["Regimen", "Doses", "Description"],
+      output.regimens.map((r) => [r.name, String(r.doses), r.description]),
+    ),
+  ];
+  const targets = output.regimens[0]?.targets ?? [];
+  targets.forEach((target, index) => {
+    const rows = output.regimens.flatMap((regimen) => {
+      const result = regimen.targets[index];
+      if (result === undefined) return [];
+      const exposure = result.exposure;
+      return result.attainment.map((a, row) => [
+        row === 0 ? regimen.name : "",
+        a.mic === null ? "" : `${show(a.mic.value)} ${a.mic.unit}`,
+        percent(a.probability),
+        a.interval === null ? "–" : `${percent(a.interval.lower)}–${percent(a.interval.upper)}`,
+        exposure === null || row > 0
+          ? ""
+          : `${exposure.metric} ${show(exposure.p50)} (${show(exposure.p5)}–${show(exposure.p95)}) ${exposure.unit}`,
+      ]);
+    });
+    const hasMic = rows.some((row) => row[1] !== "");
+    const uncertain = settings.replicates !== null;
+    const header = ["Regimen", "MIC", "PTA", "PTA 5th–95th", "Exposure median (5th–95th)"];
+    const keep = (_: string, column: number) =>
+      (column !== 1 || hasMic) && (column !== 3 || uncertain);
+    parts.push(
+      `Target ${target.name}: ${target.description}\n` +
+        table(
+          header.filter(keep),
+          rows.map((row) => row.filter(keep)),
+        ),
+    );
+  });
+  if (output.warnings.length > 0) {
+    parts.push(`Warnings:\n${output.warnings.map((w) => `- ${w}`).join("\n")}`);
+  }
+  parts.push(
+    `Concentration percentiles over time: ${output.bands} (time in ${units.time}, concentrations in ${units.concentration}).`,
+    "Not for clinical use.",
+  );
+  return `${parts.join("\n\n")}\n`;
+}
+
 /**
  * How a successful Run's output is shown on the command line; empty for Tools
  * without a format. The output must match the Tool's current output schema:
@@ -584,6 +650,8 @@ export function formatOutput(run: RunRecord): string {
       return formatCovariateSearch(run.output as CovariateSearchOutput, run.id);
     case "select-model":
       return formatSelection(run.output as SelectModelOutput);
+    case "simulate-regimen":
+      return formatSimulation(run.output as SimulateRegimenOutput);
     case "report": {
       const { files } = run.output as ReportOutput;
       return `HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;
