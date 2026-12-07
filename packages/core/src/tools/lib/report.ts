@@ -7,7 +7,7 @@
  * a digit is refused, so numbers come only from Runs.
  */
 import { z } from "zod";
-import { modelReference } from "../../model/index.ts";
+import { fittedModelsIn, formatModelReference, modelReference } from "../../model/index.ts";
 import {
   fillReport,
   narrativeSections,
@@ -17,10 +17,13 @@ import {
 } from "../../report/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { ncaReport } from "./nca-report.ts";
+import { FITTING_TOOLS } from "./models.ts";
 import { populationReport } from "./poppk-report.ts";
-import type { NarrativeSection, ReportBuild } from "./report-parts.ts";
-import { SIMULATION_TOOL, simulationReport } from "./simulation-report.ts";
+import { article, type NarrativeSection, type ReportBuild } from "./report-parts.ts";
+import { simulateRegimen } from "./simulate-regimen.ts";
+import { simulationReport } from "./simulation-report.ts";
 import type { ToolContext } from "../../tool/index.ts";
+import type { RunRecord } from "../../project/index.ts";
 
 const runId = z.string().regex(/^[0-9]+$/, { error: "Give a Run id, such as 0003." });
 
@@ -171,10 +174,35 @@ export const report = defineTool({
   agentView: (result) => result,
 });
 
-/** The report of a Run given by id: an nca Run's or a simulate-regimen Run's. */
+/** The report of each Tool whose Runs `run` reports, by the Tool's name. */
+const RUN_REPORTS: Readonly<
+  Record<string, (source: RunRecord, context: ToolContext) => Promise<ReportBuild>>
+> = {
+  nca: ncaReport,
+  [simulateRegimen.name]: simulationReport,
+};
+
+/**
+ * The report of a Run given by id, by its Tool's template. Refuses a Run of
+ * another Tool (pointing a fit to model) and a failed Run.
+ */
 async function runReport(id: string, context: ToolContext): Promise<ReportBuild> {
   const source = await context.project.readRun(id);
-  return source.tool.name === SIMULATION_TOOL
-    ? simulationReport(source, context)
-    : ncaReport(source, context);
+  const tool = source.tool.name;
+  const build = RUN_REPORTS[tool];
+  if (build === undefined) {
+    // A fitted Model is reported by its reference: a fit's Run id, or one of its Candidate Models.
+    const example = FITTING_TOOLS.includes(tool)
+      ? (fittedModelsIn(source).map((model) => formatModelReference(model.reference))[0] ??
+        source.id)
+      : null;
+    const kinds = Object.keys(RUN_REPORTS).join(" and ");
+    throw new Error(
+      `Run ${source.id} is ${article(tool)} ${tool} Run, and run reports only ${kinds} Runs${example === null ? "." : `: report a fitted Model with model, such as ${example}.`}`,
+    );
+  }
+  if (source.status !== "succeeded") {
+    throw new Error(`Run ${source.id} failed, so it has no results to report.`);
+  }
+  return build(source, context);
 }

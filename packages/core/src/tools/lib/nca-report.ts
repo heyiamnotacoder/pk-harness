@@ -15,11 +15,15 @@ import {
   type TemplateBlock,
 } from "../../report/index.ts";
 import type { ToolContext } from "../../tool/index.ts";
-import { fittedModelsIn, formatModelReference } from "../../model/index.ts";
-import { FITTING_TOOLS } from "./models.ts";
 import { ncaOutput, ncaRecords, type NcaOutput } from "./nca.ts";
 import { readProjectDataset } from "./project-dataset.ts";
-import { article, joined, narrativeSlot, software, type ReportBuild } from "./report-parts.ts";
+import {
+  joined,
+  narrativeSlot,
+  software,
+  unreadableRun,
+  type ReportBuild,
+} from "./report-parts.ts";
 
 /** The figures an NCA report shows, by Project-relative path. */
 export interface NcaReportFigures {
@@ -287,34 +291,16 @@ export function ncaReportTemplate(
 }
 
 /**
- * What the NCA report of an nca Run is built from. Refuses another Tool's
- * Run, a failed one, one whose output this version cannot read, and one whose
- * Dataset has since been replaced, since its plots are drawn from the Dataset.
+ * What the NCA report of a succeeded nca Run is built from. Refuses one whose
+ * output this version cannot read, and one whose Dataset has since been
+ * replaced, since its plots are drawn from the Dataset.
  */
 export async function ncaReport(
   source: RunRecord,
   { project, r, signal }: ToolContext,
 ): Promise<ReportBuild> {
-  const tool = source.tool.name;
-  if (tool !== "nca") {
-    // A fitted Model is reported by its reference: a fit's Run id, or one of its Candidate Models.
-    const example = FITTING_TOOLS.includes(tool)
-      ? (fittedModelsIn(source).map((model) => formatModelReference(model.reference))[0] ??
-        source.id)
-      : null;
-    throw new Error(
-      `Run ${source.id} is ${article(tool)} ${tool} Run, not an nca or simulate-regimen Run${example === null ? "." : `: report a fitted Model with model, such as ${example}.`}`,
-    );
-  }
-  if (source.status !== "succeeded") {
-    throw new Error(`Run ${source.id} failed, so it has no results to report.`);
-  }
   const parsed = ncaOutput.safeParse(source.output);
-  if (!parsed.success) {
-    throw new Error(
-      `Run ${source.id} was made by nca ${source.tool.version}, whose results this version of pk-harness cannot read; run NCA again and report the new Run.`,
-    );
-  }
+  if (!parsed.success) throw unreadableRun(source, "run NCA again");
   const nca = parsed.data;
   const { dataset, fingerprint } = await readProjectDataset(project);
   if (fingerprint !== source.datasetFingerprint) {

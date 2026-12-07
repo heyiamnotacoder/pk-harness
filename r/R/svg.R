@@ -218,7 +218,7 @@ svg_bars <- function(bars, x_scale, y_scale) {
 # estimated width of each entry: its swatch and about seven pixels a character.
 svg_legend_rows <- function(legend, width) {
   if (is.null(legend)) return(list())
-  widths <- 30 + 7 * nchar(legend$labels)
+  widths <- svg_legend_widths(legend$labels)
   rows <- list()
   current <- integer(0)
   for (k in seq_along(widths)) {
@@ -231,12 +231,14 @@ svg_legend_rows <- function(legend, width) {
   c(rows, list(current))
 }
 
+svg_legend_widths <- function(labels) 30 + 7 * nchar(labels)
+
 svg_legend <- function(legend, rows, top) {
   if (is.null(legend)) return(NULL)
   unlist(lapply(seq_along(rows), function(r) {
     entries <- rows[[r]]
     y <- top + 22 * (r - 1) + 14
-    x <- 20 + cumsum(c(0, head(30 + 7 * nchar(legend$labels[entries]), -1)))
+    x <- 20 + cumsum(c(0, head(svg_legend_widths(legend$labels[entries]), -1)))
     c(
       sprintf(
         '<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="3"/>',

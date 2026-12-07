@@ -30,19 +30,23 @@ concentration_plots <- function(params) {
 #
 # Returns `bands`, one panel per Regimen with the 5th–95th and 25th–75th
 # percentile bands and the median line, and `pta`, one panel per MIC target
-# with each Regimen's PTA against the MIC on a logarithmic MIC axis and a
-# dashed line at 90%; `pta` is null when no target has MICs.
+# with each Regimen's PTA against the MIC on a logarithmic MIC axis; `pta` is
+# null when no target has MICs. Each Regimen has the same colour in both.
 simulation_plots <- function(params) {
   regimens <- as.character(unlist(params$regimens))
   colours <- regimen_colours(length(regimens))
   list(
-    bands = band_plot(utils::read.csv(text = params$bands), regimens, params$units),
+    bands = band_plot(
+      utils::read.csv(text = params$bands, colClasses = c(regimen = "character")),
+      regimens, colours, params$units
+    ),
     pta = if (length(params$targets) > 0L) pta_plot(params$targets, regimens, colours) else NULL
   )
 }
 
-# Twelve colours told apart in print and by most colour-blind readers
-# (Paul Tol's muted and bright schemes), one per Regimen.
+# One colour per Regimen, up to twelve: the plots' own blue and orange, then
+# colours mostly from Paul Tol's bright and muted schemes, chosen to be told
+# apart in print.
 regimen_colours <- function(n) {
   c(
     "#1f5fa8", "#d9822b", "#228833", "#aa3377", "#66ccee", "#ccbb44",
@@ -50,17 +54,20 @@ regimen_colours <- function(n) {
   )[seq_len(n)]
 }
 
-band_plot <- function(bands, regimens, units) {
-  panels <- lapply(regimens, function(name) {
-    rows <- bands[bands$regimen == name, , drop = FALSE]
+band_plot <- function(bands, regimens, colours, units) {
+  panels <- lapply(seq_along(regimens), function(k) {
+    name <- regimens[[k]]
+    colour <- colours[[k]]
+    # Times where every percentile was computed (all of them, unless no subject could be solved).
+    rows <- bands[bands$regimen == name & stats::complete.cases(bands), , drop = FALSE]
     rows <- rows[order(rows$time), , drop = FALSE]
-    band <- function(lower, upper) list(x = rows$time, lower = lower, upper = upper, colour = plot_style$blue)
+    band <- function(lower, upper) list(x = rows$time, lower = lower, upper = upper, colour = colour)
     list(
       title = name,
       xlab = sprintf("Time (%s)", units$time),
       ylab = sprintf("Concentration (%s)", units$concentration),
       bands = list(band(rows$p5, rows$p95), band(rows$p25, rows$p75)),
-      series = list(list(x = rows$time, y = rows$p50, colour = plot_style$blue, points = FALSE)),
+      series = list(list(x = rows$time, y = rows$p50, colour = colour, points = FALSE)),
       empty = "No concentrations"
     )
   })
@@ -87,12 +94,13 @@ pta_plot <- function(targets, regimens, colours) {
       ylab = "Probability of target attainment",
       xlog = TRUE,
       series = series,
-      hlines = list(list(y = 0, dashed = FALSE), list(y = 1, dashed = FALSE), list(y = 0.9, dashed = TRUE))
+      # Lines at none and all of the subjects, so every panel shows the whole scale.
+      hlines = list(list(y = 0, dashed = FALSE), list(y = 1, dashed = FALSE))
     )
   })
   svg_plot(
     panels,
-    note = "Each Regimen's PTA at each MIC; the dashed line marks 90%",
+    note = "Each Regimen's probability of target attainment at each MIC",
     columns = min(length(panels), 2L),
     legend = list(labels = regimens, colours = colours)
   )

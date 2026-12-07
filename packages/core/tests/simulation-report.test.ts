@@ -159,7 +159,7 @@ describe.runIf(inject("fitAvailable"))("the report of a simulate-regimen Run", (
   test("refuses a Run of another Tool", async () => {
     const other = await runner.run(project, "report", { run: fit.id });
     expect(other.error?.message).toBe(
-      `Run ${fit.id} is a fit-model Run, not an nca or simulate-regimen Run: report a fitted Model with model, such as ${fit.id}.`,
+      `Run ${fit.id} is a fit-model Run, and run reports only nca and simulate-regimen Runs: report a fitted Model with model, such as ${fit.id}.`,
     );
   });
 

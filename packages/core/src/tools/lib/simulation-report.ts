@@ -18,15 +18,18 @@ import {
   type TemplateBlock,
 } from "../../report/index.ts";
 import type { ToolContext } from "../../tool/index.ts";
-import { joined, narrativeSlot, software, type ReportBuild } from "./report-parts.ts";
+import {
+  joined,
+  narrativeSlot,
+  software,
+  unreadableRun,
+  type ReportBuild,
+} from "./report-parts.ts";
 import {
   BANDS_FILE,
   simulateRegimenOutput,
   type SimulateRegimenOutput,
 } from "./simulate-regimen.ts";
-
-/** The Tool whose Runs this report reports. */
-export const SIMULATION_TOOL = "simulate-regimen";
 
 /** The figures a simulation report shows, by Project-relative path; pta is null without MIC targets. */
 export interface SimulationReportFigures {
@@ -40,7 +43,11 @@ export interface SimulationReportData {
   readonly output: SimulateRegimenOutput;
   readonly fit: RunRecord;
   readonly figures: SimulationReportFigures;
+  /** The covariates the request stated for every subject, by column; empty unless stated. */
+  readonly stated: StatedCovariates;
 }
+
+type StatedCovariates = Readonly<Record<string, number | { value: number; unit: string }>>;
 
 /** Covariates stated in the request, as the Run recorded its input. */
 const recordedInput = z.object({
@@ -59,17 +66,25 @@ const recordedInput = z.object({
     .optional(),
 });
 
+/** The exposure percentiles, with their column headings. */
 const PERCENTILES = [
-  ["p5", "Fifth"],
-  ["p25", "Twenty-fifth"],
+  ["p5", "Fifth percentile"],
+  ["p25", "Twenty-fifth percentile"],
   ["p50", "Median"],
-  ["p75", "Seventy-fifth"],
-  ["p95", "Ninety-fifth"],
+  ["p75", "Seventy-fifth percentile"],
+  ["p95", "Ninety-fifth percentile"],
 ] as const;
+
+/** The targets judged at several MICs, by their index among every Regimen's targets (the same for all). */
+function micTargets(output: SimulateRegimenOutput) {
+  return (output.regimens[0]?.targets ?? []).flatMap((target, index) =>
+    target.attainment.some((attained) => attained.mic !== null) ? [{ target, index }] : [],
+  );
+}
 
 /** The simulation report's template. Every number is a reference into a Run record. */
 export function simulationReportTemplate(data: SimulationReportData): ReportTemplate {
-  const { simulation: run, output, fit, figures } = data;
+  const { simulation: run, output, fit, figures, stated } = data;
   const fromRun = (...path: PathStep[]) => ref(run.id, ...path);
   const of = (...path: PathStep[]) => fromRun("output", ...path);
   const time = of("units", "time");
@@ -78,16 +93,18 @@ export function simulationReportTemplate(data: SimulationReportData): ReportTemp
     at: (...path: PathStep[]) => of("regimens", index, ...path),
   }));
   // Every Regimen is judged by the same targets, in the same order.
+  const withMics = new Set(micTargets(output).map(({ index }) => index));
   const targets = (output.regimens[0]?.targets ?? []).map((target, index) => ({
     target,
     index,
-    mic: target.attainment.some((attained) => attained.mic !== null),
+    mic: withMics.has(index),
   }));
 
-  /** Regimen k's PTA for target t (at MIC m), with its interval across replicates when there is one. */
-  const pta = (k: number, t: number, m: number): Inline[] => {
-    const at = (...path: PathStep[]) => of("regimens", k, "targets", t, "attainment", m, ...path);
-    const interval = output.regimens[k]?.targets[t]?.attainment[m]?.interval ?? null;
+  /** A Regimen's PTA for a target (at one of its MICs), with its interval across replicates when there is one. */
+  const ptaCell = (regimen: number, target: number, mic: number): Inline[] => {
+    const at = (...path: PathStep[]) =>
+      of("regimens", regimen, "targets", target, "attainment", mic, ...path);
+    const interval = output.regimens[regimen]?.targets[target]?.attainment[mic]?.interval ?? null;
     return interval === null
       ? [at("probability")]
       : line`${at("probability")} (${at("interval", "lower")} to ${at("interval", "upper")})`;
@@ -104,7 +121,7 @@ export function simulationReportTemplate(data: SimulationReportData): ReportTemp
       "Residual error: not simulated, so the concentrations are the Model's predictions for each simulated subject",
     ],
     line`Duration: ${of("settings", "duration", "value")} ${of("settings", "duration", "unit")}`,
-    covariatesLine(run, output, of),
+    covariatesLine(run, output, stated, of),
     line`Random seed: ${of("settings", "seed")}`,
   ];
 
@@ -120,13 +137,13 @@ export function simulationReportTemplate(data: SimulationReportData): ReportTemp
           ],
           rows: target.attainment.map((_, m) => [
             [of("regimens", 0, "targets", index, "attainment", m, "mic", "value")],
-            ...regimens.map((_, k) => pta(k, index, m)),
+            ...regimens.map((_, k) => ptaCell(k, index, m)),
           ]),
         }
       : {
           kind: "table",
           header: [["Regimen"], ["PTA"]],
-          rows: regimens.map(({ at }, k) => [[at("name")], pta(k, index, 0)]),
+          rows: regimens.map(({ at }, k) => [[at("name")], ptaCell(k, index, 0)]),
         },
   ]);
 
@@ -202,7 +219,7 @@ export function simulationReportTemplate(data: SimulationReportData): ReportTemp
             kind: "figure" as const,
             file: figures.pta,
             caption: [
-              "Each Regimen's PTA against the MIC, on a logarithmic MIC axis, for each target judged at several MICs; the dashed line marks a PTA of nine in ten.",
+              "Each Regimen's PTA against the MIC, on a logarithmic MIC axis, for each target judged at several MICs.",
             ],
           },
         ]),
@@ -220,7 +237,7 @@ export function simulationReportTemplate(data: SimulationReportData): ReportTemp
             ["Regimen"],
             ["Target"],
             ["Metric"],
-            ...PERCENTILES.map(([, name]) => [`${name}${name === "Median" ? "" : " percentile"}`]),
+            ...PERCENTILES.map(([, heading]) => [heading]),
           ],
           rows: exposureRows,
         },
@@ -256,6 +273,7 @@ export function simulationReportTemplate(data: SimulationReportData): ReportTemp
 function covariatesLine(
   run: RunRecord,
   output: SimulateRegimenOutput,
+  stated: StatedCovariates,
   of: (...path: PathStep[]) => Inline,
 ): Inline[] {
   switch (output.settings.covariates) {
@@ -266,12 +284,10 @@ function covariatesLine(
         ? ["Covariates: each simulated subject has those of a Dataset subject drawn at random"]
         : line`Covariates: each simulated subject has those of a Dataset subject drawn at random, leaving out ${of("settings", "excludedSubjects")} Dataset subjects with a missing covariate`;
     case "stated": {
-      const stated = recordedInput.parse(run.input).population?.covariates;
-      const names = stated === undefined || stated === "dataset" ? [] : Object.entries(stated);
       const at = (name: string, ...path: PathStep[]) =>
         ref(run.id, "input", "population", "covariates", name, ...path);
       return line`Covariates: stated, the same for every simulated subject: ${joined(
-        names.map(([name, value]) =>
+        Object.entries(stated).map(([name, value]) =>
           typeof value === "number"
             ? line`${name} ${at(name)}`
             : line`${name} ${at(name, "value")} ${at(name, "unit")}`,
@@ -283,44 +299,41 @@ function covariatesLine(
 }
 
 /**
- * What the report of a simulate-regimen Run is built from. Refuses a failed
- * Run, one whose output this version cannot read, and one whose bands file
- * is gone.
+ * What the report of a succeeded simulate-regimen Run is built from. Refuses
+ * one whose record this version cannot read, and one whose bands file is
+ * gone.
  */
 export async function simulationReport(
   source: RunRecord,
   { project, r, signal }: ToolContext,
 ): Promise<ReportBuild> {
-  if (source.status !== "succeeded") {
-    throw new Error(`Run ${source.id} failed, so it has no results to report.`);
-  }
   const parsed = simulateRegimenOutput.safeParse(source.output);
-  if (!parsed.success) {
-    throw new Error(
-      `Run ${source.id} was made by simulate-regimen ${source.tool.version}, whose results this version of pk-harness cannot read; simulate again and report the new Run.`,
-    );
+  const input = recordedInput.safeParse(source.input);
+  if (!parsed.success || !input.success || source.datasetFingerprint === null) {
+    throw unreadableRun(source, "simulate again");
   }
   const output = parsed.data;
+  const covariates = input.data.population?.covariates;
+  const stated = typeof covariates === "object" ? covariates : {};
+  const datasetFingerprint = source.datasetFingerprint;
   const bandsPath = source.runFiles.find((path) => path.endsWith(`/${BANDS_FILE}`));
   if (bandsPath === undefined) {
     throw new Error(`Run ${source.id} did not keep its concentration bands file.`);
   }
   const fit = await project.readRun(parseModelReference(output.model.reference).run);
   const base = `${PROJECT_LAYOUT.reports}/simulation-${source.id}`;
-  const micTargets = (output.regimens[0]?.targets ?? []).flatMap((target, index) =>
-    target.attainment.some((attained) => attained.mic !== null) ? [{ target, index }] : [],
-  );
+  const judgedAtMics = micTargets(output);
   const figures: SimulationReportFigures = {
     bands: `${base}/concentrations.svg`,
-    pta: micTargets.length === 0 ? null : `${base}/pta.svg`,
+    pta: judgedAtMics.length === 0 ? null : `${base}/pta.svg`,
   };
   return {
     source,
-    template: simulationReportTemplate({ simulation: source, output, fit, figures }),
+    template: simulationReportTemplate({ simulation: source, output, fit, figures, stated }),
     runs: [source, fit],
     base,
     name: `Simulation report of Run ${source.id}`,
-    datasetFingerprint: source.datasetFingerprint,
+    datasetFingerprint,
     async figures() {
       const plots = z.object({ bands: z.string(), pta: z.string().nullable() }).parse(
         await r.call(
@@ -328,7 +341,7 @@ export async function simulationReport(
           {
             bands: await project.readText(bandsPath),
             regimens: output.regimens.map((regimen) => regimen.name),
-            targets: micTargets.map(({ target, index }) => ({
+            targets: judgedAtMics.map(({ target, index }) => ({
               name: target.name,
               mic_unit: target.attainment[0]?.mic?.unit ?? "",
               regimens: output.regimens.map((regimen) => {

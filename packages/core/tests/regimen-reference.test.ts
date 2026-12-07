@@ -9,7 +9,9 @@
 //
 // Its final Model (Table 2) is one compartment with first-order absorption
 // and no covariates: CL/F 23.00 L/h, V/F 103.00 L, ka 3.53 /h, with ω² 0.14,
-// 0.08 and 0.60. It simulated 500 patients per Regimen at steady state and
+// 0.08 and 0.60. (The abstract gives these as CVs of 14.4%, 8.2% and 59.6%;
+// Table 3 is reproduced only when they are read as variances, as here.) It
+// simulated 500 patients for each Regimen and MIC at steady state and
 // reported the trough concentration (median, 90% interval) and the
 // probability that it reaches 2 × MIC and 8 × MIC (Table 3). Here the Model
 // is fitted as a Custom Model with every parameter fixed at those estimates
@@ -20,10 +22,13 @@
 // trough and 35% for each end of the trough's 90% interval. The paper's 500
 // patients give a Monte Carlo standard error of up to 2.2 points for a PTA,
 // and about 10% for a 5th or 95th percentile; whether it simulated residual
-// error is not stated. Its interval ends carry that error visibly: under its
-// linear Model they should scale with the dose, yet 450 mg q6h and 600 mg q6h
-// have nearly the same 5th percentile (0.42 and 0.41 mg/L), and its 600 mg
-// q8h column sits below a direct computation from its own Table 2.
+// error is not stated. Some of its values are further off than that: under
+// its linear Model the troughs scale with the dose, yet 450 mg q6h and
+// 600 mg q6h have nearly the same 5th percentile (0.42 and 0.41 mg/L, where
+// the dose ratio gives about 0.53), so its 600 mg q6h column sits below a
+// direct computation from its own Table 2 (and its 600 mg q8h 95th
+// percentile above it). The interval tolerance covers that 5th percentile,
+// about 29% off, with a margin for this simulation's own sampling.
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

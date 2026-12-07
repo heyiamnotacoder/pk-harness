@@ -34,8 +34,7 @@ export interface ReportBuild {
   readonly name: string;
   /** Draws or reads the figures; called only once the template has been filled in. */
   readonly figures: () => Promise<ReportFigures>;
-  /** The Dataset the report's Runs used; null for a Run that used none. */
-  readonly datasetFingerprint: string | null;
+  readonly datasetFingerprint: string;
 }
 
 /**
@@ -59,6 +58,12 @@ export const narrativeSlot = (section: NarrativeSection): NarrativeSlot =>
 export function joined(parts: readonly (readonly Inline[])[], separator: string): Inline[] {
   return parts.flatMap((part, index) => (index === 0 ? [...part] : [separator, ...part]));
 }
+
+/** The refusal of a Run whose record this version cannot read: do `again` ("run NCA again") and report the new Run. */
+export const unreadableRun = (run: RunRecord, again: string) =>
+  new Error(
+    `Run ${run.id} was made by ${run.tool.name} ${run.tool.version}, whose results this version of pk-harness cannot read; ${again} and report the new Run.`,
+  );
 
 /** "a" or "an", for a Tool's name: "an nca Run", "a fit-model Run". */
 export const article = (name: string) => (/^[aeiou]/i.test(name) ? "an" : "a");
