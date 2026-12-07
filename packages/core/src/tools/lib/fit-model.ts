@@ -47,7 +47,7 @@ export const fitModel = defineTool({
   name: "fit-model",
   description:
     "Fit a Population PK Model, given as a Model Specification, to the Project's Dataset with nlmixr2 (FOCEi, or SAEM with a recorded seed). One to three compartments, first- or zero-order absorption with an optional lag (or none, for IV boluses and infusions, whose durations come from the DUR column or infusionDuration), linear or Michaelis–Menten elimination, exponential between-subject variability with optional correlations, power, linear, exponential or categorical covariate effects, and additive, proportional or combined residual error. Checks the Specification against the Dataset before fitting. Reports typical values with SE, RSE and 95% CI in the stated units, CV% and shrinkage, covariate effects, correlations, residual error, OFV, AIC and BIC, the covariance step and condition number, warnings and counts, the initial values used (with how each was derived), and each subject's individual parameters.",
-  version: "0.2.0",
+  version: "0.3.0",
   input,
   output: fitOutput,
   async execute(input, { project, r, signal }) {

@@ -1,0 +1,441 @@
+{
+  "version": "1.0.0",
+  "sources": {
+    "saemix-2017": {
+      "citation": "Comets E, Lavenu A, Lavielle M. Parameter estimation in nonlinear mixed effect models using saemix, an R implementation of the SAEM algorithm. J Stat Softw 80(3):1-41, 2017. doi:10.18637/jss.v080.i03 (CC BY 3.0).",
+      "where": "Section 4.2, the printed results of theo.fit: fixed effects with SE, variances of random effects with SE, and -2LL computed by linearisation."
+    },
+    "nonmem-pheno": {
+      "citation": "NONMEM 7.4.2 run of the PHENOBARB SIMPLE MODEL (FOCE with interaction), published as test data of Pharmpy (https://github.com/pharmpy/pharmpy, commit aa83c55464b8ba15bfd22c06199f9807668ee2e2, tests/testdata/nonmem/pheno_real.mod and pheno_real.ext, LGPL-3.0). Data: Grasela TH, Donn SM, Dev Pharmacol Ther 8:374-383, 1985.",
+      "where": "../reference/nonmem-pheno_real.ext, copied unchanged: the final estimates (ITERATION -1000000000), their standard errors (-1000000001) and the objective function."
+    },
+    "simulation": {
+      "citation": "The true parameter values ../datasets/make-simulated-two-compartment.R simulated simulated-two-compartment.csv from (fixed seed), after the rich single-dose design of Schoemaker R et al., CPT Pharmacometrics Syst Pharmacol 8:923-930, 2019, doi:10.1002/psp4.12471.",
+      "where": "The values at the top of ../datasets/make-simulated-two-compartment.R."
+    }
+  },
+  "tolerances": {
+    "published-se": {
+      "standardErrors": 1,
+      "reason": "Another program and another estimation algorithm or likelihood approximation (saemix's SAEM with linearisation) on the same data and Model: their estimates differ by a fraction of the parameter's own uncertainty (Schoemaker et al. 2019 found nlmixr's FOCEi and SAEM within the spread of NONMEM's and Monolix's). A difference larger than the published standard error would be one the data can tell apart, which a wrong unit, structure or parameterisation gives and estimation differences do not. Parameters the data determine poorly, such as theophylline's uncentred weight effect on CL (published RSE 108%), may lie anywhere along that ridge, which this allows and a relative tolerance would not."
+    },
+    "same-method-theta": {
+      "relative": 0.02,
+      "reason": "The same Model, data and estimation method (FOCE with interaction) as the reference, so the same objective function: estimates differ only by where each optimiser stops. NONMEM's default asks for 3 significant digits (NSIG=3); 2% allows that and nlmixr2's own stopping rule several times over, and is far below the RSE of every typical value here (2.7-4.5%)."
+    },
+    "same-method-variance": {
+      "relative": 0.05,
+      "reason": "As same-method-theta, for variances of random effects and residual error: the likelihood is flatter in them than in typical values (published RSEs 17-46%), so optimisers stopping at the same tolerance on the objective function leave them further apart."
+    },
+    "same-method-ofv": {
+      "absolute": 0.5,
+      "reason": "NONMEM's objective function and nlmixr2's FOCEi objective function leave out the same constant, so they are directly comparable; half a unit is well below 3.84, the smallest difference that changes a likelihood-ratio test for one parameter, and far above what two optimisers stopping at the same minimum leave."
+    },
+    "linearisation-minus-2ll": {
+      "absolute": 2,
+      "reason": "saemix computes -2LL by linearising the Model around each subject's random effects; FOCEi uses the same first-order conditional approximation, but at estimates found by another algorithm. saemix's own three approximations of this -2LL span 1.4 units (343.43 linearisation, 344.79 Gaussian quadrature, 344.82 importance sampling); 2 units allows that spread and stays below 3.84."
+    },
+    "truth-estimate-se": {
+      "estimateStandardErrors": 3,
+      "reason": "A single simulated Dataset's estimates differ from the true values by sampling error, which the fit's own standard error measures. Within 3 standard errors a chance miss is rare (about 0.3% per parameter), while a wrong unit, structure or parameterisation puts an estimate many standard errors away. Typical values are compared on the log scale they are estimated on."
+    },
+    "truth-variance": {
+      "relative": 0.4,
+      "reason": "fit-model reports no standard error for variances of random effects. With 120 subjects, the variance of 120 known random effects already varies by about sqrt(2/120) = 13% of it, so 40% is 3 of those, as truth-estimate-se allows 3 standard errors for the other parameters. Estimating the random effects from the data adds error and shrinkage, so the real standard error is larger: this catches a wrong variance, not a slightly imprecise one."
+    }
+  },
+  "cases": [
+    {
+      "id": "theophylline-focei",
+      "description": "Theophylline, one compartment with first-order absorption, exponential weight effect on CL, additive error: fit-model with FOCEi against saemix's published SAEM estimates.",
+      "dataset": {
+        "file": "../datasets/theophylline-saemix.csv",
+        "origin": "public",
+        "units": { "TIME": "h", "DV": "mg/L", "AMT": "mg", "WT": "kg" },
+        "route": "extravascular"
+      },
+      "fit": {
+        "model": {
+          "format": 1,
+          "label": "saemix theophylline model",
+          "structure": { "compartments": 1, "absorption": "first-order", "elimination": "linear" },
+          "parameters": {
+            "KA": { "initial": { "value": 1, "unit": "1/h" }, "variability": {} },
+            "VC": { "initial": { "value": 20, "unit": "L" }, "variability": {} },
+            "CL": { "initial": { "value": 0.5, "unit": "L/h" }, "variability": {} }
+          },
+          "covariates": [
+            {
+              "parameter": "CL",
+              "column": "WT",
+              "form": "exponential",
+              "reference": 0,
+              "initial": -0.01
+            }
+          ],
+          "residualError": { "type": "additive" }
+        },
+        "estimation": "focei"
+      },
+      "references": [
+        {
+          "quantity": { "kind": "typical", "parameter": "KA", "unit": "1/h" },
+          "value": 1.5786,
+          "se": 0.2947,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "typical", "parameter": "VC", "unit": "L" },
+          "value": 31.6605,
+          "se": 1.4322,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "typical", "parameter": "CL", "unit": "L/h" },
+          "value": 1.5521,
+          "se": 0.9683,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "covariate", "parameter": "CL", "column": "WT" },
+          "value": 0.0082,
+          "se": 0.0089,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "residual", "part": "additive", "unit": "mg/L" },
+          "value": 0.7429,
+          "se": 0.0569,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "KA" },
+          "value": 0.368,
+          "se": 0.1668,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "VC" },
+          "value": 0.017,
+          "se": 0.0096,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "CL" },
+          "value": 0.065,
+          "se": 0.0324,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "objective", "as": "minus-2ll" },
+          "value": 343.427,
+          "source": "saemix-2017",
+          "tolerance": "linearisation-minus-2ll"
+        }
+      ]
+    },
+    {
+      "id": "theophylline-saem",
+      "description": "The same Model fitted with seeded SAEM, the algorithm saemix uses. Its -2LL is not compared: nlmixr2 computes SAEM's likelihood by Gaussian quadrature with few nodes, which saemix's linearised -2LL does not match within any useful tolerance.",
+      "dataset": {
+        "file": "../datasets/theophylline-saemix.csv",
+        "origin": "public",
+        "units": { "TIME": "h", "DV": "mg/L", "AMT": "mg", "WT": "kg" },
+        "route": "extravascular"
+      },
+      "fit": {
+        "model": {
+          "format": 1,
+          "label": "saemix theophylline model",
+          "structure": { "compartments": 1, "absorption": "first-order", "elimination": "linear" },
+          "parameters": {
+            "KA": { "initial": { "value": 1, "unit": "1/h" }, "variability": {} },
+            "VC": { "initial": { "value": 20, "unit": "L" }, "variability": {} },
+            "CL": { "initial": { "value": 0.5, "unit": "L/h" }, "variability": {} }
+          },
+          "covariates": [
+            {
+              "parameter": "CL",
+              "column": "WT",
+              "form": "exponential",
+              "reference": 0,
+              "initial": -0.01
+            }
+          ],
+          "residualError": { "type": "additive" }
+        },
+        "estimation": "saem",
+        "seed": 1
+      },
+      "references": [
+        {
+          "quantity": { "kind": "typical", "parameter": "KA", "unit": "1/h" },
+          "value": 1.5786,
+          "se": 0.2947,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "typical", "parameter": "VC", "unit": "L" },
+          "value": 31.6605,
+          "se": 1.4322,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "typical", "parameter": "CL", "unit": "L/h" },
+          "value": 1.5521,
+          "se": 0.9683,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "covariate", "parameter": "CL", "column": "WT" },
+          "value": 0.0082,
+          "se": 0.0089,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "residual", "part": "additive", "unit": "mg/L" },
+          "value": 0.7429,
+          "se": 0.0569,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "KA" },
+          "value": 0.368,
+          "se": 0.1668,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "VC" },
+          "value": 0.017,
+          "se": 0.0096,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "CL" },
+          "value": 0.065,
+          "se": 0.0324,
+          "source": "saemix-2017",
+          "tolerance": "published-se"
+        }
+      ]
+    },
+    {
+      "id": "phenobarbital-focei",
+      "description": "Phenobarbital in neonates, one compartment with IV boluses, CL and V proportional to weight, V larger when the Apgar score is below 5, proportional error: fit-model with FOCEi against NONMEM 7.4.2 with FOCE-I, from NONMEM's initial values.",
+      "dataset": {
+        "file": "../datasets/phenobarbital.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg",
+          "WT": "kg",
+          "APGR": "1",
+          "LOWAPGR": "1"
+        },
+        "route": "iv-bolus"
+      },
+      "fit": {
+        "model": {
+          "format": 1,
+          "label": "PHENOBARB SIMPLE MODEL",
+          "structure": { "compartments": 1, "elimination": "linear" },
+          "parameters": {
+            "CL": {
+              "initial": { "value": 0.00469307, "unit": "L/h" },
+              "variability": { "cv": 17.733 }
+            },
+            "VC": { "initial": { "value": 1.00916, "unit": "L" }, "variability": { "cv": 17.781 } }
+          },
+          "covariates": [
+            {
+              "parameter": "CL",
+              "column": "WT",
+              "form": "power",
+              "reference": 1,
+              "initial": 1,
+              "fixed": true
+            },
+            {
+              "parameter": "VC",
+              "column": "WT",
+              "form": "power",
+              "reference": 1,
+              "initial": 1,
+              "fixed": true
+            },
+            {
+              "parameter": "VC",
+              "column": "LOWAPGR",
+              "form": "categorical",
+              "reference": 0,
+              "initial": 0.0953102
+            }
+          ],
+          "residualError": { "type": "proportional", "proportional": 0.11507 }
+        },
+        "estimation": "focei"
+      },
+      "references": [
+        {
+          "quantity": { "kind": "typical", "parameter": "CL", "unit": "L/h" },
+          "value": 0.00469555,
+          "se": 0.000210036,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-theta"
+        },
+        {
+          "quantity": { "kind": "typical", "parameter": "VC", "unit": "L" },
+          "value": 0.984258,
+          "se": 0.0268952,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-theta"
+        },
+        {
+          "quantity": {
+            "kind": "covariate",
+            "parameter": "VC",
+            "column": "LOWAPGR",
+            "level": 1,
+            "as": "fractional-change"
+          },
+          "value": 0.15892,
+          "se": 0.0837623,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-theta"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "CL" },
+          "value": 0.0293508,
+          "se": 0.0134153,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-variance"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "VC" },
+          "value": 0.027906,
+          "se": 0.00747651,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-variance"
+        },
+        {
+          "quantity": { "kind": "residual", "part": "proportional", "as": "variance" },
+          "value": 0.013241,
+          "se": 0.0022794,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-variance"
+        },
+        {
+          "quantity": { "kind": "objective", "as": "ofv" },
+          "value": 586.27605628188053,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-ofv"
+        }
+      ]
+    },
+    {
+      "id": "simulated-two-compartment-focei",
+      "description": "Simulated, 120 subjects at four dose levels: two compartments with first-order absorption, a power weight effect on CL, proportional error, against the true values. Initial values are derived by fit-model from the Dataset.",
+      "dataset": {
+        "file": "../datasets/simulated-two-compartment.csv",
+        "origin": "simulated",
+        "units": { "TIME": "h", "DV": "mg/L", "AMT": "mg", "WT": "kg" },
+        "route": "extravascular"
+      },
+      "fit": {
+        "model": {
+          "format": 1,
+          "label": "two compartments, weight on CL",
+          "structure": { "compartments": 2, "absorption": "first-order", "elimination": "linear" },
+          "parameters": {
+            "CL": { "variability": {} },
+            "VC": { "variability": {} },
+            "Q": {},
+            "VP": {},
+            "KA": { "variability": {} }
+          },
+          "covariates": [{ "parameter": "CL", "column": "WT", "form": "power", "reference": 70 }],
+          "residualError": { "type": "proportional" }
+        },
+        "estimation": "focei"
+      },
+      "references": [
+        {
+          "quantity": { "kind": "typical", "parameter": "CL", "unit": "L/h" },
+          "value": 4,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se"
+        },
+        {
+          "quantity": { "kind": "typical", "parameter": "VC", "unit": "L" },
+          "value": 70,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se"
+        },
+        {
+          "quantity": { "kind": "typical", "parameter": "Q", "unit": "L/h" },
+          "value": 4,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se"
+        },
+        {
+          "quantity": { "kind": "typical", "parameter": "VP", "unit": "L" },
+          "value": 40,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se"
+        },
+        {
+          "quantity": { "kind": "typical", "parameter": "KA", "unit": "1/h" },
+          "value": 1,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se"
+        },
+        {
+          "quantity": { "kind": "covariate", "parameter": "CL", "column": "WT" },
+          "value": 0.75,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se"
+        },
+        {
+          "quantity": { "kind": "residual", "part": "proportional" },
+          "value": 0.2,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "CL" },
+          "value": 0.0861777,
+          "source": "simulation",
+          "tolerance": "truth-variance"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "VC" },
+          "value": 0.0861777,
+          "source": "simulation",
+          "tolerance": "truth-variance"
+        },
+        {
+          "quantity": { "kind": "variance", "parameter": "KA" },
+          "value": 0.0861777,
+          "source": "simulation",
+          "tolerance": "truth-variance"
+        }
+      ]
+    }
+  ]
+}

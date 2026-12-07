@@ -166,7 +166,7 @@ export const fitModels = defineTool({
   name: "fit-models",
   description:
     "Fit several Candidate Models side by side, in parallel inside R, to the Project's Dataset: each a named Model Specification, fitted as fit-model fits one, with the estimation method, BLQ handling, basedOn and time limit they share. Use it to compare structures (one, two or three compartments, absorption, error models) in the time of the slowest fit. Each candidate's results are those of a fit-model Run; a table compares OFV, AIC (with ΔAIC from the lowest), BIC, parameter counts and the covariance step. A candidate whose fit fails is reported with its error while the others succeed. Each candidate is then a Model with the reference <run>/<name>, for diagnose-model, compare-models and select-model.",
-  version: "0.1.0",
+  version: "0.2.0",
   input,
   output,
   async execute(input, { project, r, signal }) {

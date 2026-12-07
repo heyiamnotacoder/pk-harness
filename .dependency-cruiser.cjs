@@ -64,7 +64,8 @@ const MODULE_LAYERS = {
     machine: [],
     files: [],
     "response-time": ["machine", "files"],
-    commands: ["tasks", "results", "scripted", "repetitions", "machine", "response-time"],
+    poppk: ["machine", "files"],
+    commands: ["tasks", "results", "scripted", "repetitions", "machine", "response-time", "poppk"],
   },
 };
 

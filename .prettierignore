@@ -8,3 +8,5 @@ skills-lock.json
 r/renv.lock
 # Prose docs are hand-written; padded tables make their diffs noisy.
 *.md
+# Written by the benchmark commands (JSON.stringify), and kept as written.
+benchmarks/*/results/*.json
