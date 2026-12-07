@@ -1,6 +1,5 @@
 import { posix } from "node:path";
-import type { Block } from "./template.ts";
-import { plainText, type FilledReport, type Piece } from "./fill.ts";
+import { BY_AGENT, plainText, type FilledBlock, type FilledReport, type Piece } from "./fill.ts";
 
 /** Characters that Markdown could read as formatting, escaped wherever text is shown. */
 const SPECIAL = /[\\`*_[\]<>|#]/g;
@@ -15,7 +14,7 @@ export interface MarkdownOptions {
 /** Render a filled report as Markdown. Figures are linked as files next to the report. */
 export function renderMarkdown(report: FilledReport, options: MarkdownOptions): string {
   const here = posix.dirname(options.path);
-  const block = (b: Block<Piece>): string => {
+  const block = (b: FilledBlock): string => {
     switch (b.kind) {
       case "heading":
         return `${"#".repeat(b.level ?? 2)} ${inline(b.content)}`;
@@ -32,6 +31,19 @@ export function renderMarkdown(report: FilledReport, options: MarkdownOptions): 
           ...b.rows.map(row),
         ].join("\n");
       }
+      case "code": {
+        const text = plainText(b.content);
+        // A fence longer than any run of backticks in the text.
+        const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
+        const fence = "`".repeat(longest + 1);
+        return `${fence}\n${text}\n${fence}`;
+      }
+      case "narrative":
+        return [
+          `## ${inline(b.heading)}`,
+          `*${BY_AGENT}*`,
+          ...b.paragraphs.map((text) => escape(text).replace(/\s*\n\s*/g, " ")),
+        ].join("\n\n");
       case "figure": {
         const caption = inline(b.caption);
         return `![${caption}](${posix.relative(here, b.file)})\n\n*${caption}*`;

@@ -34,6 +34,8 @@ export type Block<I> =
       readonly header: readonly (readonly I[])[];
       readonly rows: readonly (readonly (readonly I[])[])[];
     }
+  /** Text shown as it is, preformatted, such as a model's code. */
+  | { readonly kind: "code"; readonly content: readonly I[] }
   | {
       readonly kind: "figure";
       /** The figure's Project-relative path: an SVG file. */
@@ -41,10 +43,36 @@ export type Block<I> =
       readonly caption: readonly I[];
     };
 
+/**
+ * Where a template takes the Agent's narrative (D21): a named section,
+ * filled with the text the report is given for it, under its heading, or
+ * left out when it is given none. Its text obeys the rule literal text does:
+ * no digit, so a number still reaches the report only from a Run.
+ */
+export interface NarrativeSlot {
+  readonly kind: "narrative";
+  /** The section's name, as the report's narrative input names it. */
+  readonly section: string;
+  readonly heading: readonly Inline[];
+}
+
+/** A block of a report template. */
+export type TemplateBlock = Block<Inline> | NarrativeSlot;
+
 /** A report template: its numbers are references, not yet filled in. */
 export interface ReportTemplate {
   readonly title: readonly Inline[];
-  readonly blocks: readonly Block<Inline>[];
+  readonly blocks: readonly TemplateBlock[];
+}
+
+/** A place in a template for the Agent's narrative section `section`, under `heading`. */
+export function narrative(section: string, heading: readonly Inline[]): NarrativeSlot {
+  return { kind: "narrative", section, heading };
+}
+
+/** The narrative sections a template has a place for, in order. */
+export function narrativeSections(template: ReportTemplate): string[] {
+  return template.blocks.flatMap((block) => (block.kind === "narrative" ? [block.section] : []));
 }
 
 /** Reference a value in a Run record, shown as the value. */

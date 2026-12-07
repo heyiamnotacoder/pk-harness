@@ -1,24 +1,104 @@
+/**
+ * The report Tool (D21, D38): the report of an nca Run (nca-report.ts) or of
+ * a fitted Model (poppk-report.ts), in Markdown and as one self-contained
+ * HTML file, with the Agent's narrative in the template's named sections.
+ * Every number in it is a reference into a Run record, and narrative holding
+ * a digit is refused, so numbers come only from Runs.
+ */
 import { z } from "zod";
-import { PROJECT_LAYOUT } from "../../project/index.ts";
-import { fillReport, renderHtml, renderMarkdown } from "../../report/index.ts";
+import { modelReference } from "../../model/index.ts";
+import {
+  fillReport,
+  narrativeSections,
+  renderHtml,
+  renderMarkdown,
+  type Narrative,
+} from "../../report/index.ts";
 import { defineTool } from "../../tool/index.ts";
-import { ncaOutput, ncaRecords } from "./nca.ts";
-import { ncaReportTemplate } from "./nca-report.ts";
-import { readProjectDataset } from "./project-dataset.ts";
+import { ncaReport } from "./nca-report.ts";
+import { populationReport } from "./poppk-report.ts";
+import type { NarrativeSection } from "./report-parts.ts";
+
+const runId = z.string().regex(/^[0-9]+$/, { error: "Give a Run id, such as 0003." });
+
+const text = z.string().trim().min(1).max(5000);
+
+/** The narrative sections, as the templates place them. */
+const narrativeInput = z
+  .object({
+    summary: text
+      .optional()
+      .describe("At the top of every report: what the analysis found, in a few sentences."),
+    modelBuilding: text
+      .optional()
+      .describe(
+        "Population PK reports only, after the Model History: how the Model was arrived at and why it was chosen over the others tried.",
+      ),
+    diagnostics: text
+      .optional()
+      .describe(
+        "Population PK reports only, after the Diagnostic Summary: what the diagnostics say of the Model, read as the model-building Playbook says.",
+      ),
+    discussion: text
+      .optional()
+      .describe(
+        "Near the end of every report: limitations, open questions, and published sources that disagree, laid out for the user.",
+      ),
+  } satisfies Record<NarrativeSection, z.ZodType>)
+  .strict();
 
 const input = z
   .object({
-    run: z
-      .string()
-      .regex(/^[0-9]+$/, { error: "Give a Run id, such as 0003." })
-      .describe("The id of the nca Run to report, such as 0003."),
+    run: runId.optional().describe("The id of the nca Run to report, such as 0003."),
+    model: modelReference
+      .optional()
+      .describe(
+        "A fitted Model to report in a Population PK report, such as 0007 or 0012/two-cmt.",
+      ),
+    diagnosis: runId
+      .optional()
+      .describe(
+        "With model: the diagnose-model Run of that Model whose Diagnostic Summary and plots the report shows, normally its latest.",
+      ),
+    selection: runId
+      .optional()
+      .describe(
+        "With model: the select-model Run that chose it as the Current Model, whose reason the report states.",
+      ),
+    narrative: narrativeInput
+      .optional()
+      .describe(
+        "Your narrative, by section: words only. Every number in a report is filled in from Runs, so a section holding a digit is refused; refer to results without quoting them. Sections left out are left out of the report.",
+      ),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if ((value.run === undefined) === (value.model === undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["model"],
+        message: "Give run (an nca Run) or model (a fitted Model), not both.",
+      });
+    }
+    for (const field of ["diagnosis", "selection"] as const) {
+      if (value[field] !== undefined && value.model === undefined) {
+        ctx.addIssue({ code: "custom", path: [field], message: `${field} goes with model.` });
+      }
+    }
+  });
 
 const output = z.object({
-  /** The Run the report was built from. */
+  /** The Run the report was built from: the nca Run, or the Run that fitted the Model. */
   source: z.object({ run: z.string(), tool: z.string(), toolVersion: z.string() }),
-  /** Project-relative paths of what the report wrote. */
+  /** A Population PK report's Model, as a Model reference. */
+  model: modelReference.optional(),
+  /** A Population PK report's diagnosis Run; null when it shows none. */
+  diagnosis: z.string().nullable().optional(),
+  /** A Population PK report's selection Run; null when it names none. */
+  selection: z.string().nullable().optional(),
+  /** The narrative sections it holds, when the Agent wrote any. */
+  narrative: z.array(z.string()).optional(),
+  /** Project-relative paths of what the report wrote, and of the figures it shows. */
   files: z.object({
     markdown: z.string(),
     html: z.string(),
@@ -34,68 +114,54 @@ export type ReportOutput = z.output<typeof output>;
 export const report = defineTool({
   name: "report",
   description:
-    "Build the report of an nca Run, in Markdown and as one self-contained HTML file with its plots embedded (individual and mean concentration–time plots on linear and logarithmic axes, drawn in R). The report states the Run's options (regimen, route, AUC method, λz selection, BLQ rule, fit criteria), the summary statistics, each subject's results, the λz fits and fit-quality flags, the software versions and the Dataset fingerprint. Every number in it is filled in from the Run's record, never typed. Written to reports/nca-<run>.md and .html; building it again replaces them.",
-  version: "0.1.0",
+    "Build a report in Markdown and as one self-contained HTML file with its plots embedded. Give run for an nca Run's report (options, summary statistics, each subject's results, λz fits and flags, concentration–time plots drawn in R), or model for a fitted Model's Population PK report (the Model in words, its structure or Custom Model text, flagged; estimates with RSE and CI, variability and shrinkage, covariate effects, residual error, convergence; with diagnosis, the Diagnostic Summary and plots; the Model History path to it; with selection, why it was chosen). Add your narrative by section, in words only. Every number in a report is filled in from Run records, never typed. Written to reports/nca-<run> or reports/poppk-<model>, .md and .html; building it again replaces them.",
+  version: "0.2.0",
   input,
   output,
-  async execute(input, { project, r, signal }) {
-    const source = await project.readRun(input.run);
-    if (source.tool.name !== "nca") {
-      throw new Error(
-        `Run ${source.id} is an ${source.tool.name} Run; reports exist for nca Runs only so far.`,
-      );
-    }
-    if (source.status !== "succeeded") {
-      throw new Error(`Run ${source.id} failed, so it has no results to report.`);
-    }
-    const parsed = ncaOutput.safeParse(source.output);
-    if (!parsed.success) {
-      throw new Error(
-        `Run ${source.id} was made by nca ${source.tool.version}, whose results this version of pk-harness cannot read; run NCA again and report the new Run.`,
-      );
-    }
-    const nca = parsed.data;
-    const { dataset, fingerprint } = await readProjectDataset(project);
-    if (fingerprint !== source.datasetFingerprint) {
-      throw new Error(
-        `The Dataset changed after Run ${source.id} (it was imported again), so the plots would not show the data its results come from. Run NCA again and report the new Run.`,
-      );
-    }
-
-    const plots = z.object({ individual: z.string(), mean: z.string() }).parse(
-      await r.call(
-        "concentration_plots",
-        {
-          data: ncaRecords(dataset),
-          units: { time: nca.units.tmax, concentration: nca.units.cmax },
-        },
-        signal === undefined ? {} : { signal },
-      ),
+  async execute(input, context) {
+    // The input's refinement gives exactly one of run and model.
+    const build =
+      input.model === undefined
+        ? await ncaReport(input.run ?? "", context)
+        : await populationReport(
+            { model: input.model, diagnosis: input.diagnosis, selection: input.selection },
+            context,
+          );
+    // Narrative is checked before any figure is drawn.
+    const narrative: Narrative = input.narrative ?? {};
+    const filled = fillReport(build.template, build.runs, narrative);
+    const figures = await build.figures();
+    const paths = { markdown: `${build.base}.md`, html: `${build.base}.html` };
+    const sections = narrativeSections(build.template).filter(
+      (section) => narrative[section] !== undefined,
     );
-
-    const base = `${PROJECT_LAYOUT.reports}/nca-${source.id}`;
-    const figures = { individual: `${base}/individual.svg`, mean: `${base}/mean.svg` };
-    const filled = fillReport(ncaReportTemplate(source, nca, figures), [source]);
-    const paths = { markdown: `${base}.md`, html: `${base}.html` };
-    const svg = new Map([
-      [figures.individual, plots.individual],
-      [figures.mean, plots.mean],
-    ]);
     return {
       output: {
-        source: { run: source.id, tool: source.tool.name, toolVersion: source.tool.version },
-        files: { ...paths, figures: [figures.individual, figures.mean] },
+        source: {
+          run: build.source.id,
+          tool: build.source.tool.name,
+          toolVersion: build.source.tool.version,
+        },
+        ...(input.model === undefined
+          ? {}
+          : {
+              model: input.model,
+              diagnosis: input.diagnosis ?? null,
+              selection: input.selection ?? null,
+            }),
+        ...(sections.length === 0 ? {} : { narrative: sections }),
+        files: { ...paths, figures: [...figures.svg.keys()] },
         values: filled.values.length,
       },
-      summary: `NCA report of Run ${source.id}: ${paths.html} and ${paths.markdown}`,
+      summary: `${build.name}: ${paths.html} and ${paths.markdown}`,
       files: [
         { path: paths.markdown, content: renderMarkdown(filled, { path: paths.markdown }) },
-        { path: paths.html, content: renderHtml(filled, { figures: svg }) },
-        ...[...svg].map(([path, content]) => ({ path, content })),
+        { path: paths.html, content: renderHtml(filled, { figures: figures.svg }) },
+        ...figures.files,
       ],
-      datasetFingerprint: fingerprint,
+      datasetFingerprint: build.datasetFingerprint,
     };
   },
-  // Where the report is, and which Run it reports: no values (ADR-0002).
+  // Where the report is, and which Runs it reports: no values (ADR-0002).
   agentView: (result) => result,
 });

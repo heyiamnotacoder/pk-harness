@@ -24,6 +24,7 @@ import type { CliIo } from "./io.ts";
 import { login, logout } from "./login.ts";
 import { compareModels, listModels, selectModel } from "./models.ts";
 import { parseNcaOptions } from "./nca-options.ts";
+import { parseReportOptions } from "./report-options.ts";
 import { report, withRunner } from "./run.ts";
 import { listRuns, rerunRun, showRun } from "./runs.ts";
 import { UsageError } from "./usage.ts";
@@ -124,7 +125,12 @@ Commands:
       --time-limit <min>   Stop the simulation after this many minutes (default 60).
   report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
                          and as one self-contained HTML file with its plots, under reports/.
-                         Every number in it is filled in from the Run.
+                         Every number in it is filled in from the Runs it reports.
+      --model <model>      Instead, the Population PK report of a fitted Model, such as 0007.
+      --diagnosis <run>    With --model: the diagnose-model Run whose summary and plots it shows.
+      --selection <run>    With --model: the select-model Run that chose it, with its reason.
+      --narrative <file>   A JSON file of narrative by section (summary, diagnostics,
+                           modelBuilding, discussion): words only, no digits.
   models                 Show the Model History: each fitted Model (and failed fit) under the
                          Model it was derived from, with its OFV, AIC, BIC and number of
                          estimated parameters; * marks the Current Model.
@@ -208,7 +214,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       case "simulate":
         return await runTool("simulate-regimen", await parseSimulateOptions(rest, io.cwd), io);
       case "report":
-        return await runTool("report", parseReportOptions(rest), io);
+        return await runTool("report", await parseReportOptions(rest, io.cwd), io);
       case "runs":
         return await listRuns(rest, io);
       case "models":
@@ -267,18 +273,6 @@ function parseProfileFile(args: readonly string[], cwd: string): string | undefi
     throw new UsageError("pkh profile takes at most one file: the original file to profile.");
   }
   return file === undefined ? undefined : resolve(cwd, file);
-}
-
-/** `pkh report <run>`: the nca Run to report. */
-function parseReportOptions(args: readonly string[]): { run: string } {
-  const { positionals } = parseArgs({ args: [...args], options: {}, allowPositionals: true });
-  const [run, ...extra] = positionals;
-  if (run === undefined || extra.length > 0) {
-    throw new UsageError(
-      "pkh report takes the id of the nca Run to report, such as `pkh report 0002`; `pkh nca` prints it.",
-    );
-  }
-  return { run };
 }
 
 async function runTool(toolName: string, input: unknown, io: CliIo): Promise<number> {
