@@ -49,6 +49,12 @@ export interface Population {
   };
   /** Exponent of (WT/70) on CL; weights are drawn around 70 kg. */
   readonly weightOnCl?: number;
+  /**
+   * Adds AGE (years) and SEX (0 or 1) columns, drawn from a generator of
+   * their own so that the other columns stay as they are without them. SEX
+   * has no effect; AGE changes V by `ageOnV` per year from 40, linearly.
+   */
+  readonly ageAndSex?: { readonly ageOnV: number };
   /** SDs of the log-normal random effects on CL and V. */
   readonly omega: { readonly cl: number; readonly v: number };
   /** Proportional residual error SD. */
@@ -148,9 +154,17 @@ export async function simulate(
 ): Promise<string> {
   const draw = normal(population.seed ?? 20261205);
   const dur = population.infusion !== undefined && !withoutDur;
-  const rows = [`ID,TIME,DV,AMT,EVID,MDV,WT${dur ? ",DUR" : ""}`];
+  const covariates = population.ageAndSex;
+  const drawCovariate = uniform((population.seed ?? 20261205) + 1);
+  const rows = [
+    `ID,TIME,DV,AMT,EVID,MDV,WT${covariates === undefined ? "" : ",AGE,SEX"}${dur ? ",DUR" : ""}`,
+  ];
   for (let id = 1; id <= population.subjects; id++) {
     const wt = Math.round(70 * Math.exp(0.3 * draw()) * 10) / 10;
+    const age = Math.round(20 + 60 * drawCovariate());
+    const sex = drawCovariate() < 0.5 ? 0 : 1;
+    const ageFactor = covariates === undefined ? 1 : 1 + covariates.ageOnV * (age - 40);
+    const subject = `${String(wt)}${covariates === undefined ? "" : `,${String(age)},${String(sex)}`}`;
     const { typical } = population;
     const individual = {
       ...typical,
@@ -158,10 +172,10 @@ export async function simulate(
         typical.cl *
         (wt / 70) ** (population.weightOnCl ?? 0) *
         Math.exp(population.omega.cl * draw()),
-      v: typical.v * Math.exp(population.omega.v * draw()),
+      v: typical.v * ageFactor * Math.exp(population.omega.v * draw()),
     };
     const duration = dur ? `,${String(population.infusion)}` : "";
-    rows.push(`${String(id)},0,.,${String(population.dose)},1,1,${String(wt)}${duration}`);
+    rows.push(`${String(id)},0,.,${String(population.dose)},1,1,${subject}${duration}`);
     for (const t of population.times) {
       const c =
         concentration(t, population.dose, individual, population.infusion) *
@@ -170,7 +184,7 @@ export async function simulate(
         population.lloq !== undefined && c < population.lloq
           ? `<${String(population.lloq)}`
           : String(c);
-      rows.push(`${String(id)},${String(t)},${written},0,0,0,${String(wt)}${dur ? ",." : ""}`);
+      rows.push(`${String(id)},${String(t)},${written},0,0,0,${subject}${dur ? ",." : ""}`);
     }
   }
   const file = join(await mkdtemp(join(tmpdir(), "pkh-fit-data-")), "data.csv");
@@ -186,6 +200,14 @@ export const ORAL: Population = {
   weightOnCl: 0.75,
   omega: { cl: 0.3, v: 0.2 },
   sigma: 0.1,
+};
+
+/** ORAL with AGE on V and a SEX column without effect, for covariate searches. */
+export const ORAL_COVARIATES: Population = {
+  ...ORAL,
+  subjects: 30,
+  omega: { cl: 0.15, v: 0.2 },
+  ageAndSex: { ageOnV: 0.01 },
 };
 
 export const TWO_COMPARTMENT_IV: Population = {

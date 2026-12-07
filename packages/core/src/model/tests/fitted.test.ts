@@ -34,6 +34,8 @@ describe("the fitted Model summary", () => {
       observations: 132,
     });
     expect(summary.basedOn).toBe("0003");
-    expect(() => fittedModel.parse({ ...summary, basedOn: "three" })).toThrow();
+    // A Candidate Model of the same Run may be named alone (a covariate search's).
+    expect(fittedModel.parse({ ...summary, basedOn: "f1-cl-wt" }).basedOn).toBe("f1-cl-wt");
+    expect(() => fittedModel.parse({ ...summary, basedOn: "Run 3" })).toThrow();
   });
 });
