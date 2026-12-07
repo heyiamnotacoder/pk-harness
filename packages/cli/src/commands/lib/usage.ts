@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
 /** The command line was wrong; the message says how. */
 export class UsageError extends Error {
   override readonly name = "UsageError";
@@ -45,4 +48,19 @@ export function defined(record: Readonly<Record<string, unknown>>): Record<strin
         !(typeof value === "object" && value !== null && Object.keys(value).length === 0),
     ),
   );
+}
+
+/** Read a command's JSON file, such as a Model Specification; `what` says what to give instead. */
+export async function readJsonFile(file: string, cwd: string, what: string): Promise<unknown> {
+  let text: string;
+  try {
+    text = await readFile(resolve(cwd, file), "utf8");
+  } catch {
+    throw new UsageError(`Cannot read ${file}: give ${what}.`);
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new UsageError(`${file} is not valid JSON.`);
+  }
 }

@@ -25,7 +25,7 @@ export {
 } from "./lib/fitted.ts";
 export type { BlqHandling, EstimationMethod, FittedModel, ModelReference } from "./lib/fitted.ts";
 export { failedCandidatesIn, findFittedModel, fittedModelsIn, MODEL_FILES } from "./lib/runs.ts";
-export type { FailedCandidate, ModelInRun } from "./lib/runs.ts";
+export type { FailedCandidate, ModelInRun, ModelUnits } from "./lib/runs.ts";
 export { buildModelHistory, modelSelection } from "./lib/history.ts";
 export type {
   ModelHistory,

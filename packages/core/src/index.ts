@@ -129,4 +129,5 @@ export type {
   NcaOutput,
   ReportOutput,
   SelectModelOutput,
+  SimulateRegimenOutput,
 } from "./tools/index.ts";
