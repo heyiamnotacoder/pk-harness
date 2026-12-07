@@ -81,7 +81,8 @@ Commands:
                          swing, half-life, λz, accumulation index, CLss, Vz.
       --route <route>      extravascular (CL/F and Vz/F), iv-bolus or iv-infusion. Default:
                            the route recorded at import, else extravascular.
-      --infusion-duration <t>  How long each infusion ran (TIME unit); needed for iv-infusion.
+      --infusion-duration <t>  Each infusion's duration (TIME unit), for iv-infusion doses
+                           in a Dataset without a DUR column.
       --tau <t>            Dosing interval (TIME unit): analyse each subject's last dose at
                            steady state. Needed when subjects have more than one dose.
       --auc-method <m>     linear-up-log-down (default) or linear.

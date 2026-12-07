@@ -22,6 +22,7 @@ import {
   type ModelSpecification,
 } from "../../model/index.ts";
 import { pkParameterUnits } from "../../units/index.ts";
+import { infusionDurations } from "./infusion-durations.ts";
 
 /** SAEM's seed when the input gives none, recorded with the fit. */
 export const DEFAULT_SEED = 1;
@@ -164,59 +165,6 @@ function subjectsWithout(dataset: Dataset, column: string): number {
   return [...observed].filter((id) => !known.has(id)).length;
 }
 
-/**
- * Each dose record's infusion duration, for R, and what stops it being
- * known. An iv-infusion Dataset's durations come from its DUR column or, when
- * it has none, from infusionDuration; never from both. Other Datasets have
- * no infusions, so null.
- */
-function infusionDurations(
-  dataset: Dataset,
-  infusionDuration: number | undefined,
-): { durations: readonly (number | null)[] | null; problems: string[] } {
-  const evid = dataset.values.EVID ?? [];
-  const durations = dataset.values.DUR;
-  const onDoses = (durations ?? []).filter((d, i) => evid[i] === 1);
-  if (dataset.route !== "iv-infusion") {
-    const problems = [
-      ...(infusionDuration === undefined
-        ? []
-        : ["infusionDuration applies to an iv-infusion Dataset only."]),
-      ...(onDoses.some((d) => (d ?? 0) > 0)
-        ? [
-            `The Dataset's DUR column gives infusion durations, but its doses are recorded as ${dataset.route ?? "having no route"}: import it again with the iv-infusion route, or without DUR.`,
-          ]
-        : []),
-    ];
-    return { durations: null, problems };
-  }
-  if (durations === undefined) {
-    if (infusionDuration === undefined) {
-      return {
-        durations: null,
-        problems: [
-          `An iv-infusion Dataset without a DUR column needs infusionDuration: each infusion's duration, in ${datasetUnits(dataset).time.symbol}.`,
-        ],
-      };
-    }
-    return { durations: evid.map((e) => (e === 1 ? infusionDuration : null)), problems: [] };
-  }
-  if (infusionDuration !== undefined) {
-    return {
-      durations: null,
-      problems: ["The Dataset gives each infusion's duration in DUR: leave infusionDuration out."],
-    };
-  }
-  const unknown = onDoses.filter((d) => (d ?? 0) <= 0).length;
-  if (unknown === 0) return { durations, problems: [] };
-  return {
-    durations: null,
-    problems: [
-      `${String(unknown)} dose ${unknown === 1 ? "record has" : "records have"} no DUR above 0, so how long the infusion ran is unknown: give it in the file's DUR column and import the Dataset again.`,
-    ],
-  };
-}
-
 /** How a fit treats the Dataset's records, from the fitting Tool's input. */
 export interface RecordSettings {
   /** How BLQ records enter the fit; required when the Dataset has them. */
@@ -260,7 +208,7 @@ export function recordProblems(
       );
     }
   }
-  problems.push(...infusionDurations(dataset, infusionDuration).problems);
+  problems.push(...infusionDurations(dataset, dataset.route, infusionDuration).problems);
   return problems;
 }
 
@@ -319,6 +267,6 @@ export function recordsWith(
       .filter((name) => dataset.values[name] !== undefined)
       .map((name) => [name, dataset.values[name]]),
   );
-  const { durations } = infusionDurations(dataset, infusionDuration);
+  const { durations } = infusionDurations(dataset, dataset.route, infusionDuration);
   return durations === null ? records : { ...records, DUR: durations };
 }
