@@ -2,9 +2,9 @@
 
 Written by `pnpm benchmark:poppk` from the newest results file in this folder; do not edit by hand. Each case imports a public or simulated Dataset and fits it with the fit-model Tool through core's Tool runner, then compares the estimates with reference values, each citing its source and judged by a named tolerance (listed with its reason at the end). The cases are `../cases.json`; `../README.md` says how they were chosen.
 
-## 2026-12-07 05:05 UTC: linux 6.18.44-fc-v1252 x64
+## 2026-12-07 14:58 UTC: linux 6.18.44-fc-v1300 x64
 
-Cases version 1.0.0. Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (101ae90d65e6), fit-model 0.2.0, R 4.6.2, pkharness 0.8.0, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
+Cases version 1.0.0. Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (f9a68efcf2ee), fit-model 0.3.0, R 4.6.2, pkharness 0.10.0, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
 
 Every value is within its tolerance.
 
@@ -12,7 +12,7 @@ Every value is within its tolerance.
 
 Theophylline, one compartment with first-order absorption, exponential weight effect on CL, additive error: fit-model with FOCEi against saemix's published SAEM estimates. Dataset `benchmarks/datasets/theophylline-saemix.csv`.
 
-FOCEi; 12 subjects, 120 observations; 4.5 s; covariance step succeeded.
+FOCEi; 12 subjects, 120 observations; 5.0 s; covariance step succeeded.
 
 | Quantity | Reference | Source | pk-harness | Difference | Tolerance | Within |
 |---|---|---|---|---|---|---|
@@ -47,7 +47,7 @@ SAEM, seed 1; 12 subjects, 120 observations; 4.0 s; covariance step succeeded.
 
 Phenobarbital in neonates, one compartment with IV boluses, CL and V proportional to weight, V larger when the Apgar score is below 5, proportional error: fit-model with FOCEi against NONMEM 7.4.2 with FOCE-I, from NONMEM's initial values. Dataset `benchmarks/datasets/phenobarbital.csv`.
 
-FOCEi; 59 subjects, 155 observations; 2.0 s; covariance step succeeded.
+FOCEi; 59 subjects, 155 observations; 2.6 s; covariance step succeeded.
 
 | Quantity | Reference | Source | pk-harness | Difference | Tolerance | Within |
 |---|---|---|---|---|---|---|
@@ -63,7 +63,7 @@ FOCEi; 59 subjects, 155 observations; 2.0 s; covariance step succeeded.
 
 Simulated, 120 subjects at four dose levels: two compartments with first-order absorption, a power weight effect on CL, proportional error, against the true values. Initial values are derived by fit-model from the Dataset. Dataset `benchmarks/datasets/simulated-two-compartment.csv`.
 
-FOCEi; 120 subjects, 2280 observations; 18.7 s; covariance step succeeded.
+FOCEi; 120 subjects, 2280 observations; 22.6 s; covariance step succeeded.
 
 | Quantity | Reference | Source | pk-harness | Difference | Tolerance | Within |
 |---|---|---|---|---|---|---|
@@ -92,4 +92,4 @@ FOCEi; 120 subjects, 2280 observations; 18.7 s; covariance step succeeded.
 - **same-method-ofv** (absolute 0.5): NONMEM's objective function and nlmixr2's FOCEi objective function leave out the same constant, so they are directly comparable; half a unit is well below 3.84, the smallest difference that changes a likelihood-ratio test for one parameter, and far above what two optimisers stopping at the same minimum leave.
 - **linearisation-minus-2ll** (absolute 2): saemix computes -2LL by linearising the Model around each subject's random effects; FOCEi uses the same first-order conditional approximation, but at estimates found by another algorithm. saemix's own three approximations of this -2LL span 1.4 units (343.43 linearisation, 344.79 Gaussian quadrature, 344.82 importance sampling); 2 units allows that spread and stays below 3.84.
 - **truth-estimate-se** (estimateStandardErrors 3): A single simulated Dataset's estimates differ from the true values by sampling error, which the fit's own standard error measures. Within 3 standard errors a chance miss is rare (about 0.3% per parameter), while a wrong unit, structure or parameterisation puts an estimate many standard errors away. Typical values are compared on the log scale they are estimated on.
-- **truth-variance** (relative 0.4): fit-model reports no standard error for variances of random effects. With 120 subjects the standard error of an estimated variance is about sqrt(2/120) = 13% of it, so 40% is about 3 standard errors, as truth-estimate-se allows for the other parameters.
+- **truth-variance** (relative 0.4): fit-model reports no standard error for variances of random effects. With 120 subjects, the variance of 120 known random effects already varies by about sqrt(2/120) = 13% of it, so 40% is 3 of those, as truth-estimate-se allows 3 standard errors for the other parameters. Estimating the random effects from the data adds error and shrinkage, so the real standard error is larger: this catches a wrong variance, not a slightly imprecise one.

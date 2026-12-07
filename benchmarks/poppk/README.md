@@ -37,6 +37,6 @@ What validation found: in the first run, SAEM fitted the theophylline Model far 
 
 See `results/summary.md` for the numbers of the latest run. On 2026-12-07 (a 4-CPU Linux cloud container, R 4.6.2, nlmixr2est 7.2.1) every value of every case was within its tolerance:
 
-- **Phenobarbital**: fit-model agrees with NONMEM to within 1.4% on every parameter (0.04% on CL and V) and to 0.002 on the objective function.
+- **Phenobarbital**: fit-model agrees with NONMEM to within 1.4% on every parameter (under 0.05% on CL and V) and to 0.002 on the objective function.
 - **Theophylline**: FOCEi and SAEM both agree with saemix to within 0.15 of the published standard error on every parameter, and FOCEi's −2LL is 0.1 from saemix's.
 - **Simulated**: every typical value, the weight exponent and the residual error lie within 2.3 of their own standard errors of the truth, and the variances within 22%.
