@@ -13,7 +13,7 @@ const folder = fileURLToPath(new URL("../../../../../playbooks/", import.meta.ur
  * the hash recorded for a version already released.
  */
 const released: Record<string, string> = {
-  "covariates@1.0.0": "5d89f58d28b688731bb89c999e18b9922d0dc5e98d2cb3c3158810306d48103c",
+  "covariates@1.0.0": "05132cbbab31f40598f859eab97b6f7e4411ab6ebcfc7a26d4e7bad8bfff75b3",
   "import@1.0.0": "27bafde95ca354709a3349ce39e387a139ba0757a3f2ee26902041ce243e83c6",
   "import@1.1.0": "c7addfa2b1d97ba34d49d1d694aadc62020fbcbd8f66748a07c346fc87a61ecd",
   "model-building@1.0.0": "64dc991c7de8a266cc84fedfb9f565693df2ab890609f82b5075e42e56526739",

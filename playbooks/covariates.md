@@ -19,18 +19,18 @@ Follow these steps in order. They follow standard covariate model building (Moul
 
 - Run `profile-dataset` once, unless this session already has a Profile of the current Dataset. Read each covariate column's unit and missing values, and how many subjects there are.
 - A column with a missing value for a subject with observations cannot be used: pk-harness does not impute. Tell the user which columns have gaps; they can fill them in and import the Dataset again.
-- A covariate that barely varies between subjects, or a category with very few subjects, cannot show an effect. Say so instead of proposing it.
+- A covariate that barely varies between subjects (the Profile gives each numeric column's spread), or a category with very few subjects, cannot show an effect. The Profile does not count subjects per category: ask the user how the categories are distributed before proposing a categorical effect.
 - Covariates that measure much the same thing (weight, body surface area and lean body weight; creatinine clearance, which is computed from weight and age) compete for the same effect. Propose one of them on a parameter, and say which and why.
 - Do not choose covariates from plots of individual estimates against covariates when the Diagnostic Summary's η shrinkage for that parameter is high (above about 30%): the plots then hide or invent relationships (Savic and Karlsson 2009).
 
 ## 3. Propose effects, each with its reason
 
-Propose only effects that are physiologically plausible for this drug, each as a Model Specification writes one (`parameter`, `column`, `form`, optional `reference`) with its `reason`. The forms are: `power`, (x/ref)^θ; `linear`, 1 + θ·(x − ref); `exponential`, exp(θ·(x − ref)); and `categorical`, a factor exp(θ) for each code other than the reference. Continuous covariates are centred on `reference`, the median by default.
+Propose only effects that are physiologically plausible for this drug, each as a Model Specification writes one (`parameter`, `column`, `form`, optional `reference`) with its `reason`. The forms are: `power`, (x/ref)^θ; `linear`, 1 + θ·(x − ref); `exponential`, exp(θ·(x − ref)); and `categorical`, a factor exp(θ) for each code other than the reference. Continuous covariates are centred on `reference`, the median by default. A `categorical` effect needs its `reference`: the numeric code of the reference category.
 
 - **Body size** on clearance and volumes: `power`, centred on the median (Anderson and Holford 2008). Theory expects exponents near 0.75 for clearance and 1 for volume; the search estimates them.
 - **Renal function** (creatinine clearance or eGFR) on the clearance of a drug cleared mainly by the kidneys: `power` or `linear`, centred on the median.
 - **Age** in adults, on clearance: `linear` or `power`. Maturation in neonates and infants needs a sigmoid function that these forms do not have: say so, and suggest a Custom Model if it matters.
-- **Categories** such as sex, formulation, a genotype or a co-medication that changes the drug's metabolism: `categorical`, with the most common category as the reference.
+- **Categories** such as sex, formulation, a genotype or a co-medication that changes the drug's metabolism: `categorical`, with the code of the most common category as the reference (ask the user which it is when you do not know).
 - Use the column's unit when giving a numeric `reference`: the Profile lists it.
 - At most one form of a column on a parameter, and at most 24 effects in one search. The search's Models multiply with the number of effects (its preview gives the most it can fit), so propose the effects with a reason, not every column.
 
@@ -47,14 +47,14 @@ Propose only effects that are physiologically plausible for this drug, each as a
 
 ## 6. Run the search
 
-- Call `covariate-search` with `basedOn`, the approved effects in the order the user approved them (ties go to the effect listed first), each with its `reason`, and the levels. Set `timeLimitMinutes` from how long the base Model took to fit and the most Models the search can fit; the search fails if it runs out of time.
+- Call `covariate-search` with `basedOn`, the approved effects in the order the user approved them (ties go to the effect listed first), each with its `reason`, and the levels. The search fails if it runs longer than `timeLimitMinutes` (240 by default); its preview gives the most Models it can fit, so ask the user for a longer limit when a long list of effects needs one.
 - The harness shows the user the call's preview (the base Model, each effect with its reason, the levels and the most Models it can fit) and runs the search only if the user approves. If the user declines, do not call it again unchanged: ask what to change.
-- A call that comes back blocked names what stops it: a column the Dataset does not have, a parameter the Model does not have, an effect the base Model already has, a Custom base Model, or a base Model fitted to another Dataset. Fix what is yours to fix (such as the base Model reference), and ask the user before changing the list of effects.
+- A call that comes back blocked names what stops it, such as a column the Dataset does not have or that lacks a value for some subjects, a parameter the Model does not have, a categorical effect without its reference code, an effect the base Model already has, a Custom base Model, or a base Model fitted to another Dataset. Fix what is yours to fix (such as the base Model reference), and ask the user before changing the list of effects.
 
 ## 7. Read the results
 
 - The Run reports each step's tests: the Model with the effect added or removed, its objective function, the likelihood-ratio statistic, its degrees of freedom and p-value. A Model fitted by an earlier step is reused, not fitted again. A Model whose fit failed has no test and is never chosen: tell the user which ones failed and why.
 - The selected Model is a Candidate Model of the search's Run (`<run>/<name>`), in the Model History. The search does not change the Current Model.
-- Before recommending the selected Model, run `diagnose-model` on it and check that each kept effect is plausible in size and direction (an allometric exponent far from 0.75, a large relative standard error or a sign against physiology deserve a remark), and report how much between-subject variability the kept effects explain: the variance of η on the parameters they change, in the selected Model (the search's `selectedModel`) against the base Model's fit.
+- Before recommending the selected Model, run `diagnose-model` on it and check that each kept effect is plausible in size and direction (an allometric exponent far from 0.75, a large relative standard error or a sign against physiology deserve a remark), and report how much between-subject variability the kept effects explain: the between-subject variability (CV%) of the parameters they change, in the selected Model (the search's `selectedModel`) against the base Model's fit.
 - Stepwise selection on the same data overstates the size and significance of the effects it keeps, most with few subjects (Ribbing and Jonsson 2004). Say so when you report them.
 - To make the selected Model the Current Model, call `select-model` with the reason; it asks the user.

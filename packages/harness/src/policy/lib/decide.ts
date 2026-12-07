@@ -33,7 +33,7 @@ export type Decision =
 const ALLOW: Decision = { outcome: "allow" };
 
 /** A Tool runs unless it needs the user's confirmation, in every mode. */
-function confirming(tool: string, confirmation: Confirmation | null): Decision {
+function toolDecision(tool: string, confirmation: Confirmation | null): Decision {
   switch (confirmation) {
     case null:
       return ALLOW;
@@ -62,7 +62,7 @@ function confirming(tool: string, confirmation: Confirmation | null): Decision {
 export function decide(action: RequestedAction, context: PolicyContext): Decision {
   switch (action.kind) {
     case "tool":
-      return confirming(action.name, action.confirmation);
+      return toolDecision(action.name, action.confirmation);
     case "harness_action":
       switch (action.name) {
         case "read_playbook":

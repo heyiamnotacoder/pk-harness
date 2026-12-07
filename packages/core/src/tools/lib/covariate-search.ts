@@ -313,19 +313,29 @@ async function baseInfusionDuration(
   return parsed.success ? parsed.data.infusionDuration : undefined;
 }
 
-/** A search as read from the Project: what it starts from, and what stops it. */
-interface SearchPlan {
-  readonly dataset: Dataset;
-  readonly fingerprint: string;
-  readonly base: ModelInRun;
-  /** The listed effects as a Specification holds them. */
-  readonly effects: readonly CovariateEffect[];
-  readonly settings: FittingSettings;
-  /** The base Specification with every listed effect; null when the search cannot run. */
-  readonly withAll: ModelSpecification | null;
-  /** Why the search cannot run; empty when it can. */
-  readonly problems: readonly string[];
-}
+/**
+ * A search as read from the Project: the base Model, and either what the
+ * search fits from or why it cannot run.
+ */
+type SearchPlan = { readonly base: ModelInRun } & (
+  | {
+      readonly ready: true;
+      readonly dataset: Dataset;
+      readonly fingerprint: string;
+      /** The base Model's Specification as fitted. */
+      readonly baseSpec: ModelSpecification;
+      /** The base Specification with every listed effect, whose records every fit reads. */
+      readonly fullSpec: ModelSpecification;
+      /** The listed effects as a Specification holds them. */
+      readonly effects: readonly CovariateEffect[];
+      readonly settings: FittingSettings;
+    }
+  | {
+      readonly ready: false;
+      /** Why the search cannot run. */
+      readonly problems: readonly string[];
+    }
+);
 
 /**
  * Read the base Model and the Dataset, and check the search against them,
@@ -345,15 +355,15 @@ async function planSearch(project: ProjectReader, input: SearchInput): Promise<S
     infusionDuration: await baseInfusionDuration(project, base),
     timeLimitMinutes: input.timeLimitMinutes,
   };
-  const plan = { dataset, fingerprint, base, effects, settings };
   const refused = baseProblems(base, input.basedOn, fingerprint);
-  if (refused.length > 0 || base.specification === null) {
-    return { ...plan, withAll: null, problems: refused };
-  }
-  const added = withAll(base.specification, effects);
-  const problems =
-    added.spec === null ? added.problems : fitProblems(dataset, added.spec, settings);
-  return { ...plan, withAll: problems.length === 0 ? added.spec : null, problems };
+  const baseSpec = base.specification;
+  if (refused.length > 0 || baseSpec === null) return { base, ready: false, problems: refused };
+  const added = withAll(baseSpec, effects);
+  if (added.spec === null) return { base, ready: false, problems: added.problems };
+  const problems = fitProblems(dataset, added.spec, settings);
+  if (problems.length > 0) return { base, ready: false, problems };
+  const fullSpec = added.spec;
+  return { base, ready: true, dataset, fingerprint, baseSpec, fullSpec, effects, settings };
 }
 
 /** What the procedure needs of a fitted Model. */
@@ -431,16 +441,13 @@ export const covariateSearch = defineTool({
   confirmation: "approval",
   async execute(input, { project, r, signal }) {
     const deadline = Date.now() + input.timeLimitMinutes * 60_000;
-    const { dataset, fingerprint, base, effects, settings, withAll, problems } = await planSearch(
-      project,
-      input,
-    );
-    const baseSpec = base.specification;
-    if (problems.length > 0 || withAll === null || baseSpec === null) {
+    const plan = await planSearch(project, input);
+    if (!plan.ready) {
       throw new Error(
-        ["This covariate search cannot run:", ...problems.map((p) => `- ${p}`)].join("\n"),
+        ["This covariate search cannot run:", ...plan.problems.map((p) => `- ${p}`)].join("\n"),
       );
     }
+    const { dataset, fingerprint, base, baseSpec, fullSpec, effects, settings } = plan;
 
     const callOptions = () => {
       const timeoutMs = deadline - Date.now();
@@ -453,7 +460,7 @@ export const covariateSearch = defineTool({
     };
     const engine = fitEngine(
       dataset,
-      fitRecords(dataset, [modelRequest(dataset, withAll)], settings.infusionDuration),
+      fitRecords(dataset, [modelRequest(dataset, fullSpec)], settings.infusionDuration),
       settings,
       fitContextOf(dataset, fingerprint, settings),
       r,
@@ -525,25 +532,24 @@ export const covariateSearch = defineTool({
   preview: {
     output: preview,
     async build(input, { project }) {
-      const { base, problems } = await planSearch(project, input);
+      const plan = await planSearch(project, input);
+      const { fittedModel, specification } = plan.base;
       return {
         basedOn: input.basedOn,
         base: {
-          label: base.fittedModel.label,
-          estimation: base.fittedModel.estimation.method,
-          objectiveFunction: base.fittedModel.objectiveFunction,
-          covariates: (base.specification?.covariates ?? []).map(({ parameter, column, form }) => ({
-            parameter,
-            column,
-            form,
-          })),
+          label: fittedModel.label,
+          estimation: fittedModel.estimation.method,
+          objectiveFunction: fittedModel.objectiveFunction,
+          covariates: (specification?.covariates ?? []).map((effect) =>
+            effectSummary.parse(effect),
+          ),
         },
         effects: input.effects,
         forward: input.forward,
         backward: input.backward,
         timeLimitMinutes: input.timeLimitMinutes,
         maximumFits: maximumFits(input.effects.length),
-        blockers: [...problems],
+        blockers: plan.ready ? [] : [...plan.problems],
       };
     },
     // What stops a search is the Agent's to fix (another base Model or

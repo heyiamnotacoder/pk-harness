@@ -516,6 +516,11 @@ function formatComparison(output: CompareModelsOutput): string {
   return `${parts.join("\n\n")}\n`;
 }
 
+/** "CL~WT (power)": a covariate effect and its form. */
+function effectWithForm(effect: { parameter: string; column: string; form: string }): string {
+  return `${effect.parameter}~${effect.column} (${effect.form})`;
+}
+
 /** A covariate search as the user approves it: the base Model, each effect with its reason, the levels and the most fits. */
 export function formatCovariatePreview(preview: CovariateSearchPreview): string {
   const { base } = preview;
@@ -523,7 +528,7 @@ export function formatCovariatePreview(preview: CovariateSearchPreview): string 
   const kept =
     base.covariates.length === 0
       ? ""
-      : ` It keeps its own ${base.covariates.map((e) => `${e.parameter}~${e.column} (${e.form})`).join(", ")}.`;
+      : ` It keeps its own ${base.covariates.map((e) => effectWithForm(e)).join(", ")}.`;
   const parts = [
     `Covariate search from Model ${preview.basedOn}${label} (${base.estimation}, OFV ${show(base.objectiveFunction)}).${kept}`,
     "Effects to test:",
@@ -575,7 +580,7 @@ function formatCovariateSearch(output: CovariateSearchOutput, run: string): stri
   const kept =
     output.selectedEffects.length === 0
       ? "no tested effect"
-      : output.selectedEffects.map((e) => `${e.parameter}~${e.column} (${e.form})`).join(", ");
+      : output.selectedEffects.map((e) => effectWithForm(e)).join(", ");
   return (
     [
       `Levels: forward p < ${show(output.forward)}, backward p < ${show(output.backward)}. ΔOFV is the reduced Model's OFV minus the full one's.`,
