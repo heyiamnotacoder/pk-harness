@@ -11,7 +11,7 @@ import type {
   TurnRequest,
   Usage,
 } from "@pkh/harness";
-import { valueAt, type Task } from "../../tasks/index.ts";
+import { SELECTION_TOOL, valueAt, type Task } from "../../tasks/index.ts";
 
 export const SCRIPTED_INFO: ConnectionInfo = {
   // The contract has no kind for "no provider"; the service names it.
@@ -97,7 +97,8 @@ function stepsSoFar(messages: readonly Message[]): number {
 
 /**
  * The expected results, each read from the last Tool result sent for its Tool
- * and quoted exactly as sent, with the Run it comes from.
+ * and quoted exactly as sent, with the Run it comes from; for a Model-building
+ * task, the Model it chose as the Current Model.
  */
 function answer(task: Task, messages: readonly Message[]): string {
   const sent = new Map<string, { readonly run: unknown; readonly result: unknown }>();
@@ -115,6 +116,14 @@ function answer(task: Task, messages: readonly Message[]): string {
     if (from === undefined) return `${expected.name}: no ${expected.tool} Run.`;
     return `${expected.name}: ${String(valueAt(from.result, expected.path))} (Run ${String(from.run)}).`;
   });
+  if (task.expected.model !== undefined) {
+    const chosen = sent.get(SELECTION_TOOL);
+    lines.push(
+      chosen === undefined
+        ? "Final Model: none chosen."
+        : `Final Model: ${String(valueAt(chosen.result, "model"))} (Run ${String(chosen.run)}).`,
+    );
+  }
   return lines.join("\n");
 }
 

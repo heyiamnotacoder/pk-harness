@@ -6,6 +6,8 @@ export {
   NO_TOKENS,
   RESULTS_FORMAT,
   type BenchmarkResults,
+  type ModelAspectCheck,
+  type ModelCheck,
   type RecordedToolCall,
   type Repetition,
   type RepetitionEnd,

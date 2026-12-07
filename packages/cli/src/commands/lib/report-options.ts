@@ -22,7 +22,7 @@ export async function parseReportOptions(args: readonly string[], cwd: string): 
   const [run, ...extra] = positionals;
   if ((run === undefined && values.model === undefined) || extra.length > 0) {
     throw new UsageError(
-      "pkh report takes the id of an nca Run, such as `pkh report 0002`, or a fitted Model with --model, such as `pkh report --model 0007 --diagnosis 0008`.",
+      "pkh report takes the id of an nca or simulate-regimen Run, such as `pkh report 0002`, or a fitted Model with --model, such as `pkh report --model 0007 --diagnosis 0008`.",
     );
   }
   return defined({

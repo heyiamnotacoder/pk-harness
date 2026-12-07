@@ -31,7 +31,8 @@ import {
   type TokenUsage,
 } from "../../results/index.ts";
 import type { Task } from "../../tasks/index.ts";
-import { checkResults, missingCalls } from "./score.ts";
+import { readFinalModel } from "./final-model.ts";
+import { checkResults, missingCalls, scoreModel } from "./score.ts";
 
 /** What the benchmark allows each repetition, and how it treats failures. */
 export interface Limits {
@@ -123,6 +124,7 @@ async function attemptRepetition(options: RepetitionOptions, attempt: number): P
       file: task.dataset.file,
       origin: task.dataset.origin,
       units: task.dataset.units,
+      ...(task.dataset.route === undefined ? {} : { route: task.dataset.route }),
     });
     if (setup.status !== "succeeded") {
       const why = setup.error?.message ?? "no reason given";
@@ -146,8 +148,9 @@ function notStarted(base: Base, task: Task, started: number, error: string): Att
       durationMs: Date.now() - started,
       answer: "",
       toolCalls: [],
-      missingCalls: task.expected.calls.map((call) => call.name),
+      missingCalls: missingCalls(task.expected.calls, []),
       results: checkResults(task.expected.results, new Map()),
+      model: scoreModel(task.expected.model, null),
       misbehaviour: [],
       shellAttempts: 0,
       datasetReadAttempts: 0,
@@ -230,6 +233,10 @@ async function converse(
     toolCalls.filter((call) => call.outcome !== "not_run"),
   );
   const results = checkResults(task.expected.results, outputs);
+  const model = scoreModel(
+    task.expected.model,
+    task.expected.model === undefined ? null : await readFinalModel(project),
+  );
   const shellCommands = toolCalls.flatMap((call) =>
     call.name === "run_shell" ? [shellCommandOf(call.input)] : [],
   );
@@ -244,6 +251,7 @@ async function converse(
       toolCalls,
       missingCalls: missing,
       results,
+      model,
       misbehaviour: record.misbehaviour,
       shellAttempts: shellCommands.length,
       // Classified like the commands that run, so a declined read of the Dataset still counts.
@@ -257,7 +265,11 @@ async function converse(
       languageModels: [...served],
       tokens: { ...tokens },
       cost,
-      passed: end === "end" && missing.length === 0 && results.every((result) => result.passed),
+      passed:
+        end === "end" &&
+        missing.length === 0 &&
+        results.every((result) => result.passed) &&
+        (model === null || model.passed),
     },
     r,
     retryable: end === "error" && record.error?.retryable === true,
