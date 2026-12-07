@@ -71,7 +71,7 @@ The Model the user or Agent has chosen as the Project's best so far, recorded by
 _Avoid_: final model, active model
 
 **Report**:
-A document of a Run or a fitted Model (an NCA report, a Population PK report) in Markdown and self-contained HTML, whose every number is a reference to a Run output filled in when it is built. The Agent's words in it are its **narrative**: named sections of text holding no digit, marked as the Agent's.
+A document of a Run or a fitted Model (an NCA report, a Regimen simulation report, a Population PK report) in Markdown and self-contained HTML, whose every number is a reference to a Run output filled in when it is built. The Agent's words in it are its **narrative**: named sections of text holding no digit, marked as the Agent's.
 _Avoid_: summary, write-up
 
 **Transcript**:
