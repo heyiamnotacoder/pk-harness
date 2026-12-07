@@ -121,7 +121,7 @@ Commands:
                          simulate-regimen Tool takes them. Concentration percentiles over
                          time are saved as the Run's own file. Not for clinical use.
       --seed <n>           The simulation's random seed (default 1), recorded.
-      --time-limit <min>   Stop the simulation after this many minutes (default 30).
+      --time-limit <min>   Stop the simulation after this many minutes (default 60).
   report <run>           Build the report of an nca Run, such as \`pkh report 0002\`, in Markdown
                          and as one self-contained HTML file with its plots, under reports/.
                          Every number in it is filled in from the Run.

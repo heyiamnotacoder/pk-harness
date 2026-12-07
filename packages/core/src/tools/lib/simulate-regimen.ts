@@ -8,13 +8,15 @@
  * concentration bands are the Run's own file.
  */
 import { z } from "zod";
-import { covariateColumns, type Dataset } from "../../dataset/index.ts";
+import type { Dataset } from "../../dataset/index.ts";
 import {
   describeModel,
   formatModelReference,
   modelReference,
   type ModelInRun,
+  type ModelUnits,
 } from "../../model/index.ts";
+import type { ProjectReader } from "../../project/index.ts";
 import {
   describeRegimen,
   describeTarget,
@@ -26,14 +28,16 @@ import {
   SIMULATION_LIMITS,
   simulatedPopulation,
   simulationProblems,
+  targetExposure,
   type ExposureTarget,
   type Quantity,
   type SimulatedPopulation,
   type SimulationModel,
 } from "../../regimen/index.ts";
-import { defineTool } from "../../tool/index.ts";
-import { multiplyUnits, parseUnit } from "../../units/index.ts";
-import { DEFAULT_SEED, modelRequest } from "./fit-request.ts";
+import { defineTool, type ToolContext } from "../../tool/index.ts";
+import { parseUnit } from "../../units/index.ts";
+import { checkCustomModel } from "./custom-model-check.ts";
+import { DEFAULT_SEED, fitCallOptions, randomSeed, specificationColumns } from "./fit-request.ts";
 import { readFittedModel } from "./models.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
@@ -66,19 +70,15 @@ const input = z
       .describe(
         "Simulate parameter uncertainty: replicate trials, each with typical values drawn from the fit's covariance matrix. Leave it out to simulate between-subject variability only.",
       ),
-    seed: z
-      .number()
-      .int()
-      .min(-(2 ** 31) + 1)
-      .max(2 ** 31 - 1)
+    seed: randomSeed
       .default(DEFAULT_SEED)
       .describe(`The simulation's random seed. Default: ${String(DEFAULT_SEED)}.`),
     timeLimitMinutes: z
       .number()
       .positive()
       .max(24 * 60)
-      .default(30)
-      .describe("Stop the simulation if it runs longer than this. Default: 30 minutes."),
+      .default(60)
+      .describe("Stop the simulation if it runs longer than this. Default: 60 minutes."),
   })
   .strict();
 
@@ -115,6 +115,7 @@ const engineResult = z.object({
   ),
   bands: z.string(),
   excludedSubjects: z.number().int(),
+  warnings: z.array(z.string()),
 });
 
 const quantityOut = z.object({ value: z.number(), unit: z.string() });
@@ -174,6 +175,8 @@ const output = z.object({
   ),
   /** The Run's own file with each Regimen's concentration percentiles over time. */
   bands: z.string(),
+  /** What may make the results misleading, in words: a window before steady state, rxode2's warnings. */
+  warnings: z.array(z.string()),
 });
 
 /** The output of the simulate-regimen Tool. */
@@ -184,21 +187,26 @@ const canonical = (unit: string) =>
 const inCanonical = (q: Quantity) => ({ value: q.value, unit: canonical(q.unit) });
 
 /** The fitted Model and what the simulation needs of it. */
-interface SimulatedModel {
+interface ModelToSimulate {
   readonly model: ModelInRun;
-  readonly units: NonNullable<ModelInRun["units"]>;
+  readonly units: ModelUnits;
   /** The Model's code with its final estimates. */
   readonly code: string;
   /** Each covariate column the Model uses and its name in the Model's code. */
   readonly covariates: readonly { readonly model: string; readonly column: string }[];
 }
 
-async function modelToSimulate(
-  project: Parameters<typeof readFittedModel>[0],
+/**
+ * Read the fitted Model and the covariates it uses. Covariates are taken
+ * from the Project's Dataset, so a Model that uses any must have been fitted
+ * to the Dataset as it is now.
+ */
+async function readModelToSimulate(
+  project: ProjectReader,
+  r: ToolContext["r"],
   reference: string,
-  dataset: Dataset,
-  checkCustomModel: (code: string) => Promise<string[]>,
-): Promise<SimulatedModel> {
+  { dataset, fingerprint }: { dataset: Dataset; fingerprint: string },
+): Promise<ModelToSimulate> {
   const model = await readFittedModel(project, reference);
   if (model.files.model === null) {
     throw new Error(
@@ -210,26 +218,49 @@ async function modelToSimulate(
       `The Run that fitted Model ${reference} does not state its units, so it cannot be simulated.`,
     );
   }
+  const changed = fingerprint !== model.fittedModel.datasetFingerprint;
+  const datasetChanged = new Error(
+    `The Project's Dataset has changed since Model ${reference} was fitted, so its covariates cannot be taken from it. Fit the Model again to the current Dataset first.`,
+  );
   const code = await project.readText(model.files.model);
-  const covariates =
-    model.specification === null
-      ? (await checkCustomModel(code)).map((column) => ({ model: column, column }))
-      : modelRequest(dataset, model.specification).covariateColumns.map((column, index) => ({
-          model: `cov${String(index + 1)}`,
-          column,
-        }));
-  return { model, units: model.units, code, covariates };
+  if (model.specification !== null) {
+    const columns = specificationColumns(model.specification);
+    if (changed && columns.length > 0) throw datasetChanged;
+    return {
+      model,
+      units: model.units,
+      code,
+      covariates: columns.map((column, index) => ({ model: `cov${String(index + 1)}`, column })),
+    };
+  }
+  const checked = await checkCustomModel(r, code, dataset);
+  if (changed && (checked.refused !== null || checked.columns.length > 0)) throw datasetChanged;
+  if (checked.refused !== null) {
+    throw new Error(
+      `The fitted Model's code (model.R) did not pass the Custom Model check, so it is not simulated: ${checked.refused}`,
+    );
+  }
+  return {
+    model,
+    units: model.units,
+    code,
+    covariates: checked.columns.map((column) => ({ model: column, column })),
+  };
 }
 
+const columnUnit = (dataset: Dataset, column: string) =>
+  dataset.columns.find((c) => c.name === column)?.unit?.symbol ?? null;
+
 /** The Model as `regimen` checks a request against it. */
-function simulationModel(simulated: SimulatedModel, dataset: Dataset): SimulationModel {
-  const unitOf = (column: string) =>
-    dataset.columns.find((c) => c.name === column)?.unit?.symbol ?? null;
+function checkedAgainst(simulated: ModelToSimulate, dataset: Dataset): SimulationModel {
   const spec = simulated.model.specification;
   return {
     intravenous: spec === null ? null : spec.structure.absorption === undefined,
     units: simulated.units,
-    covariates: simulated.covariates.map(({ column }) => ({ column, unit: unitOf(column) })),
+    covariates: simulated.covariates.map(({ column }) => ({
+      column,
+      unit: columnUnit(dataset, column),
+    })),
     covarianceKept: simulated.model.files.covariance !== null,
   };
 }
@@ -237,7 +268,7 @@ function simulationModel(simulated: SimulatedModel, dataset: Dataset): Simulatio
 /** The population as R takes it. */
 function populationFor(
   population: SimulatedPopulation,
-  simulated: SimulatedModel,
+  simulated: ModelToSimulate,
   dataset: Dataset,
 ) {
   const { covariates } = population;
@@ -259,52 +290,13 @@ function populationFor(
       kind: "stated",
       values: simulated.covariates.map(({ model, column }) => {
         const value = covariates[column];
-        const columnUnit = dataset.columns.find((c) => c.name === column)?.unit?.symbol ?? null;
+        const unit = columnUnit(dataset, column);
         return typeof value === "number" || value === undefined
-          ? { model, value: value ?? null, unit: null, columnUnit }
-          : { model, value: value.value, unit: parseUnit(value.unit).symbol, columnUnit };
+          ? { model, value: value ?? null, unit: null, columnUnit: unit }
+          : { model, value: value.value, unit: parseUnit(value.unit).symbol, columnUnit: unit };
       }),
     },
   };
-}
-
-/** The unit a target's exposure is reported in, and the metric's name. */
-function exposureOf(
-  target: ExposureTarget,
-): { metric: string; concentration: string; time: string | null } | null {
-  switch (target.metric) {
-    case "auc": {
-      const bound = target.minimum ?? target.maximum;
-      if (bound === undefined) return null;
-      const unit = parseAucUnit(bound.unit);
-      return { metric: "AUC", concentration: unit.concentration.symbol, time: unit.time.symbol };
-    }
-    case "cmax":
-    case "cmin": {
-      const bound = target.minimum ?? target.maximum;
-      if (bound === undefined) return null;
-      return {
-        metric: target.metric === "cmax" ? "Cmax" : "Cmin",
-        concentration: canonical(bound.unit),
-        time: null,
-      };
-    }
-    case "time-above":
-      return null;
-    case "time-above-mic":
-      return null;
-    default: {
-      const mic = target.mics[0];
-      if (mic === undefined) return null;
-      const metric =
-        target.metric === "auc-mic" ? "AUC" : target.metric === "cmax-mic" ? "Cmax" : "Cmin";
-      return {
-        metric,
-        concentration: canonical(mic.unit),
-        time: target.metric === "auc-mic" ? "h" : null,
-      };
-    }
-  }
 }
 
 /** A target as R takes it: canonical units, the window spelled out, AUC units split. */
@@ -313,14 +305,12 @@ function targetFor(target: ExposureTarget) {
     target.window === undefined || typeof target.window === "string"
       ? { kind: target.window ?? "last-interval" }
       : { kind: "range", from: inCanonical(target.window.from), to: inCanonical(target.window.to) };
-  const exposure = exposureOf(target);
   const base = {
     name: target.name,
     metric: target.metric,
     window,
     unboundFraction: target.unboundFraction ?? 1,
-    exposureUnit:
-      exposure === null ? null : { concentration: exposure.concentration, time: exposure.time },
+    exposureUnit: targetExposure(target)?.scale ?? null,
   };
   switch (target.metric) {
     case "auc": {
@@ -351,26 +341,13 @@ function targetFor(target: ExposureTarget) {
   }
 }
 
-/** The exposure metric's unit for people: "h*mg/L" for an AUC, as NCA writes it. */
-function exposureUnit(target: ExposureTarget): { metric: string; unit: string } {
-  if (target.metric === "time-above") return { metric: "time above", unit: "%" };
-  const exposure = exposureOf(target);
-  if (exposure === null) return { metric: target.metric, unit: "" };
-  const concentration = parseUnit(exposure.concentration, { expect: ["concentration"] });
-  const unit =
-    exposure.time === null
-      ? concentration.symbol
-      : multiplyUnits(parseUnit(exposure.time, { expect: ["time"] }), concentration).symbol;
-  return { metric: exposure.metric, unit };
-}
-
 function micsOf(target: ExposureTarget): readonly Quantity[] | null {
   return "mics" in target ? target.mics : null;
 }
 
 function outputOf(
   input: Input,
-  simulated: SimulatedModel,
+  simulated: ModelToSimulate,
   result: z.output<typeof engineResult>,
 ): SimulateRegimenOutput {
   const fitted = simulated.model.fittedModel;
@@ -407,6 +384,7 @@ function outputOf(
           if (evaluated?.name !== target.name)
             throw new Error("R returned the targets in another order.");
           const mics = micsOf(target);
+          const exposure = targetExposure(target);
           return {
             name: target.name,
             description: describeTarget(target),
@@ -422,20 +400,21 @@ function outputOf(
                   : { lower: a.lower, upper: a.upper },
             })),
             exposure:
-              evaluated.exposure === undefined || evaluated.exposure === null
+              evaluated.exposure === undefined || evaluated.exposure === null || exposure === null
                 ? null
-                : { ...exposureUnit(target), ...evaluated.exposure },
+                : { metric: exposure.metric, unit: exposure.unit, ...evaluated.exposure },
           };
         }),
       };
     }),
     bands: BANDS_FILE,
+    warnings: result.warnings,
   };
 }
 
 /** "q12h 40%, q8h 62% for auc24": each Regimen's PTA of the first target (at its first MIC). */
 function summaryLine(output: SimulateRegimenOutput): string {
-  const first =
+  const replicates =
     output.settings.replicates === null
       ? ""
       : ` × ${String(output.settings.replicates)} replicates`;
@@ -446,7 +425,7 @@ function summaryLine(output: SimulateRegimenOutput): string {
       return `${r.name} ${p === undefined ? "–" : `${(100 * p).toFixed(1)}%`}`;
     })
     .join(", ");
-  return `Simulation of Model ${output.model.reference}, ${String(output.settings.subjects)} subjects${first}: PTA for ${target}: ${ptas}`;
+  return `Simulation of Model ${output.model.reference}, ${String(output.settings.subjects)} subjects${replicates}: PTA for ${target}: ${ptas}`;
 }
 
 export const simulateRegimen = defineTool({
@@ -457,33 +436,10 @@ export const simulateRegimen = defineTool({
   input,
   output,
   async execute(input, { project, r, signal }) {
-    const { dataset, fingerprint } = await readProjectDataset(project);
-    const checkCustomModel = async (code: string) => {
-      const checked = z
-        .object({ refused: z.string().nullable(), columns: z.array(z.string()) })
-        .parse(
-          await r.call("check_custom_model", {
-            code,
-            columns: covariateColumns(dataset),
-          }),
-        );
-      if (checked.refused !== null) {
-        throw new Error(
-          `The fitted Model's code (model.R) did not pass the Custom Model check, so it is not simulated: ${checked.refused}`,
-        );
-      }
-      return checked.columns;
-    };
-    const simulated = await modelToSimulate(project, input.model, dataset, checkCustomModel);
-    const problems = simulationProblems(input, simulationModel(simulated, dataset));
-    if (
-      simulated.covariates.length > 0 &&
-      fingerprint !== simulated.model.fittedModel.datasetFingerprint
-    ) {
-      problems.push(
-        `The Project's Dataset has changed since Model ${input.model} was fitted, so its covariates cannot be taken from it. Fit the Model again to the current Dataset first.`,
-      );
-    }
+    const current = await readProjectDataset(project);
+    const { dataset, fingerprint } = current;
+    const simulated = await readModelToSimulate(project, r, input.model, current);
+    const problems = simulationProblems(input, checkedAgainst(simulated, dataset));
     if (problems.length > 0) {
       throw new Error(["This simulation cannot run:", ...problems.map((p) => `- ${p}`)].join("\n"));
     }
@@ -514,7 +470,7 @@ export const simulateRegimen = defineTool({
             : await project.readText(simulated.model.files.covariance),
         seed: input.seed,
       },
-      { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
+      fitCallOptions(input, signal),
     );
     const result = engineResult.parse(raw);
     const out = outputOf(input, simulated, result);

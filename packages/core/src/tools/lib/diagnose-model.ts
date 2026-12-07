@@ -19,7 +19,14 @@ import {
 } from "../../model/index.ts";
 import type { ProjectReader, RunFile } from "../../project/index.ts";
 import { defineTool } from "../../tool/index.ts";
-import { DEFAULT_SEED, fitRecords, fitUnits, modelRequest } from "./fit-request.ts";
+import {
+  DEFAULT_SEED,
+  fitCallOptions,
+  fitRecords,
+  fitUnits,
+  modelRequest,
+  randomSeed,
+} from "./fit-request.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /**
@@ -44,11 +51,7 @@ const vpcOptions = z
       .max(5000)
       .default(500)
       .describe("How many times the Model is simulated, for the VPC and for NPDE. Default: 500."),
-    seed: z
-      .number()
-      .int()
-      .min(-(2 ** 31) + 1)
-      .max(2 ** 31 - 1)
+    seed: randomSeed
       .default(DEFAULT_SEED)
       .describe(`The simulations' random seed. Default: ${String(DEFAULT_SEED)}.`),
     bins: z
@@ -284,7 +287,7 @@ export const diagnoseModel = defineTool({
         },
         rasterise: AGENT_PLOTS,
       },
-      { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
+      fitCallOptions(input, signal),
     );
     const result = engineResult.parse(raw);
     const runFiles: RunFile[] = result.plots.flatMap((plot) => [

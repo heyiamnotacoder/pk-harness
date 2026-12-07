@@ -615,6 +615,9 @@ function formatSimulation(output: SimulateRegimenOutput): string {
         ),
     );
   });
+  if (output.warnings.length > 0) {
+    parts.push(`Warnings:\n${output.warnings.map((w) => `- ${w}`).join("\n")}`);
+  }
   parts.push(
     `Concentration percentiles over time: ${output.bands} (time in ${units.time}, concentrations in ${units.concentration}).`,
     "Not for clinical use.",

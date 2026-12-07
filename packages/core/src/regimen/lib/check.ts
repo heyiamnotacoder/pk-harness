@@ -4,6 +4,7 @@
  * (a window inside the simulated duration, an infusion shorter than its
  * interval) need unit conversion, so R checks those before it simulates.
  */
+import type { ModelUnits } from "../../model/index.ts";
 import { parseUnit, substanceOf, UnitError, type WrittenDimension } from "../../units/index.ts";
 import { parseAucUnit } from "./quantity.ts";
 import {
@@ -19,11 +20,7 @@ export interface SimulationModel {
   /** True when doses enter the central compartment (no absorption); null when only R can tell (a Custom Model). */
   readonly intravenous: boolean | null;
   /** The units the Model was fitted in: time, concentration and the dose basis. */
-  readonly units: {
-    readonly time: string;
-    readonly concentration: string;
-    readonly amount: string;
-  };
+  readonly units: ModelUnits;
   /** The Dataset covariate columns the Model uses, with their units (null for coded columns). */
   readonly covariates: readonly { readonly column: string; readonly unit: string | null }[];
   /** Whether the fit kept the covariance matrix of its estimates. */

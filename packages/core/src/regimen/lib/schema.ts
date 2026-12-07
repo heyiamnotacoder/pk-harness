@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { amount, aucQuantity, concentration, duration, quantity, timePoint } from "./quantity.ts";
 
-/** Limits on one simulation, which `simulationProblems` checks. */
+/** Limits on one simulation: the schemas hold the counts, `simulationProblems` the subject-simulations. */
 export const SIMULATION_LIMITS = {
   regimens: 12,
   targets: 10,

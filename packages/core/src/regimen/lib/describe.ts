@@ -2,6 +2,7 @@
  * Regimens and Exposure Targets in words, for Run summaries, the Agent and
  * reports. The numbers in them are the user's own input, as written.
  */
+import { METRIC_NAMES } from "./exposure.ts";
 import type { Quantity } from "./quantity.ts";
 import type { ExposureTarget, Regimen, TargetWindow } from "./schema.ts";
 
@@ -24,8 +25,6 @@ function describeWindow(window: TargetWindow | undefined): string {
   if (window === "last-24h") return "over the last 24 hours";
   return `from ${show(window.from)} to ${show(window.to)}`;
 }
-
-const METRIC_NAMES = { auc: "AUC", cmax: "Cmax", cmin: "Cmin" } as const;
 
 function rangeOf(minimum: Quantity | undefined, maximum: Quantity | undefined): string {
   if (minimum !== undefined && maximum !== undefined) {

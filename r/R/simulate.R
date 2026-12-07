@@ -19,13 +19,19 @@
 # dose time, the moment before it and every infusion end, so that the jumps
 # of IV boluses and the peaks of infusions fall on the grid. Returned are
 # aggregates only: the probability of target attainment per Regimen and target
-# (and MIC), the exposure metric's percentiles and the concentration's
-# percentiles over time.
+# (and MIC), the exposure metric's percentiles, the concentration's
+# percentiles over time, and warnings in words.
 
 band_points <- 100L
 window_points <- 240L
 exposure_percentiles <- c(5, 25, 50, 75, 95)
 attainment_interval <- c(0.05, 0.95)
+# The concentration bands pool the replicate trials: every subject of a single
+# trial, and an equal share of each trial's subjects up to this many in all.
+pooled_band_subjects <- 100000L
+# Troughs that still change by more than this share per dose at the last
+# dose mean the Regimen may not have reached steady state.
+steady_state_change <- 0.1
 
 #' Simulate Regimens from a fitted Model.
 #'
@@ -67,7 +73,8 @@ simulate_regimen <- function(params) {
       list(name = schedules[[k]]$name, doses = schedules[[k]]$doses, targets = results[[k]]$targets)
     }),
     bands = bands_csv(results, schedules),
-    excludedSubjects = covariates$excluded
+    excludedSubjects = covariates$excluded,
+    warnings = I(unique(unlist(lapply(results, `[[`, "warnings"))) %||% character(0))
   )
 }
 
@@ -98,11 +105,30 @@ simulation_model <- function(params) {
   } else {
     list(
       compartment = inspected$doseCompartment,
-      modelled = if ("dur" %in% inspected$properties) "duration" else if ("rate" %in% inspected$properties) "rate" else NULL
+      modelled = if ("dur" %in% inspected$properties) "duration" else if ("rate" %in% inspected$properties) "rate" else NULL,
+      absorbing = !is.null(inspected$doseCompartment) && !inspected$doseCompartment %in% predicted_from(ui, prediction)
     )
   }
   solver <- suppressMessages(ui$simulationModel)
   list(ui = ui, solver = solver, prediction = prediction, dosing = dosing)
+}
+
+# The names the Model's prediction is computed from, following the
+# assignments it goes through: a dose compartment among them is observed
+# directly; one outside them (a depot) absorbs its doses.
+predicted_from <- function(ui, prediction) {
+  assignments <- Filter(function(e) is.call(e) && as.character(e[[1L]]) %in% c("<-", "=") && is.name(e[[2L]]), ui$lstExpr)
+  definitions <- stats::setNames(lapply(assignments, function(e) all.vars(e[[3L]])), vapply(assignments, function(e) as.character(e[[2L]]), ""))
+  seen <- character(0)
+  pending <- prediction
+  while (length(pending) > 0L) {
+    name <- pending[[1L]]
+    pending <- pending[-1L]
+    if (name %in% seen) next
+    seen <- c(seen, name)
+    pending <- c(pending, unlist(definitions[names(definitions) == name]))
+  }
+  seen
 }
 
 # A Regimen's doses in the Model's units: times, amounts and infusion lengths.
@@ -122,6 +148,9 @@ regimen_schedule <- function(regimen, units, duration, model) {
   }
   if (!is.null(infusion) && infusion > interval * (1 + 1e-9)) {
     problems <- c(problems, sprintf("Regimen %s: its infusions last longer than its dosing interval.", name))
+  }
+  if (!is.null(infusion) && isTRUE(model$dosing$absorbing)) {
+    problems <- c(problems, sprintf("Regimen %s gives infusions, but the Model doses into a compartment that absorbs them (%s): infusions are for IV Models.", name, model$dosing$compartment))
   }
   if (!is.null(infusion) && !is.null(model$dosing$modelled)) {
     problems <- c(problems, sprintf("Regimen %s gives infusions, but the Model sets each dose's %s itself: leave infusionDuration out.", name, model$dosing$modelled))
@@ -221,7 +250,13 @@ replicate_thetas <- function(ui, uncertainty, covariance) {
   if (is.null(uncertainty)) return(list(estimates))
   matrix <- as.matrix(utils::read.csv(text = covariance, row.names = 1, check.names = FALSE))
   residual <- ui$iniDf$name[!is.na(ui$iniDf$err)]
-  drawn <- setdiff(intersect(rownames(matrix), names(estimates)), residual)
+  # Every estimated θ but the residual error's is drawn; fixed ones stay.
+  theta_rows <- ui$iniDf[!is.na(ui$iniDf$ntheta), , drop = FALSE]
+  drawn <- setdiff(theta_rows$name[!theta_rows$fix], residual)
+  unknown <- setdiff(drawn, rownames(matrix))
+  if (length(drawn) == 0L || length(unknown) > 0L) {
+    stop(sprintf("The fit's covariance matrix has no row for %s, so parameter uncertainty cannot be drawn from it.", paste(unknown, collapse = ", ")), call. = FALSE)
+  }
   sigma <- matrix[drawn, drawn, drop = FALSE]
   root <- tryCatch(chol(sigma), error = function(e) NULL)
   if (is.null(root)) {
@@ -286,31 +321,65 @@ simulate_schedule <- function(model, schedule, windows, targets, subjects, covar
   events <- simulation_events(schedule, grid, model$dosing, model$prediction, subjects)
   attained <- lapply(targets, function(t) list())
   exposures <- lapply(targets, function(t) list())
-  bands <- list()
+  kept <- min(subjects, max(1L, pooled_band_subjects %/% length(thetas)))
+  pooled <- list()
+  warnings <- character(0)
   for (r in seq_along(thetas)) {
-    concentrations <- solve_replicate(model, events, grid, subjects, covariates, thetas[[r]])
+    solved <- solve_replicate(model, events, grid, subjects, covariates, thetas[[r]])
+    warnings <- c(warnings, solved$warnings)
+    concentrations <- solved$concentrations
     for (k in seq_along(targets)) {
       window <- grid$columns[[k]]
       evaluated <- evaluate_target(targets[[k]], concentrations[, window, drop = FALSE], grid$times[window])
       attained[[k]][[r]] <- evaluated$attained
       exposures[[k]][[r]] <- evaluated$exposure
     }
-    bands[[r]] <- apply(concentrations[, grid$bands, drop = FALSE], 2, stats::quantile, probs = exposure_percentiles / 100, names = FALSE, type = 7)
+    pooled[[r]] <- concentrations[seq_len(kept), grid$bands, drop = FALSE]
+    if (r == 1L) warnings <- c(warnings, steady_state_warning(schedule, grid, concentrations))
   }
+  bands <- apply(do.call(rbind, pooled), 2L, stats::quantile, probs = exposure_percentiles / 100, names = FALSE, type = 7, na.rm = TRUE)
   list(
     targets = lapply(seq_along(targets), function(k) summarise_target(targets[[k]], attained[[k]], exposures[[k]])),
-    bands = list(times = grid$times[grid$bands], values = band_medians(bands))
+    bands = list(times = grid$times[grid$bands], values = bands),
+    warnings = if (length(warnings) == 0L) character(0) else unique(sprintf("Regimen %s: %s", schedule$name, warnings))
   )
 }
 
-# One replicate trial: the concentration of each subject (rows) at each grid time (columns).
+# Whether the median trough still changes by more than steady_state_change
+# from the next-to-last dose to the last: then a window at the end may come
+# before steady state. Needs three doses or more.
+steady_state_warning <- function(schedule, grid, concentrations) {
+  doses <- schedule$times
+  if (length(doses) < 3L) return(character(0))
+  # The grid time just before a dose is the trough before it.
+  trough <- function(t) stats::median(concentrations[, which.min(abs(grid$times - t)) - 1L], na.rm = TRUE)
+  last <- trough(doses[length(doses)])
+  previous <- trough(doses[length(doses) - 1L])
+  if (!is.finite(last) || !is.finite(previous) || previous <= 0) return(character(0))
+  change <- (last - previous) / previous
+  if (abs(change) <= steady_state_change) return(character(0))
+  sprintf(
+    "the median trough still %s by %d%% from one dose to the next at the last dose, so a window at the end may come before steady state; simulate more doses.",
+    if (change > 0) "rises" else "falls", as.integer(round(100 * abs(change)))
+  )
+}
+
+# One replicate trial: the concentration of each subject (rows) at each grid
+# time (columns), and rxode2's warnings in words.
 solve_replicate <- function(model, events, grid, subjects, covariates, theta) {
   # The compiled simulation model with Ω given solves as the UI would, faster.
   arguments <- list(object = model$solver, events = events, params = theta, cores = 1L, returnType = "data.frame", addDosing = FALSE)
   if (!is.null(model$ui$omega)) arguments$omega <- model$ui$omega
   if (!is.null(covariates)) arguments$iCov <- covariates
+  warnings <- character(0)
   solved <- tryCatch(
-    suppressMessages(suppressWarnings(do.call(rxode2::rxSolve, arguments))),
+    withCallingHandlers(
+      suppressMessages(do.call(rxode2::rxSolve, arguments)),
+      warning = function(w) {
+        warnings <<- c(warnings, sprintf("rxode2 warned: %s", without_numbers(conditionMessage(w))))
+        invokeRestart("muffleWarning")
+      }
+    ),
     error = function(e) stop(sprintf("rxode2 could not simulate the Model: %s", without_numbers(conditionMessage(e))), call. = FALSE)
   )
   values <- solved[[model$prediction]]
@@ -318,33 +387,43 @@ solve_replicate <- function(model, events, grid, subjects, covariates, theta) {
     stop("rxode2 did not give one concentration per subject and time.", call. = FALSE)
   }
   values[!is.finite(values)] <- NA_real_
-  matrix(values, nrow = subjects, byrow = TRUE)
+  list(concentrations = matrix(values, nrow = subjects, byrow = TRUE), warnings = unique(warnings))
 }
 
 # The exposure metric of each subject over a window, and whether each met
-# the target (one column per MIC for MIC targets).
+# the target (one column per MIC for MIC targets). A subject whose
+# concentrations rxode2 could not solve (not finite) is left out of both, for
+# every kind of target alike.
 evaluate_target <- function(target, concentrations, times) {
-  c <- concentrations * target$unbound
+  conc <- concentrations * target$unbound
+  unsolved <- rowSums(is.na(conc)) > 0L
+  evaluated <- target_attainment(target, conc, times)
+  evaluated$attained[unsolved, ] <- NA
+  if (!is.null(evaluated$exposure)) evaluated$exposure[unsolved] <- NA_real_
+  evaluated
+}
+
+target_attainment <- function(target, conc, times) {
+  subjects <- nrow(conc)
   metric <- sub("-mic$", "", target$metric)
-  value <- switch(metric,
-    auc = window_auc(c, times),
-    cmax = c[cbind(seq_len(nrow(c)), max.col(c, ties.method = "first"))],
-    cmin = c[cbind(seq_len(nrow(c)), max.col(-c, ties.method = "first"))],
-    `time-above` = NULL
-  )
   if (identical(target$metric, "time-above")) {
-    value <- percent_above(c, times, target$threshold)
+    value <- percent_above(conc, times, target$threshold)
     return(list(attained = matrix(value >= target[["minimumPercent"]]), exposure = value))
   }
   if (identical(target$metric, "time-above-mic")) {
-    attained <- vapply(target[["mics"]], function(mic) percent_above(c, times, mic) >= target[["minimumPercent"]], logical(nrow(c)))
-    return(list(attained = matrix(attained, nrow = nrow(c)), exposure = NULL))
+    attained <- vapply(target[["mics"]], function(mic) percent_above(conc, times, mic) >= target[["minimumPercent"]], logical(subjects))
+    return(list(attained = matrix(attained, nrow = subjects), exposure = NULL))
   }
+  value <- switch(metric,
+    auc = window_auc(conc, times),
+    cmax = apply(conc, 1L, max),
+    cmin = apply(conc, 1L, min)
+  )
   if (!is.null(target[["mics"]])) {
     # AUC/MIC in hours.
     ratio_value <- if (metric == "auc") value * target$hours else value
-    attained <- vapply(target[["mics"]], function(mic) ratio_value / mic >= target[["minimumRatio"]], logical(nrow(c)))
-    return(list(attained = matrix(attained, nrow = nrow(c)), exposure = value))
+    attained <- vapply(target[["mics"]], function(mic) ratio_value / mic >= target[["minimumRatio"]], logical(subjects))
+    return(list(attained = matrix(attained, nrow = subjects), exposure = value))
   }
   meets <- rep(TRUE, length(value))
   if (!is.null(target[["minimum"]])) meets <- meets & value >= target[["minimum"]]
@@ -353,24 +432,24 @@ evaluate_target <- function(target, concentrations, times) {
 }
 
 # Linear trapezoids over the window, per subject.
-window_auc <- function(c, times) {
-  m <- ncol(c)
-  if (m < 2L) return(rep(0, nrow(c)))
-  as.vector((c[, -m, drop = FALSE] + c[, -1L, drop = FALSE]) %*% diff(times)) / 2
+window_auc <- function(conc, times) {
+  m <- ncol(conc)
+  if (m < 2L) return(rep(0, nrow(conc)))
+  as.vector((conc[, -m, drop = FALSE] + conc[, -1L, drop = FALSE]) %*% diff(times)) / 2
 }
 
 # The percentage of the window each subject spends above a concentration,
 # with linear interpolation where the concentration crosses it.
-percent_above <- function(c, times, threshold) {
-  m <- ncol(c)
+percent_above <- function(conc, times, threshold) {
+  m <- ncol(conc)
   span <- times[m] - times[1L]
-  if (m < 2L || span <= 0) return(rep(0, nrow(c)))
-  a <- c[, -m, drop = FALSE] - threshold
-  b <- c[, -1L, drop = FALSE] - threshold
+  if (m < 2L || span <= 0) return(rep(0, nrow(conc)))
+  a <- conc[, -m, drop = FALSE] - threshold
+  b <- conc[, -1L, drop = FALSE] - threshold
   # The share of each segment above: 1 or 0 when both ends are on one side,
-  # the part up to the crossing otherwise.
+  # the part up to the crossing otherwise; 0 when both ends sit on the threshold.
   share <- (pmax(a, 0) + pmax(b, 0)) / (abs(a) + abs(b))
-  share[!is.finite(share)] <- 0
+  share[!is.na(a) & !is.na(b) & a == 0 & b == 0] <- 0
   100 * as.vector(share %*% diff(times)) / span
 }
 
@@ -384,6 +463,7 @@ summarise_target <- function(target, attained, exposures) {
     per_replicate <- vapply(attained, function(a) mean(a[, j], na.rm = TRUE), 0)
     met <- sum(vapply(attained, function(a) sum(a[, j], na.rm = TRUE), 0))
     total <- sum(vapply(attained, function(a) sum(!is.na(a[, j])), 0))
+    if (total == 0) stop("rxode2 gave no finite concentrations for any simulated subject.", call. = FALSE)
     interval <- if (replicates > 1L) stats::quantile(per_replicate, attainment_interval, names = FALSE, type = 7) else NULL
     list(
       mic = if (is.null(target$micValues)) NULL else target$micValues[[j]],
@@ -401,14 +481,6 @@ summarise_target <- function(target, attained, exposures) {
     )
   }
   list(name = target$name, attainment = attainment, exposure = exposure)
-}
-
-# Each band percentile's median across replicate trials (the pooled
-# percentile itself when there is one trial).
-band_medians <- function(bands) {
-  if (length(bands) == 1L) return(bands[[1L]])
-  stacked <- simplify2array(bands)
-  apply(stacked, c(1L, 2L), stats::median)
 }
 
 # The concentration bands of every Regimen as the Run's concentrations.csv.
