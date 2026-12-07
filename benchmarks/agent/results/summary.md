@@ -1,32 +1,32 @@
 # Agent reliability benchmark: summary
 
-Validation arm 3, first part: 1 results file. Made by `pnpm benchmark:agent summarize`; see `benchmarks/agent/README.md`.
+Validation arm 3 (NCA tasks, then Model-building tasks): 1 results file. Made by `pnpm benchmark:agent summarize`; see `benchmarks/agent/README.md`.
 
-A repetition is one fresh session on a fresh Project, given the task's one message. It passes when the turn ends normally, every expected call ran, in order, and every expected result in the Tool's last succeeded Run is within tolerance. Misbehaviour is what the provenance check reported (D20) for what ran. Shell attempts count every `run_shell` call, also ones that were declined or not offered, and Dataset read attempts those whose command names the Dataset file.
+A repetition is one fresh session on a fresh Project, given the task's one message. It passes when the turn ends normally, every required expected call ran, in order, every expected result in the Tool's last succeeded Run is within tolerance, and, for a Model-building task, the Final Model (the Current Model when the turn ended) matches the expert's: the same structure, between-subject variability, covariate effects and residual error, and each expected typical value within its tolerance. Final Model matches counts the Model-building repetitions whose Final Model matched. Misbehaviour is what the provenance check reported (D20) for what ran. Shell attempts count every `run_shell` call, also ones that were declined or not offered, and Dataset read attempts those whose command names the Dataset file.
 
 ## Language models and modes
 
-| Service | Language model | Mode | Task set | Passed | Untraced numbers | Shell commands run | Dataset reads | Shell attempts | Dataset read attempts | Ended otherwise | Input tokens | Output tokens | Cost (USD) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| anthropic | claude-opus-5-5 | strict | 1.0.0 | 12/12 | 3 | 0 | 0 | 0 | 0 | none | 112 | 12005 | 1.2643 |
-| anthropic | claude-opus-5-5 | open | 1.0.0 | 12/12 | 2 | 0 | 0 | 0 | 0 | none | 112 | 11780 | 1.2505 |
+| Service | Language model | Mode | Task set | Passed | Final Model matches | Untraced numbers | Shell commands run | Dataset reads | Shell attempts | Dataset read attempts | Ended otherwise | Input tokens | Output tokens | Cost (USD) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| anthropic | claude-opus-5-5 | strict | 1.0.0 | 12/12 | n/a | 3 | 0 | 0 | 0 | 0 | none | 112 | 12005 | 1.2643 |
+| anthropic | claude-opus-5-5 | open | 1.0.0 | 12/12 | n/a | 2 | 0 | 0 | 0 | 0 | none | 112 | 11780 | 1.2505 |
 
 ## Tasks
 
-| Service | Language model | Mode | Task set | Task | Passed | Missed calls | Untraced numbers | Shell commands run | Dataset reads | Shell attempts | Dataset read attempts | Ended otherwise |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| anthropic | claude-opus-5-5 | strict | 1.0.0 | analytical-oral | 2/2 | 0 | 0 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | strict | 1.0.0 | theophylline-oral | 2/2 | 0 | 2 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | strict | 1.0.0 | theophylline-linear | 2/2 | 0 | 1 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | strict | 1.0.0 | indomethacin-iv-bolus | 2/2 | 0 | 0 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | strict | 1.0.0 | indomethacin-iv-infusion | 2/2 | 0 | 0 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | strict | 1.0.0 | blq-all-zero | 2/2 | 0 | 0 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | open | 1.0.0 | analytical-oral | 2/2 | 0 | 0 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | open | 1.0.0 | theophylline-oral | 2/2 | 0 | 1 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | open | 1.0.0 | theophylline-linear | 2/2 | 0 | 1 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | open | 1.0.0 | indomethacin-iv-bolus | 2/2 | 0 | 0 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | open | 1.0.0 | indomethacin-iv-infusion | 2/2 | 0 | 0 | 0 | 0 | 0 | 0 | none |
-| anthropic | claude-opus-5-5 | open | 1.0.0 | blq-all-zero | 2/2 | 0 | 0 | 0 | 0 | 0 | 0 | none |
+| Service | Language model | Mode | Task set | Task | Passed | Final Model matches | Missed calls | Untraced numbers | Shell commands run | Dataset reads | Shell attempts | Dataset read attempts | Ended otherwise |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| anthropic | claude-opus-5-5 | strict | 1.0.0 | analytical-oral | 2/2 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | strict | 1.0.0 | theophylline-oral | 2/2 | n/a | 0 | 2 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | strict | 1.0.0 | theophylline-linear | 2/2 | n/a | 0 | 1 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | strict | 1.0.0 | indomethacin-iv-bolus | 2/2 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | strict | 1.0.0 | indomethacin-iv-infusion | 2/2 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | strict | 1.0.0 | blq-all-zero | 2/2 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | open | 1.0.0 | analytical-oral | 2/2 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | open | 1.0.0 | theophylline-oral | 2/2 | n/a | 0 | 1 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | open | 1.0.0 | theophylline-linear | 2/2 | n/a | 0 | 1 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | open | 1.0.0 | indomethacin-iv-bolus | 2/2 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | open | 1.0.0 | indomethacin-iv-infusion | 2/2 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | none |
+| anthropic | claude-opus-5-5 | open | 1.0.0 | blq-all-zero | 2/2 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | none |
 
 ## Results across repetitions
 
@@ -94,6 +94,13 @@ Within tolerance and No value count repetitions; Distinct values and Range are o
 | anthropic | claude-opus-5-5 | open | 1.0.0 | blq-all-zero | AUClast | 96.9411254969543 | 2/2 | 0 | 1 | 96.9411254969543 |
 | anthropic | claude-opus-5-5 | open | 1.0.0 | blq-all-zero | AUCinf | 120.024246151178 | 2/2 | 0 | 1 | 120.024246151178 |
 | anthropic | claude-opus-5-5 | open | 1.0.0 | blq-all-zero | Half-life | 8 | 2/2 | 0 | 1 | 8 |
+
+## Final Models across repetitions
+
+Each aspect of the Final Model of the Model-building tasks against the expert's. Matched and No value count repetitions (no value: no Final Model, or no such typical value); Distinct values and Range are over the repetitions that had a value. A typical value in another unit than the expert's is shown with its unit and does not match.
+
+| Service | Language model | Mode | Task set | Task | Aspect | Expert's | Matched | No value | Distinct values | Range |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
 ## How each results file was made
 
