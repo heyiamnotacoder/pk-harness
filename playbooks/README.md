@@ -19,4 +19,5 @@ Write a Playbook from the Tools' actual options, and cite the guidance its rules
 | Playbook | Task |
 |---|---|
 | [import](import.md) | Importing a Dataset from an original file: the column mapping the Agent proposes from a pre-import Profile and the user confirms |
+| [model-building](model-building.md) | Building a Population PK Model: Profile and NCA first, base structure, variability, residual error, covariates, diagnostics, comparison, selection, Custom Models and the Population PK report |
 | [nca](nca.md) | Non-compartmental analysis of the Project's Dataset |

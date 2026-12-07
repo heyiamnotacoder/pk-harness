@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createRunner, type Project, type RunRecord, type ToolRunner } from "@pkh/core";
 import { projectWith, writeDataset, type Subject } from "./nca-fixtures.ts";
+import { traceReport } from "./report-trace.ts";
 
 let runner: ToolRunner;
 beforeAll(() => {
@@ -65,15 +66,6 @@ async function succeeded(run: Promise<RunRecord>): Promise<RunRecord> {
 
 const read = (project: Project, path: string) => readFile(join(project.root, path), "utf8");
 
-/** The value a JSON pointer names in a Run record. */
-function at(record: unknown, pointer: string): unknown {
-  return pointer
-    .split("/")
-    .slice(1)
-    .map((step) => step.replace(/~1/g, "/").replace(/~0/g, "~"))
-    .reduce<unknown>((value, step) => (value as Record<string, unknown>)[step], record);
-}
-
 describe.runIf(inject("rAvailable"))("the NCA report", () => {
   let project: Project;
   let nca: RunRecord;
@@ -113,36 +105,9 @@ describe.runIf(inject("rAvailable"))("the NCA report", () => {
   });
 
   test("every number in the HTML traces to a Run output", async () => {
-    const spans = [
-      ...html.matchAll(
-        /<span class="ref" data-run="(\d+)" data-path="([^"]*)"( data-show="key")? title="[^"]*">([^<]*)<\/span>/g,
-      ),
-    ];
-    expect(spans.length).toBeGreaterThan(100);
-    const records = new Map<string, unknown>();
-    for (const [, run = "", pointer = "", key, text = ""] of spans) {
-      if (!records.has(run)) {
-        records.set(run, JSON.parse(await read(project, `runs/${run}/run.json`)) as unknown);
-      }
-      const record = records.get(run);
-      const value = at(record, pointer);
-      const where = `Run ${run} ${pointer}`;
-      if (key !== undefined) {
-        expect(value, where).not.toBeUndefined();
-        expect(pointer.split("/").at(-1), where).toBe(text);
-      } else if (value === null) {
-        expect(text, where).toBe("NC");
-      } else if (typeof value === "number") {
-        expect(Math.abs(Number(text) - value), where).toBeLessThanOrEqual(5e-4 * Math.abs(value));
-      } else {
-        expect(text, where).toBe(value);
-      }
-    }
-    const rest = html
-      .replace(/<style>[\s\S]*?<\/style>/, "")
-      .replace(/<span class="ref"[^>]*>[^<]*<\/span>/g, "")
-      .replace(/<[^>]*>/g, "");
-    expect(rest).not.toMatch(/[0-9]/);
+    const traced = await traceReport(project, html);
+    expect(traced.values).toBeGreaterThan(100);
+    expect(traced.runs).toEqual([nca.id]);
   });
 
   test("every number in the Markdown is one the HTML traces", () => {
@@ -175,6 +140,33 @@ describe.runIf(inject("rAvailable"))("the NCA report", () => {
     expect(html).toContain(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
     expect(html).not.toMatch(/(src|href)="(https?:)?\/\//);
     expect(markdown).toContain(`](nca-${nca.id}/individual.svg)`);
+  });
+
+  test("holds the Agent's summary and discussion, and refuses a section it has no place for", async () => {
+    await succeeded(
+      runner.run(project, "report", {
+        run: nca.id,
+        narrative: {
+          summary: "Exposure was similar across the three subjects.",
+          discussion: "Subject two has too few samples after Cmax for a terminal phase.",
+        },
+      }),
+    );
+    const withNarrative = await read(project, `reports/nca-${nca.id}.md`);
+    expect(withNarrative).toMatch(
+      /Dataset fingerprint: [^\n]*\n\n## Summary\n\n\*Written by the Agent\.\*\n\nExposure was similar across the three subjects\.\n\n## Analysis options/,
+    );
+    expect(withNarrative).toMatch(
+      /## Discussion\n\n\*Written by the Agent\.\*\n\n[^\n]+\n\n## Software/,
+    );
+
+    const misplaced = await runner.run(project, "report", {
+      run: nca.id,
+      narrative: { modelBuilding: "Words." },
+    });
+    expect(misplaced.error?.message).toBe(
+      "This report has no narrative section modelBuilding: its sections are summary and discussion.",
+    );
   });
 
   test("refuses a Run that is not an NCA, and an NCA of a Dataset since replaced", async () => {
