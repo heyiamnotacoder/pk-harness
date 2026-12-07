@@ -24,6 +24,8 @@ export interface CreateRunnerOptions {
    * background, rather than on first use (D25).
    */
   readonly r?: RSessionOptions;
+  /** The Published Model library folder. Default: the one shipped with pk-harness. */
+  readonly library?: string;
 }
 
 /** A Tool runner over the built-in Tools, starting R on first use or, when warm, now. Close it when done. */
@@ -34,6 +36,7 @@ export function createRunner(options: CreateRunnerOptions = {}): ToolRunner {
     rSession: () => createRSession(options.r),
     // A warm session starts R as it is created, so it is created with the runner.
     startR: options.r?.warm === true ? "now" : "on-first-use",
+    ...(options.library === undefined ? {} : { library: options.library }),
   });
 }
 
@@ -131,5 +134,6 @@ export type {
   NcaOutput,
   ReportOutput,
   SelectModelOutput,
+  PublishedModelsOutput,
   SimulateRegimenOutput,
 } from "./tools/index.ts";

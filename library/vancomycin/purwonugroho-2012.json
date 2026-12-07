@@ -1,0 +1,132 @@
+{
+  "format": 1,
+  "id": "purwonugroho-2012",
+  "drug": "vancomycin",
+  "title": "Vancomycin in Thai adult inpatients",
+  "source": {
+    "citation": "Purwonugroho TA, Chulavatnatol S, Preechagoon Y, Chindavijak B, Malathum K, Bunuparadah P. Population pharmacokinetics of vancomycin in Thai patients. ScientificWorldJournal 2012;2012:762649.",
+    "doi": "10.1100/2012/762649",
+    "pmid": "22547995",
+    "pmcid": "PMC3322481",
+    "locations": {
+      "model": "Table 2",
+      "structure": "Results: two compartments; proportional between-subject and additive residual variability",
+      "population": "Methods and Table 1, modelling group",
+      "creatinine clearance": "Methods, model building: Cockcroft-Gault equation"
+    }
+  },
+  "population": {
+    "description": "212 adult inpatients (over 18 years) of any ward at Ramathibodi Hospital, Bangkok, 2007–2010, with complete dosing and sampling records; about a third (34%) on dialysis, mostly elderly with reduced renal function.",
+    "excluded": [
+      "patients 18 years or younger",
+      "patients without complete dosing and sampling records"
+    ],
+    "ranges": [
+      {
+        "of": "age",
+        "minimum": 29.9,
+        "maximum": 103.4,
+        "unit": "y",
+        "basis": "mean ± 2 SD",
+        "reported": "66.62 ± 18.38 years",
+        "location": "Table 1"
+      },
+      {
+        "of": "weight",
+        "minimum": 34.4,
+        "maximum": 80.9,
+        "unit": "kg",
+        "basis": "mean ± 2 SD",
+        "reported": "57.64 ± 11.62 kg",
+        "location": "Table 1"
+      },
+      {
+        "of": "serumCreatinine",
+        "maximum": 8.96,
+        "unit": "mg/dL",
+        "basis": "mean ± 2 SD",
+        "reported": "3.12 ± 2.92 mg/dL",
+        "location": "Table 1"
+      },
+      {
+        "of": "CRCL",
+        "maximum": 94.7,
+        "unit": "mL/min",
+        "basis": "mean ± 2 SD",
+        "reported": "35.07 ± 29.83 mL/min (Cockcroft-Gault)",
+        "location": "Table 1"
+      }
+    ]
+  },
+  "covariates": {
+    "CRCL": { "derived": { "formula": "cockcroft-gault", "weight": "total" }, "unit": "mL/min" },
+    "AGE": { "input": "age", "unit": "y" }
+  },
+  "units": { "time": "h", "concentration": "mg/L", "amount": "mg" },
+  "model": [
+    "function() {",
+    "  ini({",
+    "    tcl <- fix(0.044)",
+    "    label(\"CL per mL/min of creatinine clearance (L/h per mL/min)\")",
+    "    tvc <- fix(0.542)",
+    "    label(\"Central volume per year of age (L/y)\")",
+    "    tq <- fix(6.95)",
+    "    label(\"Intercompartmental clearance (L/h)\")",
+    "    tvp <- fix(44.2)",
+    "    label(\"Peripheral volume (L)\")",
+    "    eta.cl ~ fix(0.1280)",
+    "    eta.vc ~ fix(0.04381)",
+    "    eta.q ~ fix(0.1560)",
+    "    eta.vp ~ fix(0.3280)",
+    "    add.sd <- fix(4.51)",
+    "    label(\"Additive residual error (mg/L)\")",
+    "  })",
+    "  model({",
+    "    cl <- tcl * CRCL * (1 + eta.cl)",
+    "    vc <- tvc * AGE * (1 + eta.vc)",
+    "    q <- tq * (1 + eta.q)",
+    "    vp <- tvp * (1 + eta.vp)",
+    "    cp <- linCmt()",
+    "    cp ~ add(add.sd)",
+    "  })",
+    "}"
+  ],
+  "reproduces": [
+    {
+      "kind": "parameter",
+      "name": "cl",
+      "at": { "covariates": { "CRCL": 35.07, "AGE": 66.62 } },
+      "value": 1.56,
+      "unit": "L/h",
+      "tolerance": 0.02,
+      "location": "Discussion, second paragraph: clearance at the mean creatinine clearance was 1.56 L/h",
+      "note": "At the modelling group's mean creatinine clearance (35.07 mL/min, Table 1), 0.044 × 35.07 = 1.543 L/h; the paper's 1.56 L/h is 1.1% higher, within rounding of θ1."
+    },
+    {
+      "kind": "parameter",
+      "name": "vc",
+      "at": { "covariates": { "CRCL": 35.07, "AGE": 66.62 } },
+      "value": 36.31,
+      "unit": "L",
+      "tolerance": 0.02,
+      "location": "Discussion, fourth paragraph: V1 0.63 L/kg",
+      "note": "0.63 L/kg at the mean weight of 57.64 kg is 36.31 L; at the mean age of 66.62 years the Model gives 0.542 × 66.62 = 36.11 L."
+    },
+    {
+      "kind": "parameter",
+      "name": "vp",
+      "at": { "covariates": { "CRCL": 35.07, "AGE": 66.62 } },
+      "value": 44.38,
+      "unit": "L",
+      "tolerance": 0.02,
+      "location": "Discussion, fourth paragraph: V2 0.77 L/kg",
+      "note": "0.77 L/kg at the mean weight of 57.64 kg is 44.38 L; the Model's V2 is 44.2 L."
+    }
+  ],
+  "notes": [
+    "Chosen for the library because its full text is open access (PubMed Central), so every number can be checked against the paper.",
+    "Between-subject variability is proportional, as the paper chose (θi = θ(1 + ηi)); the reported CVs are taken as ω, so ω² = 0.3578² = 0.1280 for CL, 0.2093² = 0.04381 for V1, 0.3950² = 0.1560 for Q and 0.5727² = 0.3280 for V2. No covariances are reported.",
+    "The paper names the Cockcroft-Gault equation without saying which weight it used; total body weight is taken, as in Cockcroft and Gault's original equation. No creatinine floor or cap is reported.",
+    "About a third of the modelling group was on dialysis, and dialysis was not a covariate: the Model does not distinguish patients on dialysis."
+  ]
+}

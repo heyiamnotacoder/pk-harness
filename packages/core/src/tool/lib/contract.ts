@@ -16,6 +16,11 @@ export interface ToolContext {
   };
   /** Cancels the Tool. */
   readonly signal?: AbortSignal;
+  /**
+   * The Published Model library folder (milestone 5), when the runner was
+   * given one; Tools that read the library use the shipped one otherwise.
+   */
+  readonly library?: string;
 }
 
 /** What a Tool's preview may use: the Project, read only. Previews never start R. */

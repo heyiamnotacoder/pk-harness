@@ -9,6 +9,7 @@ import type {
   ImportDatasetOutput,
   ImportDatasetPreview,
   NcaOutput,
+  PublishedModelsOutput,
   ReportOutput,
   RunRecord,
   SelectModelOutput,
@@ -625,6 +626,60 @@ function formatSimulation(output: SimulateRegimenOutput): string {
   return `${parts.join("\n\n")}\n`;
 }
 
+/** The library, or one drug's targets, Regimens and Published Models. */
+function formatLibrary(output: PublishedModelsOutput): string {
+  const { drug } = output;
+  if (drug === null) {
+    return `${table(
+      ["Drug", "Published Models"],
+      output.drugs.map((d) => [d.drug, d.models.join(", ")]),
+    )}\nShow a drug's Published Models with \`pkh library <drug>\`.\n`;
+  }
+  const parts = [
+    `${drug.name} (${drug.route})`,
+    `Targets:\n${drug.targets.map((t) => `- ${t.description}${t.note === undefined ? "" : `. ${t.note}`}\n  Source: ${String(t.source.citation)}`).join("\n")}`,
+    `Practical Regimens: every ${drug.regimens.intervals.join(", ")}; ${drug.regimens.doses}; ${drug.regimens.infusion}.`,
+  ];
+  for (const model of drug.models) {
+    const lines = [
+      `${model.id}: ${model.title}`,
+      `  Source: ${String(model.source.citation)}`,
+      `  Population: ${model.population.description}`,
+      ...model.population.excluded.map((e) => `    Not studied: ${e}`),
+      ...model.population.ranges.map((r) => `    Range: ${r}`),
+      `  Inputs: ${model.inputs.join(", ")}`,
+      ...model.covariates.map((c) => `  Covariate ${c}`),
+      ...model.defaults.map(
+        (d) => `  Default for ${d.input}: ${JSON.stringify(d.value)} ("${d.words}", ${d.location})`,
+      ),
+    ];
+    const reproduced = drug.reproduced;
+    lines.push(
+      `  Paper results it reproduces:\n${table(
+        reproduced
+          ? ["Result", "Paper", "Computed", "Tolerance", "Reproduced"]
+          : ["Result", "Paper", "Tolerance"],
+        model.reproduces.map((r) => {
+          const paper = `${show(r.expected.value)} ${r.expected.unit}`;
+          const tolerance = `${show(100 * r.tolerance)}%`;
+          return reproduced
+            ? [
+                r.description,
+                paper,
+                show(r.computed ?? null),
+                tolerance,
+                r.passed === true ? "yes" : "NO",
+              ]
+            : [r.description, paper, tolerance];
+        }),
+      )}`,
+    );
+    parts.push(lines.join("\n"));
+  }
+  parts.push("Not for clinical use.");
+  return `${parts.join("\n\n")}\n`;
+}
+
 /**
  * How a successful Run's output is shown on the command line; empty for Tools
  * without a format. The output must match the Tool's current output schema:
@@ -652,6 +707,8 @@ export function formatOutput(run: RunRecord): string {
       return formatSelection(run.output as SelectModelOutput);
     case "simulate-regimen":
       return formatSimulation(run.output as SimulateRegimenOutput);
+    case "published-models":
+      return formatLibrary(run.output as PublishedModelsOutput);
     case "report": {
       const { files } = run.output as ReportOutput;
       return `HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;
