@@ -13,6 +13,8 @@ import {
   candidateName,
   fittedModel,
   formatModelReference,
+  resolveInRun,
+  sameRunReference,
   type FittedModel,
   type ModelReference,
 } from "./fitted.ts";
@@ -42,6 +44,12 @@ export interface ModelInRun {
 export interface FailedCandidate {
   readonly reference: ModelReference;
   readonly error: string;
+  /**
+   * The Model it was to be derived from, when the Run records one for it
+   * (a covariate search's do), as a full reference; null when it does not,
+   * and the Run's input then says.
+   */
+  readonly basedOn: string | null;
 }
 
 /** A Custom Model's output has no Specification, or a null one. */
@@ -49,7 +57,12 @@ const fit = z.object({ fittedModel, specification: modelSpecification.nullish() 
 
 const candidate = z.discriminatedUnion("status", [
   fit.extend({ name: candidateName, status: z.literal("succeeded") }),
-  z.object({ name: candidateName, status: z.literal("failed"), error: z.string() }),
+  z.object({
+    name: candidateName,
+    status: z.literal("failed"),
+    error: z.string(),
+    basedOn: sameRunReference.nullish(),
+  }),
 ]);
 
 const fittingOutput = z.union([fit, z.object({ candidates: z.array(candidate) })]);
@@ -77,9 +90,13 @@ function runModel(
     const path = `${folder}/${name}`;
     return record.runFiles.includes(path) ? path : null;
   };
+  const { basedOn } = found.fittedModel;
   return {
     reference: { run: record.id, candidate: candidateName },
-    fittedModel: found.fittedModel,
+    fittedModel: {
+      ...found.fittedModel,
+      basedOn: basedOn === null ? null : resolveInRun(record.id, basedOn),
+    },
     specification: found.specification ?? null,
     files: {
       model: kept(MODEL_FILES.model),
@@ -105,7 +122,13 @@ export function failedCandidatesIn(record: RunRecord): FailedCandidate[] {
   if (output === null || "fittedModel" in output) return [];
   return output.candidates.flatMap((c) =>
     c.status === "failed"
-      ? [{ reference: { run: record.id, candidate: c.name }, error: c.error }]
+      ? [
+          {
+            reference: { run: record.id, candidate: c.name },
+            error: c.error,
+            basedOn: c.basedOn == null ? null : resolveInRun(record.id, c.basedOn),
+          },
+        ]
       : [],
   );
 }

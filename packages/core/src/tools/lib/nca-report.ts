@@ -142,6 +142,19 @@ export function ncaReportTemplate(
     ],
   };
 
+  /** The route, with how long the infusions ran: one duration for all, or each subject's own. */
+  const routeLine = (): Inline[] => {
+    if (output.infusionDuration !== null) {
+      return line`Route: ${fromOutput("route")}, each infusion over ${fromOutput("infusionDuration")} ${time}`;
+    }
+    const infused = subjects.filter(({ subject }) => subject.infusionDuration !== null);
+    if (infused.length === 0) return line`Route: ${fromOutput("route")}`;
+    return line`Route: ${fromOutput("route")}, each subject's infusion over its own duration: ${joined(
+      infused.map(({ of }) => line`subject ${of("id")} ${of("infusionDuration")} ${time}`),
+      "; ",
+    )}`;
+  };
+
   const chosen = recordedInput.parse(run.input).lambdaZPoints;
   const automatic =
     "PKNCA's automatic rule (the best adjusted R² on at least three points after Cmax, preferring more points when nearly equal; from Cmax on after an IV bolus)";
@@ -149,9 +162,7 @@ export function ncaReportTemplate(
     steady
       ? line`Regimen: steady state over each subject's last dose, dosing interval τ ${fromOutput("tau")} ${time}; times are after the last dose, and steady state is assumed`
       : ["Regimen: single dose; times are after the dose"],
-    output.infusionDuration === null
-      ? line`Route: ${fromOutput("route")}`
-      : line`Route: ${fromOutput("route")}, each infusion over ${fromOutput("infusionDuration")} ${time}`,
+    routeLine(),
     line`AUC method: ${fromOutput("aucMethod")} (${AUC_METHODS[output.aucMethod]})`,
     chosen.length === 0
       ? [`λz: ${automatic} for every subject`]

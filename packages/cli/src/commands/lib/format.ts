@@ -1,5 +1,7 @@
+import { resolveInRun } from "@pkh/core";
 import type {
   CompareModelsOutput,
+  CovariateSearchOutput,
   DatasetProfile,
   DiagnoseModelOutput,
   FileProfile,
@@ -210,9 +212,17 @@ function formatNca(output: NcaOutput): string {
   const method = output.aucMethod === "linear" ? "linear trapezoidal" : "linear-up/log-down";
   const time = output.units.tmax;
   const route =
-    output.infusionDuration === null
-      ? output.route
-      : `${output.route} over ${show(output.infusionDuration)} ${time}`;
+    output.infusionDuration !== null
+      ? `${output.route} over ${show(output.infusionDuration)} ${time}`
+      : output.subjects.some((s) => s.infusionDuration !== null)
+        ? `${output.route}, each subject's infusion over ${output.subjects
+            .flatMap((s) =>
+              s.infusionDuration === null
+                ? []
+                : [`${show(s.infusionDuration)} ${time} (subject ${String(s.id)})`],
+            )
+            .join(", ")}`
+        : output.route;
   const blq =
     output.blqRule === null
       ? ""
@@ -504,6 +514,46 @@ function formatComparison(output: CompareModelsOutput): string {
   return `${parts.join("\n\n")}\n`;
 }
 
+/** A covariate search's steps as tables, and the Model it selected, by full Model reference. */
+function formatCovariateSearch(output: CovariateSearchOutput, run: string): string {
+  const reference = (model: string) => resolveInRun(run, model);
+  const steps = output.steps.map((step) => {
+    const title = `${step.direction === "forward" ? "Forward" : "Backward"} step ${String(step.number)} from ${reference(step.from)}:`;
+    const rows = step.tests.map((test) => {
+      const lr = test.likelihoodRatio;
+      const notes = [
+        ...(test.effect === step.chosen
+          ? [step.direction === "forward" ? "added" : "removed"]
+          : []),
+        ...(test.reused ? ["fitted earlier"] : []),
+        ...(test.error === null ? [] : [`no test: ${test.error}`]),
+      ];
+      return [
+        test.name,
+        reference(test.model),
+        show(test.objectiveFunction),
+        lr === null ? "" : show(lr.statistic),
+        lr === null ? "" : String(lr.degreesOfFreedom),
+        lr === null ? "" : show(lr.pValue),
+        notes.join("; "),
+      ];
+    });
+    const head = step.direction === "forward" ? "Add" : "Remove";
+    return `${title}\n${table([head, "Model", "OFV", "ΔOFV", "df", "p", ""], rows)}`;
+  });
+  const kept =
+    output.selectedEffects.length === 0
+      ? "no tested effect"
+      : output.selectedEffects.map((e) => `${e.parameter}~${e.column} (${e.form})`).join(", ");
+  return (
+    [
+      `Levels: forward p < ${show(output.forward)}, backward p < ${show(output.backward)}. ΔOFV is the reduced Model's OFV minus the full one's.`,
+      ...steps,
+      `Selected: ${reference(output.selected)}, with ${kept}. The Current Model is unchanged: choose one with \`pkh select\`.`,
+    ].join("\n\n") + "\n"
+  );
+}
+
 function formatSelection(output: SelectModelOutput): string {
   const previous = output.previous === null ? "" : `Replaces ${output.previous}.\n`;
   return `${previous}Reason: ${output.reason}\nWritten to models/current.json; nothing was deleted.\n`;
@@ -530,6 +580,8 @@ export function formatOutput(run: RunRecord): string {
       return formatFit(run.output as FitModelOutput, run.runFiles);
     case "compare-models":
       return formatComparison(run.output as CompareModelsOutput);
+    case "covariate-search":
+      return formatCovariateSearch(run.output as CovariateSearchOutput, run.id);
     case "select-model":
       return formatSelection(run.output as SelectModelOutput);
     case "report": {

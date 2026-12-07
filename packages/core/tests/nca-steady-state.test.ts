@@ -354,8 +354,28 @@ describe.runIf(inject("rAvailable"))("IV infusion at steady state, hand sums", (
         ],
       },
     ]);
-    await expect(runner.run(project, "nca", { ...input, infusionDuration: 13 })).rejects.toThrow(
-      /infusion.*tau/i,
-    );
+    const run = await runner.run(project, "nca", { ...input, infusionDuration: 13 });
+    expect(run.error?.message).toMatch(/infusion.*tau/i);
+  });
+
+  test("durations from the Dataset's DUR column are read for the last dose, and checked against tau", async () => {
+    const subject = (duration: number | readonly number[]) => ({
+      id: 1,
+      dose: 100,
+      doseTimes: [0, 12, 24],
+      duration,
+      samples: times.map((t, i) => [24 + t, concentrations[i] ?? Number.NaN] as const),
+    });
+    const fromDur = { route: "iv-infusion", tau: 12, aucMethod: "linear" };
+    const project = await projectWith(runner, await writeDataset([subject([2, 2, 1])]), {
+      route: "iv-infusion",
+    });
+    const output = await nca(project, fromDur);
+    expect(output.infusionDuration).toBe(1);
+    expect(subjectOf(output, 1).infusionDuration).toBe(1);
+    const long = await projectWith(runner, await writeDataset([subject(13)]), {
+      route: "iv-infusion",
+    });
+    expect((await runner.run(long, "nca", fromDur)).error?.message).toMatch(/infusion.*tau/i);
   });
 });
