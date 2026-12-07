@@ -75,22 +75,21 @@ structural_lines <- function(structure) {
 # its typical value in each step; written as a factor outside exp() it can
 # fail to converge (validation arm 2, theophylline). A linear effect,
 # 1 + θ(cov - ref), has no log-scale form and stays a factor. `effect$data` is
-# the data column the covariate was renamed to (cov1, cov2, ...).
-covariate_term <- function(effect, index) {
+# the data column the covariate was renamed to (cov1, cov2, ...). Returns the
+# effect's log-scale term or its factor.
+covariate_code <- function(effect, index) {
   column <- effect$data
   beta <- effect_name(effect, index)
   reference <- format_number(effect$reference)
+  term <- function(code) list(term = code, factor = NULL)
   switch(effect$form,
-    power = sprintf("%s * log(%s / %s)", beta, column, reference),
-    exponential = sprintf("%s * (%s - %s)", beta, column, reference),
-    categorical = paste(vapply(seq_along(effect$levels), function(l) {
+    power = term(sprintf("%s * log(%s / %s)", beta, column, reference)),
+    exponential = term(sprintf("%s * (%s - %s)", beta, column, reference)),
+    categorical = term(paste(vapply(seq_along(effect$levels), function(l) {
       sprintf("%s_l%d * (%s == %s)", beta, l, column, format_number(effect$levels[[l]]))
-    }, ""), collapse = " + ")
+    }, ""), collapse = " + ")),
+    linear = list(term = NULL, factor = sprintf("(1 + %s * (%s - %s))", beta, column, reference))
   )
-}
-
-covariate_factor <- function(effect, index) {
-  sprintf("(1 + %s * (%s - %s))", effect_name(effect, index), effect$data, format_number(effect$reference))
 }
 
 format_number <- function(x) format(x, digits = 15, scientific = FALSE, trim = TRUE)
@@ -161,9 +160,9 @@ model_code <- function(model) {
   individual <- vapply(names(model$parameters), function(parameter) {
     eta <- if (parameter %in% names(model$variances)) sprintf(" + %s", eta_name(parameter)) else ""
     own <- Filter(function(index) model$covariates[[index]]$parameter == parameter, seq_along(model$covariates))
-    linear <- Filter(function(index) identical(model$covariates[[index]]$form, "linear"), own)
-    terms <- vapply(setdiff(own, linear), function(index) paste0(" + ", covariate_term(model$covariates[[index]], index)), "")
-    factors <- vapply(linear, function(index) paste0(" * ", covariate_factor(model$covariates[[index]], index)), "")
+    code <- lapply(own, function(index) covariate_code(model$covariates[[index]], index))
+    terms <- vapply(Filter(Negate(is.null), lapply(code, `[[`, "term")), function(t) paste0(" + ", t), "")
+    factors <- vapply(Filter(Negate(is.null), lapply(code, `[[`, "factor")), function(f) paste0(" * ", f), "")
     sprintf(
       "%s <- exp(%s%s%s)%s", value_names[[parameter]], theta_name(parameter),
       paste(terms, collapse = ""), eta, paste(factors, collapse = "")

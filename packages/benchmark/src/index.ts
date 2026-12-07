@@ -16,16 +16,10 @@ export { scriptedExpert } from "./scripted/index.ts";
 export { loadTaskSet, TaskSetError, type Task, type TaskSet } from "./tasks/index.ts";
 export { readResponseTimes, type ResponseTimeResults } from "./response-time/index.ts";
 export {
-  allWithin,
-  compareFit,
-  label,
   loadValidationCases,
-  popPkMarkdown,
+  quantityLabel,
   readPopPkResults,
-  runValidation,
   ValidationCasesError,
-  type CaseResult,
-  type Comparison,
   type PopPkResults,
   type ValidationCases,
 } from "./poppk/index.ts";

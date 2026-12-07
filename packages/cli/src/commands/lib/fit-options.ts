@@ -1,7 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { defined, number, UsageError } from "./usage.ts";
+import { defined, number, readJsonFile, UsageError } from "./usage.ts";
 
 /**
  * Turn `pkh fit SPEC.json [options]` into the fit-model Tool's input: the
@@ -39,19 +37,8 @@ export async function parseFitOptions(args: readonly string[], cwd: string): Pro
     basedOn: values["based-on"],
     timeLimitMinutes: number(values["time-limit"], "time-limit", "a number of minutes"),
   });
-  return { model: await readSpecification(file, cwd), ...options };
-}
-
-async function readSpecification(file: string, cwd: string): Promise<unknown> {
-  let text: string;
-  try {
-    text = await readFile(resolve(cwd, file), "utf8");
-  } catch {
-    throw new UsageError(`Cannot read ${file}: give the path of the Model Specification's file.`);
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    throw new UsageError(`${file} is not valid JSON.`);
-  }
+  return {
+    model: await readJsonFile(file, cwd, "the path of the Model Specification's file"),
+    ...options,
+  };
 }

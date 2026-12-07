@@ -19,7 +19,14 @@ import {
 } from "../../model/index.ts";
 import type { ProjectReader, RunFile } from "../../project/index.ts";
 import { defineTool } from "../../tool/index.ts";
-import { DEFAULT_SEED, fitRecords, fitUnits, modelRequest } from "./fit-request.ts";
+import {
+  DEFAULT_SEED,
+  fitCallOptions,
+  fitRecords,
+  fitUnits,
+  modelRequest,
+  randomSeed,
+} from "./fit-request.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /**
@@ -44,11 +51,7 @@ const vpcOptions = z
       .max(5000)
       .default(500)
       .describe("How many times the Model is simulated, for the VPC and for NPDE. Default: 500."),
-    seed: z
-      .number()
-      .int()
-      .min(-(2 ** 31) + 1)
-      .max(2 ** 31 - 1)
+    seed: randomSeed
       .default(DEFAULT_SEED)
       .describe(`The simulations' random seed. Default: ${String(DEFAULT_SEED)}.`),
     bins: z
@@ -201,7 +204,7 @@ const enginePlot = z.object({
 
 const engineResult = z.object({ summary: diagnosticSummary, plots: z.array(enginePlot) });
 
-const output = z.object({
+export const diagnoseModelOutput = z.object({
   /** The Model diagnosed, as a Model reference. */
   model: modelReference,
   /** The Model in words. */
@@ -214,7 +217,7 @@ const output = z.object({
 });
 
 /** The output of the diagnose-model Tool. */
-export type DiagnoseModelOutput = z.output<typeof output>;
+export type DiagnoseModelOutput = z.output<typeof diagnoseModelOutput>;
 
 /** A fitted Model with what rebuilding it needs. */
 interface DiagnosableModel {
@@ -257,7 +260,7 @@ export const diagnoseModel = defineTool({
     "Diagnose a fitted Model (from fit-model or one Candidate Model of fit-models): evaluates it at its final estimates on the Dataset it was fitted to and simulates it with a recorded seed. Returns the Diagnostic Summary: CWRES mean, SD, share beyond ±2 and trends against time and population prediction (slope and binned means with p-values), NPDE tests (mean, variance, normality, global), η and ε shrinkage, bias and precision of population and individual predictions, and VPC coverage per time bin (share outside the 90% prediction interval; whether the observed 5th, 50th and 95th percentiles lie within their simulated 95% confidence intervals). Draws observed-vs-predicted, CWRES, individual-fit, random-effect and VPC plots for the user. The summary judges nothing: read it with the model-building Playbook.",
   version: "0.1.0",
   input,
-  output,
+  output: diagnoseModelOutput,
   async execute(input, { project, r, signal }) {
     const { model, specification, code } = await modelToDiagnose(project, input.model);
     const { dataset, fingerprint } = await readProjectDataset(project);
@@ -284,7 +287,7 @@ export const diagnoseModel = defineTool({
         },
         rasterise: AGENT_PLOTS,
       },
-      { timeoutMs: input.timeLimitMinutes * 60_000, ...(signal === undefined ? {} : { signal }) },
+      fitCallOptions(input, signal),
     );
     const result = engineResult.parse(raw);
     const runFiles: RunFile[] = result.plots.flatMap((plot) => [

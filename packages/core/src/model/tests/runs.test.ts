@@ -54,8 +54,10 @@ function record(id: string, fields: Partial<RunRecord>): RunRecord {
   };
 }
 
+const UNITS = { time: "h", concentration: "mg/L", amount: "mg" };
+
 const single = record("0003", {
-  output: { fittedModel: FITTED, specification: SPEC, parameters: [] },
+  output: { fittedModel: FITTED, specification: SPEC, units: UNITS, parameters: [] },
   runFiles: ["runs/0003/model.R", "runs/0003/covariance.csv", "runs/0003/predictions.csv"],
 });
 
@@ -83,7 +85,7 @@ const candidates = record("0004", {
 });
 
 describe("the fitted Models in a Run", () => {
-  test("a fit is one Model, with its Specification and its own files", () => {
+  test("a fit is one Model, with its Specification, its own files and its units", () => {
     expect(fittedModelsIn(single)).toEqual([
       {
         reference: { run: "0003", candidate: null },
@@ -94,8 +96,10 @@ describe("the fitted Models in a Run", () => {
           predictions: "runs/0003/predictions.csv",
           covariance: "runs/0003/covariance.csv",
         },
+        units: UNITS,
       },
     ]);
+    expect(fittedModelsIn(candidates)[0]?.units).toBeNull();
   });
 
   test("each succeeded Candidate Model is one, with the files in its folder", () => {

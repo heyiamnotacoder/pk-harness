@@ -14,13 +14,15 @@ export {
 } from "./lib/cases.ts";
 export {
   compareFit,
-  label,
+  MEASURES,
+  quantityLabel,
   type Comparison,
   type FitResults,
   type Measure,
 } from "./lib/compare.ts";
 export {
   allWithin,
+  caseWithin,
   POPPK_FORMAT,
   readPopPkResults,
   writePopPkResults,

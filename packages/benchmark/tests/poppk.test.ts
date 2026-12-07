@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, inject, test } from "vitest";
 import {
-  label,
+  quantityLabel,
   loadValidationCases,
   popPkCli,
   readPopPkResults,
@@ -50,7 +50,7 @@ test("the NONMEM reference values are those of the NONMEM output file", async ()
     ["proportional error variance", "SIGMA(1,1)"],
   ];
   for (const [quantity, column] of expected) {
-    const reference = pheno?.references.find((r) => label(r.quantity) === quantity);
+    const reference = pheno?.references.find((r) => quantityLabel(r.quantity) === quantity);
     expect(reference?.value, quantity).toBe(estimate(column));
     expect(reference?.se, quantity).toBe(se(column));
   }

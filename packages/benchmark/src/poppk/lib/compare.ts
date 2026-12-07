@@ -38,8 +38,14 @@ export interface FitResults {
   };
 }
 
-export type Measure =
-  "relative" | "absolute" | "reference standard errors" | "estimate standard errors";
+/** What a difference is measured in, one per kind of tolerance. */
+export const MEASURES = [
+  "relative",
+  "absolute",
+  "reference standard errors",
+  "estimate standard errors",
+] as const;
+export type Measure = (typeof MEASURES)[number];
 
 /** One reference value against the fit. */
 export interface Comparison {
@@ -92,7 +98,7 @@ function compareOne(reference: Reference, tolerance: Tolerance, fit: FitResults)
   const read = readQuantity(reference.quantity, fit);
   const [measure, allowed] = measureOf(tolerance);
   const base = {
-    quantity: label(reference.quantity),
+    quantity: quantityLabel(reference.quantity),
     reference: reference.value,
     referenceSe: reference.se ?? null,
     source: reference.source,
@@ -204,7 +210,7 @@ function readQuantity(q: Quantity, fit: FitResults): Read {
 }
 
 /** The quantity in words, for results and the summary. */
-export function label(q: Quantity): string {
+export function quantityLabel(q: Quantity): string {
   switch (q.kind) {
     case "typical":
       return `${q.parameter} (${q.unit})`;

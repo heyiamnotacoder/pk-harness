@@ -70,6 +70,10 @@ _Avoid_: run log, lineage, versions
 The Model the user or Agent has chosen as the Project's best so far, recorded by a Run. Choosing an earlier one is how a Model History is rolled back; nothing is deleted.
 _Avoid_: final model, active model
 
+**Report**:
+A document of a Run or a fitted Model (an NCA report, a Population PK report) in Markdown and self-contained HTML, whose every number is a reference to a Run output filled in when it is built. The Agent's words in it are its **narrative**: named sections of text holding no digit, marked as the Agent's.
+_Avoid_: summary, write-up
+
 **Transcript**:
 The saved record of one session with the Agent: every message as the language model saw it (images by their path in the Project), the Tool calls with their Runs, the user's approvals and mode changes, and the language model, system prompt and Playbook versions. Committed to the Project.
 _Avoid_: chat log, history

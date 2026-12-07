@@ -41,7 +41,7 @@
     },
     "truth-variance": {
       "relative": 0.4,
-      "reason": "fit-model reports no standard error for variances of random effects. With 120 subjects the standard error of an estimated variance is about sqrt(2/120) = 13% of it, so 40% is about 3 standard errors, as truth-estimate-se allows for the other parameters."
+      "reason": "fit-model reports no standard error for variances of random effects. With 120 subjects, the variance of 120 known random effects already varies by about sqrt(2/120) = 13% of it, so 40% is 3 of those, as truth-estimate-se allows 3 standard errors for the other parameters. Estimating the random effects from the data adds error and shrinkage, so the real standard error is larger: this catches a wrong variance, not a slightly imprecise one."
     }
   },
   "cases": [

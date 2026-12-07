@@ -27,6 +27,13 @@ import { infusionDurations } from "./infusion-durations.ts";
 /** SAEM's seed when the input gives none, recorded with the fit. */
 export const DEFAULT_SEED = 1;
 
+/** A random seed as R takes it: a whole number R's set.seed accepts. */
+export const randomSeed = z
+  .number()
+  .int()
+  .min(-(2 ** 31) + 1)
+  .max(2 ** 31 - 1);
+
 /** The input fields of a fitting Tool that say how a Model is fitted, beside the Model itself. */
 export const fittingSettings = {
   estimation: z
@@ -82,8 +89,11 @@ export interface FittingSettings {
   readonly timeLimitMinutes: number;
 }
 
-/** A fit's R call options: the input's time limit, and the Run's cancellation. */
-export function fitCallOptions(settings: FittingSettings, signal: AbortSignal | undefined) {
+/** An R call's options for a fitting or simulating Tool: the input's time limit, and the Run's cancellation. */
+export function fitCallOptions(
+  settings: { readonly timeLimitMinutes: number },
+  signal: AbortSignal | undefined,
+) {
   return {
     timeoutMs: settings.timeLimitMinutes * 60_000,
     ...(signal === undefined ? {} : { signal }),
@@ -140,14 +150,14 @@ export function modelRequest(dataset: Dataset, spec: ModelSpecification): ModelR
   return {
     specification: spec,
     parameters,
-    covariateColumns: usedColumns(spec),
+    covariateColumns: specificationColumns(spec),
     modelUnits: perParameter((name) => inModel[name]),
     reportUnits: perParameter((name) => spec.parameters[name]?.initial?.unit ?? inModel[name]),
   };
 }
 
-/** The columns a Model's effects use, in the order they first appear. */
-function usedColumns(spec: ModelSpecification): string[] {
+/** The Dataset columns a Specification's covariate effects use, in the order they first appear. */
+export function specificationColumns(spec: ModelSpecification): string[] {
   return [...new Set((spec.covariates ?? []).map((effect) => effect.column))];
 }
 
@@ -233,7 +243,9 @@ export function fitProblems(
     },
     covariates: covariateColumns(dataset),
   });
-  return problems.length > 0 ? problems : recordProblems(dataset, usedColumns(spec), settings);
+  return problems.length > 0
+    ? problems
+    : recordProblems(dataset, specificationColumns(spec), settings);
 }
 
 /** True when the Dataset has records below the limit of quantification. */

@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { readResultsFiles, writeResultsFile } from "../../files/index.ts";
 import { environmentSchema, rVersionsSchema } from "../../machine/index.ts";
+import { MEASURES, type Comparison } from "./compare.ts";
 
 /** Bumped when the file's shape changes. */
 export const POPPK_FORMAT = 1;
@@ -15,17 +16,12 @@ const comparison = z.object({
   source: z.string(),
   actual: z.number().nullable(),
   tolerance: z.string(),
-  measure: z.enum([
-    "relative",
-    "absolute",
-    "reference standard errors",
-    "estimate standard errors",
-  ]),
+  measure: z.enum(MEASURES),
   difference: z.number().nullable(),
   allowed: z.number(),
   within: z.boolean(),
   note: z.string().nullable(),
-});
+}) satisfies z.ZodType<Comparison>;
 
 const caseResult = z.object({
   id: z.string(),
@@ -87,7 +83,12 @@ export function readPopPkResults(folder: string): Promise<PopPkResults[]> {
   return readResultsFiles(folder, popPkResults, "a Population PK validation results file");
 }
 
+/** Whether the case fitted and every comparison is within its tolerance. */
+export function caseWithin(result: CaseResult): boolean {
+  return result.status === "succeeded" && result.comparisons.every((c) => c.within);
+}
+
 /** Whether every case fitted and every comparison is within its tolerance. */
 export function allWithin(results: readonly CaseResult[]): boolean {
-  return results.every((r) => r.status === "succeeded" && r.comparisons.every((c) => c.within));
+  return results.every(caseWithin);
 }

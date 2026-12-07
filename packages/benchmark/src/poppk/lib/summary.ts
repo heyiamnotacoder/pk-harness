@@ -1,7 +1,8 @@
 // summary.md: the newest results file as tables, one per case, each reference
 // value beside pk-harness's with the difference, the tolerance and whether it
 // is within; then the sources and every tolerance with its reason.
-import type { CaseResult, PopPkResults } from "./results.ts";
+import type { Measure } from "./compare.ts";
+import { caseWithin, type CaseResult, type PopPkResults } from "./results.ts";
 
 export function popPkMarkdown(results: PopPkResults): string {
   const { os, machine, node } = results.environment;
@@ -17,9 +18,7 @@ export function popPkMarkdown(results: PopPkResults): string {
         ]),
     `Node ${node}`,
   ];
-  const outside = results.results.filter(
-    (r) => r.status === "failed" || r.comparisons.some((c) => !c.within),
-  );
+  const outside = results.results.filter((r) => !caseWithin(r));
   return [
     "# Population PK validation (validation arm 2)",
     "",
@@ -90,7 +89,7 @@ function number(x: number): string {
 }
 
 /** A difference in its tolerance's measure; a tolerance itself (`limit`) without trailing zeros. */
-function difference(measure: string, x: number, limit = false): string {
+function difference(measure: Measure, x: number, limit = false): string {
   const fixed = (digits: number) => (limit ? number(x) : x.toFixed(digits));
   switch (measure) {
     case "relative":
@@ -99,7 +98,7 @@ function difference(measure: string, x: number, limit = false): string {
       return number(x);
     case "reference standard errors":
       return `${fixed(2)} published SE`;
-    default:
+    case "estimate standard errors":
       return `${fixed(2)} SE of the estimate`;
   }
 }
