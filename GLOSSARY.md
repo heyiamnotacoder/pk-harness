@@ -147,3 +147,11 @@ _Avoid_: dose suggestion, TDM dosing
 **Dosing Range**:
 The span of Regimens predicted to keep one patient's exposure within a drug's therapeutic target. The output of Dose Individualization, given instead of a single dose.
 _Avoid_: recommended dose, dose suggestion
+
+**Published Model**:
+A population Model transcribed from a cited paper into pk-harness's library, with its fixed covariate structure and estimates, its source population's ranges and its documented defaults, tested to reproduce the paper's results. The only kind of Model Dose Individualization uses.
+_Avoid_: literature model, reference model
+
+**Derived Covariate**:
+A covariate a Published Model computes from the patient's inputs by a named formula exactly as its paper did, such as creatinine clearance by Cockcroft-Gault with the paper's choice of weight.
+_Avoid_: calculated covariate
