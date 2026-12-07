@@ -12,6 +12,7 @@ engine_methods <- list(
   fit_custom_model = function(params) fit_custom_model(params),
   diagnose_model = function(params) diagnose_model(params),
   compare_models = function(params) compare_models(params),
+  likelihood_ratio_tests = function(params) likelihood_ratio_tests(params),
   simulate_regimen = function(params) simulate_regimen(params),
   # The standalone R script that reproduces earlier calls (script.R).
   script = function(params) standalone_script(params)

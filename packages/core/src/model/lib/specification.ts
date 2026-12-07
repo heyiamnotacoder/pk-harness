@@ -97,7 +97,8 @@ const parameter = z
   })
   .strict();
 
-const covariate = z
+/** One covariate effect as a Specification writes it, also on its own (a covariate search's effects to test). */
+export const covariateEffect = z
   .object({
     parameter: z.enum(MODEL_PARAMETERS),
     column: z.string().min(1).describe("A covariate column of the Dataset."),
@@ -143,13 +144,16 @@ const shape = z
       .array(z.tuple([z.enum(MODEL_PARAMETERS), z.enum(MODEL_PARAMETERS)]))
       .optional()
       .describe("Pairs of parameters with variability whose random effects are correlated."),
-    covariates: z.array(covariate).optional(),
+    covariates: z.array(covariateEffect).optional(),
     residualError,
   })
   .strict();
 
 /** A Model Specification, format 1, as written. */
 export type ModelSpecification = z.output<typeof shape>;
+
+/** One covariate effect of a Specification. */
+export type CovariateEffect = z.output<typeof covariateEffect>;
 
 /** The parameters a structure needs, in their listed order. */
 export function modelParameters(structure: ModelStructure): ModelParameter[] {
@@ -347,3 +351,19 @@ export const modelSpecification = shape.superRefine((spec, ctx) => {
   checkCovariates(spec, needed, ctx);
   checkResidualError(spec, ctx);
 });
+
+/**
+ * The Specification with these covariate effects after its own, checked
+ * again as a whole (an effect a parameter already has of that column is
+ * refused).
+ */
+export function withCovariateEffects(
+  spec: ModelSpecification,
+  effects: readonly CovariateEffect[],
+): ModelSpecification {
+  if (effects.length === 0) return spec;
+  return modelSpecification.parse({
+    ...spec,
+    covariates: [...(spec.covariates ?? []), ...effects],
+  });
+}

@@ -1,5 +1,6 @@
 import type { Tool } from "../tool/index.ts";
 import { compareModels } from "./lib/compare-models.ts";
+import { covariateSearch } from "./lib/covariate-search.ts";
 import { diagnoseModel } from "./lib/diagnose-model.ts";
 import { fitCustomModel } from "./lib/fit-custom-model.ts";
 import { fitModel } from "./lib/fit-model.ts";
@@ -22,6 +23,7 @@ export const builtinTools: readonly Tool[] = [
   diagnoseModel,
   fitCustomModel,
   fitModels,
+  covariateSearch,
   compareModels,
   selectModel,
   simulateRegimen,
@@ -35,6 +37,7 @@ export type { FitModelOutput } from "./lib/fit-model.ts";
 export type { FitCustomModelOutput } from "./lib/fit-custom-model.ts";
 export type { FitModelsOutput } from "./lib/fit-models.ts";
 export type { CompareModelsOutput } from "./lib/compare-models.ts";
+export type { CovariateSearchOutput } from "./lib/covariate-search.ts";
 export type { DiagnoseModelOutput, DiagnosticSummary } from "./lib/diagnose-model.ts";
 export type { SelectModelOutput } from "./lib/select-model.ts";
 export type { SimulateRegimenOutput } from "./lib/simulate-regimen.ts";

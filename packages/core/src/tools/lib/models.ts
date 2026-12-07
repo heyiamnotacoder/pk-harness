@@ -14,7 +14,12 @@ import {
 import type { ProjectReader } from "../../project/index.ts";
 
 /** The Tools that fit Models (D16, D32): a failed Run of one is a failed fit in the Model History. */
-export const FITTING_TOOLS: readonly string[] = ["fit-model", "fit-custom-model", "fit-models"];
+export const FITTING_TOOLS: readonly string[] = [
+  "fit-model",
+  "fit-custom-model",
+  "fit-models",
+  "covariate-search",
+];
 
 /** The Tool that chooses the Current Model. */
 export const SELECTION_TOOL = "select-model";

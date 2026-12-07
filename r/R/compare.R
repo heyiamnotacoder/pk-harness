@@ -37,12 +37,35 @@ likelihood_ratio <- function(first, second, nesting) {
   models <- list(first = first, second = second)
   reduced <- models[[nesting$reduced]]
   full <- models[[setdiff(names(models), nesting$reduced)]]
-  if (is.null(reduced$objectiveFunction) || is.null(full$objectiveFunction)) return(NULL)
-  statistic <- reduced$objectiveFunction - full$objectiveFunction
-  df <- nesting$degreesOfFreedom
+  lr_test(reduced$objectiveFunction, full$objectiveFunction, nesting$degreesOfFreedom)
+}
+
+# The likelihood-ratio test of a reduced Model against the full one, which
+# adds degrees_of_freedom estimated parameters: the statistic is the reduced
+# OFV minus the full OFV (the difference in −2 log-likelihood), and the
+# p-value its upper chi-squared tail. NULL when either OFV is missing.
+lr_test <- function(reduced_ofv, full_ofv, degrees_of_freedom) {
+  if (is.null(reduced_ofv) || is.null(full_ofv)) return(NULL)
+  statistic <- reduced_ofv - full_ofv
   list(
     statistic = statistic,
-    degreesOfFreedom = df,
-    pValue = stats::pchisq(statistic, df = df, lower.tail = FALSE)
+    degreesOfFreedom = degrees_of_freedom,
+    pValue = stats::pchisq(statistic, df = degrees_of_freedom, lower.tail = FALSE)
   )
+}
+
+# Likelihood-ratio tests of several pairs of nested Models at once: one step
+# of a covariate search (covariate-search, D41).
+#
+# params:
+#   tests   a list of {reduced, full, degreesOfFreedom}: the two Models'
+#           objective functions (either may be null) and the parameters the
+#           full one adds.
+#
+# Returns one {statistic, degreesOfFreedom, pValue} per test, in order, or
+# null for a test without both objective functions.
+likelihood_ratio_tests <- function(params) {
+  lapply(params$tests, function(test) {
+    lr_test(test$reduced, test$full, test$degreesOfFreedom)
+  })
 }
