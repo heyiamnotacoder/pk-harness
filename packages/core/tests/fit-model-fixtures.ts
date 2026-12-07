@@ -51,10 +51,11 @@ export interface Population {
   readonly weightOnCl?: number;
   /**
    * Adds AGE (years) and SEX (0 or 1) columns, drawn from a generator of
-   * their own so that the other columns stay as they are without them. SEX
-   * has no effect; AGE changes V by `ageOnV` per year from 40, linearly.
+   * their own so that the other columns stay as they are without them. AGE
+   * changes V by `ageOnV` per year from 40, linearly; SEX 1 multiplies CL by
+   * exp(`sexOnCl`), and has no effect without it.
    */
-  readonly ageAndSex?: { readonly ageOnV: number };
+  readonly ageAndSex?: { readonly ageOnV: number; readonly sexOnCl?: number };
   /** SDs of the log-normal random effects on CL and V. */
   readonly omega: { readonly cl: number; readonly v: number };
   /** Proportional residual error SD. */
@@ -171,7 +172,7 @@ export async function simulate(
       cl:
         typical.cl *
         (wt / 70) ** (population.weightOnCl ?? 0) *
-        Math.exp(population.omega.cl * draw()),
+        Math.exp((covariates?.sexOnCl ?? 0) * sex + population.omega.cl * draw()),
       v: typical.v * ageFactor * Math.exp(population.omega.v * draw()),
     };
     const duration = dur ? `,${String(population.infusion)}` : "";
@@ -208,6 +209,12 @@ export const ORAL_COVARIATES: Population = {
   subjects: 30,
   omega: { cl: 0.15, v: 0.2 },
   ageAndSex: { ageOnV: 0.01 },
+};
+
+/** ORAL_COVARIATES where SEX 1 also raises CL by about 16%: an effect the data barely show. */
+export const ORAL_WEAK_SEX: Population = {
+  ...ORAL_COVARIATES,
+  ageAndSex: { ageOnV: 0.01, sexOnCl: 0.15 },
 };
 
 export const TWO_COMPARTMENT_IV: Population = {

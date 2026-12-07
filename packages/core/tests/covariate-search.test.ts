@@ -18,7 +18,13 @@ import {
   type RunRecord,
   type ToolRunner,
 } from "@pkh/core";
-import { ONE_COMPARTMENT_INFUSION, ORAL_COVARIATES, simulate } from "./fit-model-fixtures.ts";
+import {
+  ONE_COMPARTMENT_INFUSION,
+  ORAL_COVARIATES,
+  ORAL_WEAK_SEX,
+  simulate,
+  type Population,
+} from "./fit-model-fixtures.ts";
 
 const cache = await mkdtemp(join(tmpdir(), "pkh-model-cache-"));
 let runner: ToolRunner;
@@ -43,10 +49,12 @@ const SEX_ON_CL = { parameter: "CL", column: "SEX", form: "categorical", referen
 /** No subject has the reference category 1 of WT, which only R finds out: this fit fails. */
 const FAILING = { parameter: "VC", column: "WT", form: "categorical", reference: 1 };
 
-async function projectWithBase(): Promise<{ project: Project; base: string }> {
+async function projectWithBase(
+  population: Population = ORAL_COVARIATES,
+): Promise<{ project: Project; base: string }> {
   const project = await initProject(await mkdtemp(join(tmpdir(), "pkh-covariates-")));
   const imported = await runner.run(project, "import-dataset", {
-    file: await simulate(ORAL_COVARIATES),
+    file: await simulate(population),
     origin: "simulated",
     units: { TIME: "h", DV: "mg/L", AMT: "mg", WT: "kg", AGE: "year", SEX: "1" },
     route: "extravascular",
@@ -164,16 +172,16 @@ describe.runIf(inject("fitAvailable"))("covariate-search", { timeout: SEARCH_TIM
   });
 
   test("removes effects at a stricter backward level, fitting or reusing the Models without them, and reruns exactly", async () => {
-    // A loose forward level includes SEX too; at 3e-5 backward elimination
-    // removes SEX (from a new fit's comparison) and then AGE, keeping WT.
-    // SEX changes nothing, and from the default initial θ of 0.1 FOCEi ends
-    // its fit 0.17 above its parent's OFV, which no level includes; started
-    // at no effect, the fit lands below its parent's OFV as it should.
+    // SEX has a small effect here, which a loose forward level includes; at
+    // 1e-4 backward elimination removes SEX (from a new fit's comparison) and
+    // then AGE, keeping WT. (A SEX without effect would be included only when
+    // FOCEi happens to end its fit below its parent's OFV: issue #90.)
+    const { project, base } = await projectWithBase(ORAL_WEAK_SEX);
     const run = await runner.run(project, "covariate-search", {
       basedOn: base,
-      effects: [WT_ON_CL, AGE_ON_VC, { ...SEX_ON_CL, initial: 0 }],
+      effects: [WT_ON_CL, AGE_ON_VC, SEX_ON_CL],
       forward: 0.9,
-      backward: 3e-5,
+      backward: 1e-4,
     });
     const output = outputOf(run);
     expect(path(output)).toEqual([
