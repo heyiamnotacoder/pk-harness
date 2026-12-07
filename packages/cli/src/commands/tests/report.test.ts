@@ -21,7 +21,9 @@ function terminal() {
 test("takes an nca Run or a fitted Model", async () => {
   const none = terminal();
   expect(await runCli(["report"], none.io)).toBe(1);
-  expect(none.err()).toMatch(/pkh report takes the id of an nca Run.*or a fitted Model with --model/);
+  expect(none.err()).toMatch(
+    /pkh report takes the id of an nca Run.*or a fitted Model with --model/,
+  );
 
   const both = terminal();
   expect(await runCli(["report", "0002", "--model", "0003"], both.io)).toBe(1);

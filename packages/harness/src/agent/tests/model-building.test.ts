@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { createRunner, initProject, tools, type RunRecord, type ToolRunner } from "@pkh/core";
 import { afterAll, describe, expect, inject, test } from "vitest";
 import { loadPlaybooks } from "../../playbooks/index.ts";
-import { openSession, type SessionEvent } from "../index.ts";
+import { openSession } from "../index.ts";
 import { answering, drain, scriptedConnection } from "./scripted.ts";
 
 const playbookFolder = fileURLToPath(new URL("../../../../../playbooks/", import.meta.url));

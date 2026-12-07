@@ -7,12 +7,7 @@
  */
 import { z } from "zod";
 import { modelReference } from "../../model/index.ts";
-import {
-  fillReport,
-  narrativeSections,
-  renderHtml,
-  renderMarkdown,
-} from "../../report/index.ts";
+import { fillReport, narrativeSections, renderHtml, renderMarkdown } from "../../report/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { ncaReport } from "./nca-report.ts";
 import { populationReport } from "./poppk-report.ts";

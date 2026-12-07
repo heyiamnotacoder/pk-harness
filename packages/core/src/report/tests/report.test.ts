@@ -223,9 +223,9 @@ describe("Agent narrative in a report (D21)", () => {
   });
 
   test("refuses narrative holding a digit, so numbers still come only from Runs", () => {
-    expect(() =>
-      fillReport(withSlots, [run], { discussion: "Clearance was 2.5 L/h." }),
-    ).toThrow(ReportError);
+    expect(() => fillReport(withSlots, [run], { discussion: "Clearance was 2.5 L/h." })).toThrow(
+      ReportError,
+    );
     expect(() => fillReport(withSlots, [run], { discussion: "Clearance was 2.5 L/h." })).toThrow(
       /narrative section discussion holds a digit/i,
     );

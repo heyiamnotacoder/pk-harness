@@ -156,7 +156,9 @@ describe.runIf(inject("rAvailable"))("the NCA report", () => {
     expect(withNarrative).toMatch(
       /Dataset fingerprint: [^\n]*\n\n## Summary\n\n\*Written by the Agent\.\*\n\nExposure was similar across the three subjects\.\n\n## Analysis options/,
     );
-    expect(withNarrative).toMatch(/## Discussion\n\n\*Written by the Agent\.\*\n\n[^\n]+\n\n## Software/);
+    expect(withNarrative).toMatch(
+      /## Discussion\n\n\*Written by the Agent\.\*\n\n[^\n]+\n\n## Software/,
+    );
 
     const misplaced = await runner.run(project, "report", {
       run: nca.id,

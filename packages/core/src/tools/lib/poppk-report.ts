@@ -161,7 +161,7 @@ async function readReportData(
   const history = modelHistoryOf(runs);
   const parents = new Map(history.lines.map((entry) => [entry.node.reference, entry]));
   const path: PopulationReportData["path"][number][] = [];
-  for (let at = parents.get(reference); at !== undefined; ) {
+  for (let at = parents.get(reference); at !== undefined;) {
     const node = at.node;
     const nodeReference = parseModelReference(node.reference);
     path.unshift({ ...locate(recordOf(node.run), nodeReference), node });
@@ -319,7 +319,14 @@ export function populationReportTemplate(
     {
       kind: "paragraph",
       content: line`Every number in this report is filled in from the records of Runs ${joined(
-        [...new Set([...data.path.map((step) => step.record), run, data.diagnosis?.record, data.selection])]
+        [
+          ...new Set([
+            ...data.path.map((step) => step.record),
+            run,
+            data.diagnosis?.record,
+            data.selection,
+          ]),
+        ]
           .filter((record): record is RunRecord => record !== undefined && record !== null)
           .sort((a, b) => Number(a.id) - Number(b.id))
           .map((record) => [ref(record.id, "id")]),
@@ -519,7 +526,9 @@ function customEstimates(output: FitCustomModelOutput, of: Of): TemplateBlock[] 
           p.label === null ? ["–"] : [at("label")],
           [at("estimate")],
           [at("backTransformed")],
-          ...(p.fixed ? [["fixed"], ["–"], ["–"]] : [[at("rse")], [at("ciLower")], [at("ciUpper")]]),
+          ...(p.fixed
+            ? [["fixed"], ["–"], ["–"]]
+            : [[at("rse")], [at("ciLower")], [at("ciUpper")]]),
         ];
       }),
     },
@@ -531,7 +540,11 @@ function customEstimates(output: FitCustomModelOutput, of: Of): TemplateBlock[] 
           header: [["Random effect"], ["Variance (ω²)"], ["Shrinkage (%)"]],
           rows: output.randomEffects.map((effect, index) => {
             const at = (...path: PathStep[]) => of("randomEffects", index, ...path);
-            return [[at("name")], effect.fixed ? line`${at("variance")} (fixed)` : [at("variance")], [at("shrinkage")]];
+            return [
+              [at("name")],
+              effect.fixed ? line`${at("variance")} (fixed)` : [at("variance")],
+              [at("shrinkage")],
+            ];
           }),
         },
     ...correlations(
@@ -562,7 +575,12 @@ function diagnostics({ record, output }: Diagnosis, plots: readonly string[]): T
 
   const residualBlocks: TemplateBlock[] =
     residuals === null
-      ? [{ kind: "paragraph", content: ["No residuals: the fit has no observation above the LLOQ."] }]
+      ? [
+          {
+            kind: "paragraph",
+            content: ["No residuals: the fit has no observation above the LLOQ."],
+          },
+        ]
       : [
           {
             kind: "list",
@@ -584,7 +602,8 @@ function diagnostics({ record, output }: Diagnosis, plots: readonly string[]): T
             kind: "table",
             header: [line`From (${time})`, line`To (${time})`, ["Observations"], ["Mean CWRES"]],
             rows: residuals.time.bins.map((_, index) => {
-              const bin = (...path: PathStep[]) => summary("residuals", "time", "bins", index, ...path);
+              const bin = (...path: PathStep[]) =>
+                summary("residuals", "time", "bins", index, ...path);
               return [[bin("lower")], [bin("upper")], [bin("observations")], [bin("mean")]];
             }),
           },
@@ -674,8 +693,9 @@ function diagnostics({ record, output }: Diagnosis, plots: readonly string[]): T
         ["Observations"],
         ["Share outside"],
         ...(anyBelowLloq ? [["Below LLOQ, observed"], ["Below LLOQ, simulated"]] : []),
-        ...percentiles.map((_, k) =>
-          line`${summary("vpc", "bins", 0, "percentiles", k, "percentile")}th percentile within its CI`,
+        ...percentiles.map(
+          (_, k) =>
+            line`${summary("vpc", "bins", 0, "percentiles", k, "percentile")}th percentile within its CI`,
         ),
       ],
       rows: vpc.bins.map((bin, index) => {
@@ -695,13 +715,11 @@ function diagnostics({ record, output }: Diagnosis, plots: readonly string[]): T
       }),
     },
     { kind: "heading", level: 3, content: ["Plots"] },
-    ...plots.map(
-      (file, index): TemplateBlock => ({
-        kind: "figure",
-        file,
-        caption: [at("plots", index, "title")],
-      }),
-    ),
+    ...plots.map((file, index): TemplateBlock => ({
+      kind: "figure",
+      file,
+      caption: [at("plots", index, "title")],
+    })),
   ];
 }
 
