@@ -1,4 +1,4 @@
-// `pkh report` in process: what it takes, for an nca Run and for a fitted Model.
+// `pkh report` in process: what it takes, for an nca or simulate-regimen Run and for a fitted Model.
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,12 +22,14 @@ test("takes an nca Run or a fitted Model", async () => {
   const none = terminal();
   expect(await runCli(["report"], none.io)).toBe(1);
   expect(none.err()).toMatch(
-    /pkh report takes the id of an nca Run.*or a fitted Model with --model/,
+    /pkh report takes the id of an nca or simulate-regimen Run.*or a fitted Model with --model/,
   );
 
   const both = terminal();
   expect(await runCli(["report", "0002", "--model", "0003"], both.io)).toBe(1);
-  expect(both.err()).toMatch(/Give run \(an nca Run\) or model \(a fitted Model\), not both/);
+  expect(both.err()).toMatch(
+    /Give run \(an nca or simulate-regimen Run\) or model \(a fitted Model\), not both/,
+  );
 
   const stray = terminal();
   expect(await runCli(["report", "0002", "--diagnosis", "0004"], stray.io)).toBe(1);

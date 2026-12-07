@@ -42,7 +42,7 @@ import { readFittedModel } from "./models.ts";
 import { readProjectDataset } from "./project-dataset.ts";
 
 /** The Run's own file holding the concentration bands. */
-const BANDS_FILE = "concentrations.csv";
+export const BANDS_FILE = "concentrations.csv";
 
 const input = z
   .object({
@@ -120,7 +120,8 @@ const engineResult = z.object({
 
 const quantityOut = z.object({ value: z.number(), unit: z.string() });
 
-const output = z.object({
+/** The output of simulate-regimen, as its Run records it. */
+export const simulateRegimenOutput = z.object({
   /** The Model simulated. */
   model: z.object({
     reference: z.string(),
@@ -180,7 +181,7 @@ const output = z.object({
 });
 
 /** The output of the simulate-regimen Tool. */
-export type SimulateRegimenOutput = z.output<typeof output>;
+export type SimulateRegimenOutput = z.output<typeof simulateRegimenOutput>;
 
 const canonical = (unit: string) =>
   parseUnit(unit, { expect: ["mass", "amount", "time", "concentration"] }).symbol;
@@ -434,7 +435,7 @@ export const simulateRegimen = defineTool({
     "Simulate candidate Regimens (dose, interval, number of doses, loading dose, infusion duration) from a fitted Model, by Model reference, with between-subject variability and, on request, parameter uncertainty from the fit's covariance matrix (replicate trials). The population's covariates are resampled from the Dataset's subjects or stated for every covariate the Model uses. For each Regimen and Exposure Target (AUC, Cmax or Cmin within a range; time above a concentration; AUC/MIC, Cmax/MIC, Cmin/MIC or time above the MIC at each of several MICs; over the last dosing interval, the last 24 hours or a stated window; optionally on unbound concentrations) reports the probability of target attainment (with the 5th–95th percentile range across replicates under uncertainty) and the exposure metric's 5th, 25th, 50th, 75th and 95th percentiles. Residual error is not simulated. Every Regimen is simulated with the same subjects. Not for clinical use.",
   version: "0.1.0",
   input,
-  output,
+  output: simulateRegimenOutput,
   async execute(input, { project, r, signal }) {
     const current = await readProjectDataset(project);
     const { dataset, fingerprint } = current;

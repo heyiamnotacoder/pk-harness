@@ -34,7 +34,8 @@ export interface ReportBuild {
   readonly name: string;
   /** Draws or reads the figures; called only once the template has been filled in. */
   readonly figures: () => Promise<ReportFigures>;
-  readonly datasetFingerprint: string;
+  /** The Dataset the report's Runs used; null for a Run that used none. */
+  readonly datasetFingerprint: string | null;
 }
 
 /**

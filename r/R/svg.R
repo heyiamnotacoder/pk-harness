@@ -6,9 +6,11 @@
 # gives the same text for the same data, so a repeated Run changes no plot.
 #
 # A plot is a grid of panels (one row unless `columns` says otherwise) with a
-# note underneath. Each panel is a list of:
+# note underneath, and optionally a legend between them: list(labels,
+# colours), one swatch per label. Each panel is a list of:
 #   title, xlab, ylab  text
 #   log                TRUE for a logarithmic y axis (values must be above 0)
+#   xlog               TRUE for a logarithmic x axis (values must be above 0)
 #   series             a list of list(x, y, colour): points joined by lines;
 #                      optional points = FALSE or line = FALSE leaves either
 #                      out, and dashed = TRUE dashes the line
@@ -22,12 +24,14 @@
 #   identity           optional TRUE: the line y = x, over the axes' common range
 #   empty              text shown instead when there is nothing to draw
 
-# `height` is one row's, note included: a grid of several rows is taller.
-svg_plot <- function(panels, note, panel_width = 480, height = 400, columns = length(panels)) {
+# `height` is one row's, note included: a grid of several rows, or a legend, is taller.
+svg_plot <- function(panels, note, panel_width = 480, height = 400, columns = length(panels), legend = NULL) {
   rows <- ceiling(length(panels) / columns)
   width <- panel_width * columns
   panel_height <- height - 30
-  total_height <- panel_height * rows + 30
+  legend_rows <- svg_legend_rows(legend, width)
+  legend_height <- 22 * length(legend_rows)
+  total_height <- panel_height * rows + legend_height + 30
   body <- unlist(lapply(seq_along(panels), function(k) {
     column <- (k - 1) %% columns
     row <- (k - 1) %/% columns
@@ -45,6 +49,7 @@ svg_plot <- function(panels, note, panel_width = 480, height = 400, columns = le
       ),
       sprintf('<rect width="%d" height="%d" fill="white"/>', width, total_height),
       body,
+      svg_legend(legend, legend_rows, top = panel_height * rows),
       svg_text(width / 2, total_height - 12, note, size = 12, colour = "#4d4d4d"),
       "</svg>"
     ),
@@ -81,7 +86,7 @@ svg_panel <- function(panel, left, width, height, top = 0) {
     xs <- range(c(0, xs, ys))
     ys <- xs
   }
-  x_scale <- svg_scale(range(xs), c(area$left, area$right), log = FALSE)
+  x_scale <- svg_scale(range(xs), c(area$left, area$right), log = isTRUE(panel$xlog))
   y_scale <- svg_scale(range(if (log) ys else c(0, ys)), c(area$bottom, area$top), log = log)
   c(
     frame,
@@ -205,6 +210,39 @@ svg_bars <- function(bars, x_scale, y_scale) {
       num(x[i] - 4), num(lower[i]), num(x[i] + 4),
       num(x[i] - 4), num(upper[i]), num(x[i] + 4),
       bars$colour
+    )
+  }))
+}
+
+# A legend's entries split into rows that fit the plot's width, by an
+# estimated width of each entry: its swatch and about seven pixels a character.
+svg_legend_rows <- function(legend, width) {
+  if (is.null(legend)) return(list())
+  widths <- 30 + 7 * nchar(legend$labels)
+  rows <- list()
+  current <- integer(0)
+  for (k in seq_along(widths)) {
+    if (length(current) > 0L && sum(widths[c(current, k)]) > width - 40) {
+      rows[[length(rows) + 1L]] <- current
+      current <- integer(0)
+    }
+    current <- c(current, k)
+  }
+  c(rows, list(current))
+}
+
+svg_legend <- function(legend, rows, top) {
+  if (is.null(legend)) return(NULL)
+  unlist(lapply(seq_along(rows), function(r) {
+    entries <- rows[[r]]
+    y <- top + 22 * (r - 1) + 14
+    x <- 20 + cumsum(c(0, head(30 + 7 * nchar(legend$labels[entries]), -1)))
+    c(
+      sprintf(
+        '<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="3"/>',
+        num(x), num(y - 4), num(x + 20), num(y - 4), legend$colours[entries]
+      ),
+      svg_text(x + 25, y, legend$labels[entries], size = 12, anchor = "start")
     )
   }))
 }

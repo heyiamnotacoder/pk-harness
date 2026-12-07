@@ -292,10 +292,9 @@ export function ncaReportTemplate(
  * Dataset has since been replaced, since its plots are drawn from the Dataset.
  */
 export async function ncaReport(
-  runId: string,
+  source: RunRecord,
   { project, r, signal }: ToolContext,
 ): Promise<ReportBuild> {
-  const source = await project.readRun(runId);
   const tool = source.tool.name;
   if (tool !== "nca") {
     // A fitted Model is reported by its reference: a fit's Run id, or one of its Candidate Models.
@@ -304,7 +303,7 @@ export async function ncaReport(
         source.id)
       : null;
     throw new Error(
-      `Run ${source.id} is ${article(tool)} ${tool} Run, not an nca Run${example === null ? "." : `: report a fitted Model with model, such as ${example}.`}`,
+      `Run ${source.id} is ${article(tool)} ${tool} Run, not an nca or simulate-regimen Run${example === null ? "." : `: report a fitted Model with model, such as ${example}.`}`,
     );
   }
   if (source.status !== "succeeded") {

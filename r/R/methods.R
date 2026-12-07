@@ -14,6 +14,7 @@ engine_methods <- list(
   compare_models = function(params) compare_models(params),
   likelihood_ratio_tests = function(params) likelihood_ratio_tests(params),
   simulate_regimen = function(params) simulate_regimen(params),
+  simulation_plots = function(params) simulation_plots(params),
   # The standalone R script that reproduces earlier calls (script.R).
   script = function(params) standalone_script(params)
 )
