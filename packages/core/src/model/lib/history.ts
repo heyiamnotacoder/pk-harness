@@ -138,7 +138,7 @@ function drafts(record: RunRecord, options: ModelHistoryOptions): Draft[] {
     fittedModel: null,
     specification: null,
     error: candidate.error,
-    basedOn: inputReference(record, "basedOn"),
+    basedOn: candidate.basedOn ?? inputReference(record, "basedOn"),
   }));
   // Candidate Models keep the order their Run listed them in.
   const listed = candidateNames(record);

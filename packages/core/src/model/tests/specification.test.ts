@@ -4,8 +4,10 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import {
+  covariateEffect,
   modelParameters,
   modelSpecification,
+  withCovariateEffects,
   type ModelSpecification,
   type ModelStructure,
 } from "../index.ts";
@@ -170,5 +172,31 @@ describe("a Model Specification", () => {
       "format: Invalid input: expected 1",
       ': Unrecognized key: "bioavailability"',
     ]);
+  });
+});
+
+describe("covariate effects on their own", () => {
+  const BASE = modelSpecification.parse(variant({ covariates: undefined }));
+
+  test("are written as a Specification writes them", () => {
+    expect(covariateEffect.parse({ parameter: "CL", column: "WT", form: "power" })).toEqual({
+      parameter: "CL",
+      column: "WT",
+      form: "power",
+    });
+    expect(covariateEffect.safeParse({ parameter: "CL", column: "WT" }).success).toBe(false);
+  });
+
+  test("are added to a Specification after its own, which is checked again", () => {
+    const wt = { parameter: "CL", column: "WT", form: "power" } as const;
+    const age = { parameter: "VC", column: "AGE", form: "linear", reference: 40 } as const;
+    expect(withCovariateEffects(withCovariateEffects(BASE, [wt]), [age]).covariates).toEqual([
+      wt,
+      age,
+    ]);
+    expect(withCovariateEffects(BASE, []).covariates).toBeUndefined();
+    expect(() => withCovariateEffects(withCovariateEffects(BASE, [wt]), [wt])).toThrow(
+      /CL already has an effect of WT/,
+    );
   });
 });

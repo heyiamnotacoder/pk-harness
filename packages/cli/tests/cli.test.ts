@@ -5,7 +5,7 @@ import { access, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { pkhVersion } from "@pkh/core";
+import { openProject, pkhVersion } from "@pkh/core";
 import { fileCredentialStore } from "@pkh/harness";
 import { describe, expect, inject, test } from "vitest";
 
@@ -245,7 +245,44 @@ describe.runIf(inject("fitAvailable"))("pkh fit", () => {
       code: 0,
       stdout: "Run 0002 fit-model reproduced exactly: the same status, output and files.\n",
     });
+
+    // pkh covariates runs covariate-search with the Tool's input and prints each step.
+    const search = await pkh(
+      dir,
+      "covariates",
+      "0002",
+      "--effect",
+      "CL~WT:power",
+      "--time-limit",
+      "10",
+    );
+    expect(search.stderr).toBe("");
+    expect(search.stdout).toMatch(/^Run 0003 covariate-search: Covariate search from 0002: /);
+    expect(search.stdout).toMatch(/\nForward step 1 from 0002:\n/);
+    expect(search.stdout).toMatch(/\nCL~WT\s+0003\/f1-cl-wt\s/);
+    expect(search.stdout).toMatch(/\nSelected: 0003\/f1-cl-wt|\nSelected: 0002,/);
+    const recorded = await (await openProject(dir)).readRun("0003");
+    expect(recorded.input).toEqual({
+      basedOn: "0002",
+      effects: [{ parameter: "CL", column: "WT", form: "power" }],
+      forward: 0.05,
+      backward: 0.01,
+      timeLimitMinutes: 10,
+    });
   }, 180_000);
+});
+
+test("pkh covariates refuses effects it cannot read before running anything", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pkh-cli-covariates-"));
+  expect((await pkh(dir, "covariates", "0002")).stderr).toMatch(
+    /^pkh covariates takes the base Model and the effects to test/,
+  );
+  expect((await pkh(dir, "covariates", "0002", "--effect", "CL-WT")).stderr).toMatch(
+    /^--effect takes PARAMETER~COLUMN:FORM\[@REFERENCE\], such as --effect CL~WT:power/,
+  );
+  expect(
+    (await pkh(dir, "covariates", "0002", "--effect", "CL~SEX:categorical@zero")).stderr,
+  ).toMatch(/^--effect takes a reference value or median after @; got "zero"/);
 });
 
 test("pkh import previews de-identification and writes nothing until every decision is made and confirmed", async () => {

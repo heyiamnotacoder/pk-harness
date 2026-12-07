@@ -13,6 +13,7 @@ import {
 } from "@pkh/core";
 import { ProviderError, TranscriptError } from "@pkh/harness";
 import { chat } from "./chat.ts";
+import { parseCovariateOptions } from "./covariate-options.ts";
 import { parseDiagnoseOptions } from "./diagnose-options.ts";
 import { doctor } from "./doctor.ts";
 import { parseFitOptions } from "./fit-options.ts";
@@ -118,6 +119,18 @@ Commands:
   models                 Show the Model History: each fitted Model (and failed fit) under the
                          Model it was derived from, with its OFV, AIC, BIC and number of
                          estimated parameters; * marks the Current Model.
+  covariates <model>     Stepwise covariate search from a fitted base Model: forward inclusion
+                         adds the effect with the lowest likelihood-ratio p-value while it is
+                         below 0.05, then backward elimination removes the effect whose removal
+                         has the highest p-value while it is at least 0.01. Each step's Models
+                         are fitted in parallel as the base Model was (estimation, BLQ
+                         handling, infusion duration); every Model is in
+                         \`pkh models\` as <run>/<name>. Does not change the Current Model.
+      --effect <PARAM~COLUMN:FORM[@REF]>  An effect to test, such as CL~WT:power,
+                           VC~AGE:linear@40 or CL~SEX:categorical@0; repeat for each.
+      --forward <p>        Forward inclusion level (default 0.05).
+      --backward <p>       Backward elimination level (default 0.01).
+      --time-limit <min>   Stop the search after this many minutes (default 240).
   compare <A> <B>        Compare two Models, such as \`pkh compare 0004 0007\`: the change in
                          OFV, AIC, BIC and estimated parameters, and the likelihood-ratio
                          test when B is A plus covariate effects (or the other way round).
@@ -189,6 +202,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await listRuns(rest, io);
       case "models":
         return await listModels(rest, io);
+      case "covariates":
+        return await runTool("covariate-search", parseCovariateOptions(rest), io);
       case "compare":
         return await compareModels(rest, io);
       case "select":

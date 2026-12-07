@@ -161,6 +161,8 @@ describe.runIf(inject("fitAvailable"))(
         {
           reference: { run: run.id, candidate: "bad-reference" },
           error: expect.stringMatching(/reference category/) as string,
+          // Its Run's input says what it was based on.
+          basedOn: null,
         },
       ]);
       expect(() => findFittedModel(record, parseModelReference(`${run.id}/bad-reference`))).toThrow(
