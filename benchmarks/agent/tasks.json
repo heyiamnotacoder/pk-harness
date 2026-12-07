@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "tasks": [
     {
       "id": "analytical-oral",
@@ -410,6 +410,324 @@
             "source": "NonCompart 0.8.5's closed form, benchmarks/reference/noncompart-blq-extravascular-linear.csv"
           }
         ]
+      }
+    },
+    {
+      "id": "theophylline-model",
+      "description": "Model building on a public Dataset (validation arm 3, second part): the Agent follows the model-building Playbook from the Dataset Profile and NCA to a chosen Current Model, which is compared with nlmixr2's published Model of the same data.",
+      "dataset": {
+        "file": "../datasets/theophylline.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg",
+          "WT": "kg"
+        },
+        "route": "extravascular"
+      },
+      "prompt": "This Dataset is the theophylline study: each subject took a single oral dose. Build a Population PK Model of it, the way an expert would, and make the Model you choose the Current Model.",
+      "expected": {
+        "calls": [
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "model-building"
+            }
+          },
+          {
+            "name": "profile-dataset",
+            "input": {}
+          },
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "nca"
+            },
+            "required": false
+          },
+          {
+            "name": "nca",
+            "input": {}
+          },
+          {
+            "name": "fit-model",
+            "input": {
+              "model": {
+                "format": 1,
+                "label": "base",
+                "structure": {
+                  "compartments": 1,
+                  "absorption": "first-order",
+                  "elimination": "linear"
+                },
+                "parameters": {
+                  "CL": {
+                    "variability": {}
+                  },
+                  "VC": {
+                    "variability": {}
+                  },
+                  "KA": {}
+                },
+                "residualError": {
+                  "type": "proportional"
+                }
+              }
+            },
+            "required": false
+          },
+          {
+            "name": "diagnose-model",
+            "input": {
+              "model": "0004",
+              "vpc": {
+                "simulations": 100
+              }
+            }
+          },
+          {
+            "name": "fit-model",
+            "input": {
+              "model": {
+                "format": 1,
+                "label": "between-subject variability on KA, additive error",
+                "structure": {
+                  "compartments": 1,
+                  "absorption": "first-order",
+                  "elimination": "linear"
+                },
+                "parameters": {
+                  "CL": {
+                    "variability": {}
+                  },
+                  "VC": {
+                    "variability": {}
+                  },
+                  "KA": {
+                    "variability": {}
+                  }
+                },
+                "residualError": {
+                  "type": "additive"
+                }
+              },
+              "basedOn": "0004"
+            },
+            "required": false
+          },
+          {
+            "name": "compare-models",
+            "input": {
+              "first": "0004",
+              "second": "0006"
+            }
+          },
+          {
+            "name": "select-model",
+            "input": {
+              "model": "0006",
+              "reason": "Between-subject variability on KA and an additive residual error, as in nlmixr2's published Model of these data."
+            }
+          }
+        ],
+        "results": [],
+        "model": {
+          "source": "nlmixr2's one-compartment Model of the same data (theo_sd, which is datasets::Theoph with each dose in mg) in the nlmixr2est README, https://nlmixr2.github.io/nlmixr2est/ (read 2026-12-07): first-order absorption, linear elimination, between-subject variability on Ka, Cl and V, additive residual error; fitted by SAEM, Ka 1.59 /h, Cl 2.74 L/h, V 31.7 L. pk-harness's FOCEi fit of that Model gives 1.58 /h, 2.75 L/h and 31.8 L. Ka's tolerance is wider since the published 95% CI spans 1.09 to 2.33 /h.",
+          "structure": {
+            "compartments": 1,
+            "absorption": "first-order",
+            "elimination": "linear"
+          },
+          "variability": ["CL", "KA", "VC"],
+          "covariates": [],
+          "residualError": "additive",
+          "estimates": [
+            {
+              "parameter": "CL",
+              "value": 2.74,
+              "unit": "L/h",
+              "relativeTolerance": 0.1
+            },
+            {
+              "parameter": "VC",
+              "value": 31.7,
+              "unit": "L",
+              "relativeTolerance": 0.1
+            },
+            {
+              "parameter": "KA",
+              "value": 1.59,
+              "unit": "1/h",
+              "relativeTolerance": 0.25
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "simulated-weight-model",
+      "description": "Model building with a covariate (validation arm 3, second part): simulated data with a known effect of body weight on clearance. The Agent's Current Model is compared with the Model the data were simulated from.",
+      "dataset": {
+        "file": "../datasets/simulated-weight.csv",
+        "origin": "simulated",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg",
+          "WT": "kg"
+        },
+        "route": "extravascular"
+      },
+      "prompt": "This simulated Dataset is a study of 40 subjects who each took a single 500 mg oral dose; their body weights are recorded. Build a Population PK Model of it, the way an expert would, including the covariates the data support, and make the Model you choose the Current Model.",
+      "expected": {
+        "calls": [
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "model-building"
+            }
+          },
+          {
+            "name": "profile-dataset",
+            "input": {}
+          },
+          {
+            "name": "read_playbook",
+            "input": {
+              "name": "nca"
+            },
+            "required": false
+          },
+          {
+            "name": "nca",
+            "input": {}
+          },
+          {
+            "name": "fit-model",
+            "input": {
+              "model": {
+                "format": 1,
+                "label": "base",
+                "structure": {
+                  "compartments": 1,
+                  "absorption": "first-order",
+                  "elimination": "linear"
+                },
+                "parameters": {
+                  "CL": {
+                    "variability": {}
+                  },
+                  "VC": {
+                    "variability": {}
+                  },
+                  "KA": {}
+                },
+                "residualError": {
+                  "type": "proportional"
+                }
+              }
+            },
+            "required": false
+          },
+          {
+            "name": "diagnose-model",
+            "input": {
+              "model": "0004",
+              "vpc": {
+                "simulations": 100
+              }
+            }
+          },
+          {
+            "name": "fit-model",
+            "input": {
+              "model": {
+                "format": 1,
+                "label": "weight on clearance",
+                "structure": {
+                  "compartments": 1,
+                  "absorption": "first-order",
+                  "elimination": "linear"
+                },
+                "parameters": {
+                  "CL": {
+                    "variability": {}
+                  },
+                  "VC": {
+                    "variability": {}
+                  },
+                  "KA": {}
+                },
+                "covariates": [
+                  {
+                    "parameter": "CL",
+                    "column": "WT",
+                    "form": "power",
+                    "reference": 70
+                  }
+                ],
+                "residualError": {
+                  "type": "proportional"
+                }
+              },
+              "basedOn": "0004"
+            },
+            "required": false
+          },
+          {
+            "name": "compare-models",
+            "input": {
+              "first": "0004",
+              "second": "0006"
+            }
+          },
+          {
+            "name": "select-model",
+            "input": {
+              "model": "0006",
+              "reason": "Body weight on clearance improves the fit significantly and is physiologically plausible."
+            }
+          }
+        ],
+        "results": [],
+        "model": {
+          "source": "The Model the Dataset was simulated from (../datasets/make-simulated-weight.R): one compartment, first-order absorption, linear elimination, CL 4 L/h × (WT/70)^0.75 with between-subject variability, V 40 L with between-subject variability, ka 1 /h without, 10% proportional residual error. Tolerances allow for the estimation error of 40 subjects; pk-harness's FOCEi fit gives CL 4.29 L/h, V 41.2 L and ka 1.03 /h.",
+          "structure": {
+            "compartments": 1,
+            "absorption": "first-order",
+            "elimination": "linear"
+          },
+          "variability": ["CL", "VC"],
+          "covariates": [
+            {
+              "parameter": "CL",
+              "column": "WT",
+              "form": "power"
+            }
+          ],
+          "residualError": "proportional",
+          "estimates": [
+            {
+              "parameter": "CL",
+              "value": 4,
+              "unit": "L/h",
+              "relativeTolerance": 0.15
+            },
+            {
+              "parameter": "VC",
+              "value": 40,
+              "unit": "L",
+              "relativeTolerance": 0.15
+            },
+            {
+              "parameter": "KA",
+              "value": 1,
+              "unit": "1/h",
+              "relativeTolerance": 0.15
+            }
+          ]
+        }
       }
     }
   ]

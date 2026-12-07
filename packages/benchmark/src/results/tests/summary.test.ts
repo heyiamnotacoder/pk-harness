@@ -46,6 +46,7 @@ function repetition(overrides: Partial<Repetition>): Repetition {
     cost: 0.002,
     passed: true,
     project: null,
+    model: null,
     ...overrides,
   };
 }
@@ -198,6 +199,95 @@ describe("summarize", () => {
     expect(markdown).toContain("system prompt 1.0.0");
     expect(markdown).toContain("nca 1.1.0");
     expect(markdown).toContain("Answered by: lm-a-2026.");
+  });
+});
+
+describe("Model-building tasks", () => {
+  const aspect = (
+    name: string,
+    expected: string | number,
+    actual: string | number | null,
+    passed: boolean,
+  ) => ({
+    name,
+    expected,
+    actual,
+    relativeTolerance: typeof expected === "number" ? 0.15 : null,
+    passed,
+  });
+  const final = (structure: string, cl: number): Repetition["model"] => {
+    const aspects = [
+      aspect("Structure", "1 compartment", structure, structure === "1 compartment"),
+      aspect("CL (L/h)", 4, cl, true),
+    ];
+    return { reference: "0006", aspects, passed: aspects.every((a) => a.passed) };
+  };
+  const building = (index: number, mode: "strict" | "open", model: Repetition["model"]) =>
+    repetition({ task: "weight", index, mode, results: [], model, passed: model?.passed ?? false });
+  const files = [
+    results("lm-a", [
+      repetition({}),
+      building(1, "strict", final("1 compartment", 4.3)),
+      building(2, "strict", final("2 compartments", 4.1)),
+      building(1, "open", {
+        reference: null,
+        aspects: [aspect("Structure", "1 compartment", null, false)],
+        passed: false,
+      }),
+    ]),
+  ];
+
+  test("how often the final Model matches the expert's, per language model and mode, and each aspect", () => {
+    const { groups } = summarize(files);
+    const strict = groups.find((g) => g.mode === "strict");
+    expect(strict).toMatchObject({ repetitions: 3, modelChecked: 2, modelMatched: 1 });
+    expect(groups.find((g) => g.mode === "open")).toMatchObject({
+      modelChecked: 1,
+      modelMatched: 0,
+    });
+
+    const weight = strict?.tasks.find((t) => t.task === "weight");
+    expect(weight).toMatchObject({ modelChecked: 2, modelMatched: 1, results: [] });
+    expect(weight?.model).toEqual([
+      {
+        name: "Structure",
+        expected: "1 compartment",
+        passed: 1,
+        missing: 0,
+        distinct: 2,
+        min: null,
+        max: null,
+      },
+      { name: "CL (L/h)", expected: 4, passed: 2, missing: 0, distinct: 2, min: 4.1, max: 4.3 },
+    ]);
+    // An NCA task has no final Model to check.
+    expect(strict?.tasks.find((t) => t.task === "oral")).toMatchObject({
+      modelChecked: 0,
+      model: [],
+    });
+  });
+
+  test("the Markdown summary has the final Model matches and each aspect", () => {
+    const markdown = summaryMarkdown(files);
+    expect(markdown).toContain("| anthropic | lm-a | strict | 1.0.0 | 2/3 | 1/2 |");
+    expect(markdown).toContain("| anthropic | lm-a | open | 1.0.0 | 0/1 | 0/1 |");
+    expect(markdown).toContain("| anthropic | lm-a | strict | 1.0.0 | oral | 1/1 | n/a |");
+    expect(markdown).toContain(
+      "| anthropic | lm-a | strict | 1.0.0 | weight | CL (L/h) | 4 | 2/2 | 0 | 2 | 4.1 – 4.3 |",
+    );
+  });
+
+  test("a results file written before Model-building tasks reads as having no final Models", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "pkh-results-"));
+    const old = results("lm-a", [repetition({})]);
+    // JSON leaves out a key whose value is undefined.
+    const withoutModel = { ...old.repetitions[0], model: undefined };
+    await writeFile(
+      join(folder, "old.json"),
+      JSON.stringify({ ...old, repetitions: [withoutModel] }),
+    );
+    const [read] = await readResults(folder);
+    expect(read?.repetitions[0]?.model).toBeNull();
   });
 });
 

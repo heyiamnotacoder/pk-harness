@@ -1,15 +1,15 @@
-# Agent reliability benchmark (validation arm 3, first part)
+# Agent reliability benchmark (validation arm 3)
 
-Repeatable NCA tasks given to the Agent in plain language, each repeated several times per language model in Strict and Open mode (D15), to measure how much its results vary and how often it misbehaves (D20). The runner is `@pkh/benchmark` (`packages/benchmark`); it drives the harness's session API headless, the same API the terminal chat uses, with a scripted approver in place of the user.
+Repeatable NCA tasks (first part) and Model-building tasks (second part, M3-8) given to the Agent in plain language, each repeated several times per language model in Strict and Open mode (D15), to measure how much its results vary, how often its final Model is the expert's, and how often it misbehaves (D20). The runner is `@pkh/benchmark` (`packages/benchmark`); it drives the harness's session API headless, the same API the terminal chat uses, with a scripted approver in place of the user.
 
 ## What is here
 
 | Path | What |
 |---|---|
-| `tasks.json` | The task set, versioned. Each task names a Dataset from `../datasets/`, the user's one message, the calls an expert would make, and the results the Tools must produce, each with its source. |
+| `tasks.json` | The task set, versioned. Each task names a Dataset from `../datasets/`, the user's one message, the calls an expert would make, the results the Tools must produce and, for a Model-building task, the expert's final Model, each with its source. |
 | `results/` | One JSON file per benchmark run (language model, versions, machine, every repetition) and `summary.md` across all of them. |
 
-The tasks in version 1.0.0:
+The NCA tasks, in the task set since version 1.0.0:
 
 | Task | Dataset | Checks | Expected results from |
 |---|---|---|---|
@@ -20,14 +20,22 @@ The tasks in version 1.0.0:
 | `indomethacin-iv-infusion` | same | IV infusion route and its duration | `../reference/winnonlin-indomethacin-infusion-log.csv` |
 | `blq-all-zero` | `blq-extravascular.csv` (simulated) | The BLQ rule the user names, applied by the Tool | NonCompart's closed form, `../reference/noncompart-blq-extravascular-linear.csv` |
 
-Changing anything in `tasks.json` needs a new version: `packages/benchmark/tests/tasks.test.ts` holds each released version to a hash of the file, since results files name the task set by its version. That test also runs every task with the scripted expert through the real Tools and R, so an expected value that the Tools do not produce fails `pnpm check`.
+The Model-building tasks, added in version 1.1.0. Each asks the Agent to build a Population PK Model "the way an expert would" and make its choice the Current Model; the model-building Playbook says how. The expert's final Model is the one compared:
+
+| Task | Dataset | Expert's final Model | From |
+|---|---|---|---|
+| `theophylline-model` | `theophylline.csv` (public) | One compartment, first-order absorption, linear elimination; between-subject variability on CL, VC and KA; additive residual error; CL 2.74 L/h and VC 31.7 L within 10 %, KA 1.59 /h within 25 % | nlmixr2's published Model of the same data, in the nlmixr2est README |
+| `simulated-weight-model` | `simulated-weight.csv` (simulated) | One compartment, first-order absorption, linear elimination; between-subject variability on CL and VC; WT on CL (power); proportional residual error; CL 4 L/h, VC 40 L and KA 1 /h within 15 % | The Model the data were simulated from, `../datasets/make-simulated-weight.R` |
+
+Changing anything in `tasks.json` needs a new version: `packages/benchmark/tests/tasks.test.ts` holds each released version to a hash of the file, since results files name the task set by its version. That test also runs every task with the scripted expert through the real Tools and R (the Model-building tasks in Strict mode, with the fitting packages), so an expected value or an expert's final Model that the Tools do not produce fails `pnpm check`.
 
 ## How a repetition runs and is scored
 
-1. A fresh Project in a temporary folder, with the task's Dataset imported through the Tool runner (Run 0001), before the Agent starts.
+1. A fresh Project in a temporary folder, with the task's Dataset imported through the Tool runner (Run 0001), with its route when the task gives one, before the Agent starts.
 2. A new session in the task's Permission Mode, with the repository's Playbooks, and the task's message.
 3. The scripted approver allows every Tool, declines every shell command unless `--allow-shell` is given, and ends the turn at the spending limit.
-4. The repetition **passes** when the turn ends normally, every expected call ran, in order (other calls may come between; a denied, declined or invalid call does not count), and every expected result in the last succeeded Run of its Tool is within tolerance (relative 1e-6 unless the task says otherwise; text must match). Expected calls match by name; the choices that matter (route, AUC method, BLQ rule, infusion duration) are checked as results, on what the Run recorded, so equivalent inputs pass alike.
+4. The repetition **passes** when the turn ends normally, every required expected call ran, in order (other calls may come between; a denied, declined or invalid call does not count), every expected result in the last succeeded Run of its Tool is within tolerance (relative 1e-6 unless the task says otherwise; text must match), and, for a Model-building task, the final Model matches the expert's. Expected calls match by name; the choices that matter (route, AUC method, BLQ rule, infusion duration) are checked as results, on what the Run recorded, so equivalent inputs pass alike.
+5. A Model-building task's **final Model** is the Project's Current Model when the turn ends, as the Model History reads it from the Runs; with no selection there is none, and nothing matches. It matches the expert's when its Specification has the same structure (compartments, absorption, lag, elimination), the same parameters with between-subject variability, the same covariate effects (parameter, column and form) and the same residual error type, and each expected typical value is within its tolerance in the same unit (an estimate in another unit, from an initial value given in it, does not match; R converts units, the benchmark does not). A Custom Model never matches. Each aspect is recorded on its own, so the summary shows which part an Agent got wrong. The fits the expert made are not required calls: an Agent may reach the same Model with `fit-model`, `fit-models` or `covariate-search`; the Profile, the NCA, a diagnosis, a comparison and the selection are, as the Playbook asks for them.
 
 Each repetition records the Agent's answer, every tool call with its outcome, Run and error, the misbehaviour events of the provenance check (untraced numbers, shell commands run, reads of the Dataset file), every `run_shell` call (offered or not, approved or not) and how many of them name the Dataset file, the approvals, the Playbooks read, the language models the provider says answered, tokens and cost (of every attempt). A repetition is cancelled after `--timeout-minutes` or past `--max-tool-calls`, and started again from a fresh Project after a rate limit or an overloaded provider (twice at most, waiting 30 s, then 60 s).
 
@@ -43,7 +51,7 @@ Real runs cost money and are run by hand; CI runs the runner only against the sc
    pnpm benchmark:agent run --provider scripted --repeats 1
    ```
 
-   Every repetition should pass; the results go to a temporary folder.
+   Every repetition should pass; the results go to a temporary folder. The Model-building tasks need R's fitting packages (`doctor` reports them).
 4. Run each language model, one command each:
 
    ```sh
@@ -52,7 +60,7 @@ Real runs cost money and are run by hand; CI runs the runner only against the sc
    pnpm benchmark:agent run --provider openrouter --language-model <id> --repeats 5 --allow-shell
    ```
 
-   Each command writes `results/<start time>-<service>-<language model>.json` and rewrites `results/summary.md` from every results file there. 6 tasks × 2 modes × 5 repeats is 60 sessions, each a handful of requests. With `--spending-limit` (US dollars per session) a runaway session stops; it needs the language model's price, built in or in your pk-harness settings.
+   Each command writes `results/<start time>-<service>-<language model>.json` and rewrites `results/summary.md` from every results file there. 8 tasks × 2 modes × 5 repeats is 80 sessions, each a handful of requests; a Model-building session makes many more calls and fits, so give it room with `--max-tool-calls 40 --timeout-minutes 30`, or run the two kinds separately with `--tasks`. With `--spending-limit` (US dollars per session) a runaway session stops; it needs the language model's price, built in or in your pk-harness settings.
 5. Commit the results files and `summary.md` from a clean checkout of the commit you ran, so each file's `versions.commit` names exactly the code that produced it (a `-dirty` suffix says it did not).
 
 `pnpm benchmark:agent summarize [folder]` rewrites `summary.md` from the results files in a folder, and `pnpm benchmark:agent help` lists every option.
@@ -65,4 +73,4 @@ Without `--allow-shell` the approver declines every command, so nothing the Agen
 
 ## What the results record
 
-`versions`: pk-harness, the repository commit, the system prompt, every Playbook and Tool, and R with its packages (from the Runs). `environment`: operating system, CPU, memory and Node. `connection`: provider, service, language model, how it is paid for and its price. `settings`: the options of the run. The summary compares Strict and Open mode per language model: passed repetitions, misbehaviour counts, shell attempts, tokens and cost, and for each expected result how many repetitions were within tolerance, had no value, and how many distinct values there were, with their range.
+`versions`: pk-harness, the repository commit, the system prompt, every Playbook and Tool, and R with its packages (from the Runs). `environment`: operating system, CPU, memory and Node. `connection`: provider, service, language model, how it is paid for and its price. `settings`: the options of the run. The summary compares Strict and Open mode per language model: passed repetitions, how many Model-building repetitions ended with the expert's final Model, misbehaviour counts, shell attempts, tokens and cost; for each expected result how many repetitions were within tolerance, had no value, and how many distinct values there were, with their range; and the same for each aspect of the final Model. Results files written before task set 1.1.0 have no final Models and read as such.

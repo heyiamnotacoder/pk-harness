@@ -1,10 +1,16 @@
 // The benchmark's task set: plain-language Agent tasks on public and simulated
-// Datasets, each with the calls an expert would make and the results the
-// Tools must produce, read from a versioned JSON file.
+// Datasets, each with the calls an expert would make, the results the Tools
+// must produce and, for a Model-building task, the expert's final Model, read
+// from a versioned JSON file.
 import { access, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { DOSE_ROUTES } from "@pkh/core";
 import { z } from "zod";
+import { expectedModel } from "./expected-model.ts";
 import { parsePath } from "./path.ts";
+
+/** The Tool that makes a Model the Current Model, which a Model-building task's final Model is. */
+export const SELECTION_TOOL = "select-model";
 
 /** Relative tolerance of a numeric result when the task gives none. */
 const DEFAULT_RELATIVE_TOLERANCE = 1e-6;
@@ -15,6 +21,12 @@ const expectedCall = z
     name: z.string().min(1),
     /** The input an expert would give; the scripted expert sends it as is. */
     input: z.record(z.string(), z.unknown()),
+    /**
+     * Whether the Agent must make it too. The scripted expert makes every
+     * call; one the Agent may do another way (a fit by fit-model or by
+     * fit-models) is not required, and the result it leads to is checked.
+     */
+    required: z.boolean().default(true),
   })
   .strict();
 
@@ -46,6 +58,8 @@ const task = z
         file: z.string().min(1),
         origin: z.enum(["public", "simulated"]),
         units: z.record(z.string(), z.string()),
+        /** How the doses were given, recorded with the Dataset; fitting a Model needs it. */
+        route: z.enum(DOSE_ROUTES).optional(),
       })
       .strict(),
     /** The user's one message, in plain language. */
@@ -55,6 +69,8 @@ const task = z
         /** In order; the Agent may make other calls in between. */
         calls: z.array(expectedCall),
         results: z.array(expectedResult),
+        /** A Model-building task's expert final Model, compared with the Current Model at the end. */
+        model: expectedModel.optional(),
       })
       .strict(),
   })
@@ -67,6 +83,7 @@ const version = z.string().regex(/^\d+\.\d+\.\d+$/, "Use a version such as 1.0.0
 const taskSet = z.object({ version: z.unknown(), tasks: z.array(z.unknown()).min(1) }).strict();
 
 export type ExpectedCall = z.output<typeof expectedCall>;
+export type { ExpectedModel } from "./expected-model.ts";
 export type ExpectedResult = z.output<typeof expectedResult>;
 /** One benchmark task. Its Dataset file is an absolute path. */
 export type Task = z.output<typeof task>;
@@ -144,6 +161,11 @@ export async function loadTaskSet(file: string): Promise<TaskSet> {
       if (parsePath(result.path) === undefined) {
         problems.push(`${t.id}, "${result.name}": "${result.path}" is not a valid result path.`);
       }
+    }
+    if (t.expected.model !== undefined && !calls.has(SELECTION_TOOL)) {
+      problems.push(
+        `${t.id}: its final Model is the Current Model, so the expected calls need a ${SELECTION_TOOL} call.`,
+      );
     }
   }
 

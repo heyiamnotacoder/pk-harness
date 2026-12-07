@@ -1,0 +1,116 @@
+// Scoring a Model-building repetition: the final Model (the Current Model at
+// the end) against the expert's, aspect by aspect, so the summary can say
+// which part of the Model an Agent got wrong.
+import { describe, expect, test } from "vitest";
+import type { ExpectedModel } from "../../tasks/index.ts";
+import { checkModel, type FinalModel } from "../index.ts";
+
+const expert: ExpectedModel = {
+  source: "The Model the Dataset was simulated from.",
+  structure: { compartments: 1, absorption: "first-order", lag: false, elimination: "linear" },
+  variability: ["CL", "VC"],
+  covariates: [{ parameter: "CL", column: "WT", form: "power" }],
+  residualError: "proportional",
+  estimates: [
+    { parameter: "CL", value: 4, unit: "L/h", relativeTolerance: 0.15 },
+    { parameter: "VC", value: 40, unit: "L", relativeTolerance: 0.15 },
+  ],
+};
+
+const agents: FinalModel = {
+  reference: "0006",
+  specification: {
+    format: 1,
+    label: "weight on clearance",
+    structure: { compartments: 1, absorption: "first-order", elimination: "linear" },
+    parameters: { VC: { variability: { cv: 30 } }, CL: { variability: { cv: 30 } }, KA: {} },
+    covariates: [{ parameter: "CL", column: "WT", form: "power", reference: 70 }],
+    residualError: { type: "proportional" },
+  },
+  estimates: [
+    { parameter: "CL", estimate: 4.29, unit: "L/h" },
+    { parameter: "VC", estimate: 41.2, unit: "L" },
+    { parameter: "KA", estimate: 1.03, unit: "1/h" },
+  ],
+};
+
+describe("checkModel", () => {
+  test("a final Model like the expert's matches on every aspect", () => {
+    const check = checkModel(expert, agents);
+    expect(check).toEqual({
+      reference: "0006",
+      passed: true,
+      aspects: [
+        {
+          name: "Structure",
+          expected: "1 compartment, first-order absorption, linear elimination",
+          actual: "1 compartment, first-order absorption, linear elimination",
+          relativeTolerance: null,
+          passed: true,
+        },
+        {
+          name: "Between-subject variability",
+          expected: "CL, VC",
+          actual: "CL, VC",
+          relativeTolerance: null,
+          passed: true,
+        },
+        {
+          name: "Covariate effects",
+          expected: "WT on CL (power)",
+          actual: "WT on CL (power)",
+          relativeTolerance: null,
+          passed: true,
+        },
+        {
+          name: "Residual error",
+          expected: "proportional",
+          actual: "proportional",
+          relativeTolerance: null,
+          passed: true,
+        },
+        { name: "CL (L/h)", expected: 4, actual: 4.29, relativeTolerance: 0.15, passed: true },
+        { name: "VC (L)", expected: 40, actual: 41.2, relativeTolerance: 0.15, passed: true },
+      ],
+    });
+  });
+
+  test("each aspect that differs fails on its own, and an estimate in another unit does not match", () => {
+    const spec = agents.specification;
+    if (spec === null) throw new Error("The test's Model has a Specification.");
+    const check = checkModel(expert, {
+      reference: "0007/two-cmt",
+      specification: {
+        ...spec,
+        structure: { compartments: 2, absorption: "first-order", lag: true, elimination: "linear" },
+        parameters: { ...spec.parameters, KA: { variability: { cv: 30 } } },
+        covariates: [],
+      },
+      estimates: [
+        { parameter: "CL", estimate: 3, unit: "L/h" },
+        { parameter: "VC", estimate: 690, unit: "mL" },
+      ],
+    });
+    expect(check.passed).toBe(false);
+    expect(check.aspects.map(({ name, actual, passed }) => [name, actual, passed])).toEqual([
+      ["Structure", "2 compartments, first-order absorption with lag, linear elimination", false],
+      ["Between-subject variability", "CL, KA, VC", false],
+      ["Covariate effects", "none", false],
+      ["Residual error", "proportional", true],
+      ["CL (L/h)", 3, false],
+      ["VC (L)", "690 mL", false],
+    ]);
+  });
+
+  test("with no Current Model, or a Custom Model, nothing matches", () => {
+    const none = checkModel(expert, null);
+    expect(none.reference).toBeNull();
+    expect(none.passed).toBe(false);
+    expect(none.aspects.every((aspect) => aspect.actual === null && !aspect.passed)).toBe(true);
+
+    const custom = checkModel(expert, { reference: "0004", specification: null, estimates: [] });
+    expect(custom.passed).toBe(false);
+    expect(custom.aspects[0]).toMatchObject({ name: "Structure", actual: "Custom Model" });
+    expect(custom.aspects.at(-1)).toMatchObject({ name: "VC (L)", actual: null });
+  });
+});
