@@ -101,7 +101,7 @@ const customEngineResult = fitSummary.extend({
   doseCompartment: z.string().nullable(),
 });
 
-const output = z.object({
+export const fitCustomModelOutput = z.object({
   /** What every fitted Model carries; `custom` is true and `code` holds the text as given. */
   fittedModel,
   /** Time, concentration and dose basis the Model was fitted in: concentration = amount / volume. */
@@ -130,7 +130,7 @@ const output = z.object({
 });
 
 /** The output of the fit-custom-model Tool. */
-export type FitCustomModelOutput = z.output<typeof output>;
+export type FitCustomModelOutput = z.output<typeof fitCustomModelOutput>;
 
 /** The Dataset's units as R fits in them, or why a Model cannot be fitted in them. */
 function unitsOf(dataset: Dataset): FitUnits | string {
@@ -147,7 +147,7 @@ export const fitCustomModel = defineTool({
     "Fit a Custom Model, written in nlmixr2's model language, to the Project's Dataset (FOCEi, or SAEM with a recorded seed). Use it only for a structure a Model Specification cannot express (transit compartments, parallel absorption, bioavailability, target-mediated disposition); it is always flagged as custom. The text is parsed and checked, never run as R code: it is one function() { ini({ ... }); model({ ... }) }. ini() gives every θ an initial value (a number or arithmetic on numbers, c(lower, value, upper), fix(...), then optionally label(\"...\")) and each random effect a variance with ~ (eta.cl ~ 0.1, or a block eta.cl + eta.v ~ c(...)). model() assigns variables, d/dt(state), state(0) and alag/f/rate/dur(state), uses + - * / ^, comparisons, if/else, exp, log, sqrt and nlmixr2's other mathematical functions, linCmt() and transit(), and states the residual error with ~ add(), prop() and nlmixr2's other error functions. Names are the model's parameters, random effects, states and variables, the Dataset's covariate columns, and t/time/tad/podo. Any other function, ::, $, @, backticks and strings outside label() are refused with the line and the reason. Time is in the Dataset's TIME unit, doses are converted to DV's amount unit so that concentration = amount / volume, and doses enter the first compartment the model defines. Reports every θ with SE, RSE and 95% CI, back-transformed values, CV% and shrinkage, ω² and correlations, OFV, AIC and BIC, the covariance step and condition number, warnings and counts, and each subject's values of the variables that carry a random effect.",
   version: "0.1.0",
   input,
-  output,
+  output: fitCustomModelOutput,
   async execute(input, { project, r, signal }) {
     const { dataset, fingerprint } = await readProjectDataset(project);
     const covariates = covariateColumns(dataset);

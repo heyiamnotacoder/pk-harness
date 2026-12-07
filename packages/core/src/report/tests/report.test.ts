@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { RunRecord } from "../../project/index.ts";
 import {
   fillReport,
+  narrative,
   line,
   ref,
   refKey,
@@ -190,5 +191,79 @@ describe("a report template", () => {
     );
 
     expect(() => renderHtml(filled, { figures: new Map() })).toThrow(/reports\/x\.svg/);
+  });
+});
+
+describe("Agent narrative in a report (D21)", () => {
+  const withSlots: ReportTemplate = {
+    title: ["Report"],
+    blocks: [
+      narrative("summary", ["Summary"]),
+      { kind: "paragraph", content: line`Run ${ref("0003", "id")}.` },
+      narrative("discussion", ["Discussion"]),
+    ],
+  };
+
+  test("fills the template's named sections with the Agent's text, marked as written by the Agent", () => {
+    const filled = fillReport(withSlots, [run], {
+      summary: "The Model describes the data well.\n\nIts residuals show no trend.",
+    });
+    const markdown = renderMarkdown(filled, { path: "reports/x.md" });
+    const html = renderHtml(filled, { figures: new Map() });
+
+    expect(markdown).toContain(
+      "## Summary\n\n*Written by the Agent.*\n\nThe Model describes the data well.\n\nIts residuals show no trend.\n\nRun 0003.",
+    );
+    expect(html).toContain(
+      '<section class="narrative" data-section="summary">\n<h2>Summary</h2>\n<p class="by">Written by the Agent.</p>\n<p>The Model describes the data well.</p>\n<p>Its residuals show no trend.</p>\n</section>',
+    );
+    // A section the Agent did not write is left out, heading and all.
+    expect(markdown).not.toContain("Discussion");
+    expect(filled.values).toHaveLength(1);
+  });
+
+  test("refuses narrative holding a digit, so numbers still come only from Runs", () => {
+    expect(() =>
+      fillReport(withSlots, [run], { discussion: "Clearance was 2.5 L/h." }),
+    ).toThrow(ReportError);
+    expect(() => fillReport(withSlots, [run], { discussion: "Clearance was 2.5 L/h." })).toThrow(
+      /narrative section discussion holds a digit/i,
+    );
+    expect(() => fillReport(withSlots, [run], { summary: "Subject ٣ was flagged." })).toThrow(
+      /digit/,
+    );
+  });
+
+  test("refuses a section the template has no place for, naming the ones it has", () => {
+    expect(() => fillReport(withSlots, [run], { methods: "Words." })).toThrow(
+      /no narrative section methods: its sections are summary and discussion/,
+    );
+  });
+
+  test("escapes Markdown and HTML in narrative", () => {
+    const filled = fillReport(withSlots, [run], { summary: "CL <b> & *V*" });
+
+    expect(renderMarkdown(filled, { path: "reports/x.md" })).toContain("CL \\<b\\> & \\*V\\*");
+    expect(renderHtml(filled, { figures: new Map() })).toContain("<p>CL &lt;b&gt; &amp; *V*</p>");
+  });
+});
+
+describe("a code block", () => {
+  const code = runWith("0004", { code: "function() {\n  ini({ tcl <- log(2) })\n}" });
+  const filled = fillReport(
+    { title: ["Report"], blocks: [{ kind: "code", content: [ref("0004", "output", "code")] }] },
+    [code],
+  );
+
+  test("shows the text as it is in Markdown, fenced", () => {
+    expect(renderMarkdown(filled, { path: "reports/x.md" })).toContain(
+      "```\nfunction() {\n  ini({ tcl <- log(2) })\n}\n```",
+    );
+  });
+
+  test("shows it preformatted in HTML, traced to its Run", () => {
+    expect(renderHtml(filled, { figures: new Map() })).toContain(
+      '<pre><code><span class="ref" data-run="0004" data-path="/output/code" title="Run 0004: output.code">function() {\n  ini({ tcl &lt;- log(2) })\n}</span></code></pre>',
+    );
   });
 });

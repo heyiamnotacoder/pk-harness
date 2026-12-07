@@ -1,5 +1,13 @@
 import type { RunRecord } from "../../project/index.ts";
-import type { Block, Inline, PathStep, Reference, ReportTemplate } from "./template.ts";
+import {
+  narrativeSections,
+  type Block,
+  type Inline,
+  type PathStep,
+  type Reference,
+  type ReportTemplate,
+  type TemplateBlock,
+} from "./template.ts";
 
 /** A report could not be built from its template; the message says why. */
 export class ReportError extends Error {
@@ -21,10 +29,31 @@ export interface FilledValue {
 /** Inline content of a filled report: literal text or a filled-in value. */
 export type Piece = { readonly kind: "text"; readonly text: string } | FilledValue;
 
+/** A narrative section as the Agent wrote it, under its heading. */
+export interface FilledNarrative {
+  readonly kind: "narrative";
+  readonly section: string;
+  readonly heading: readonly Piece[];
+  /** The text, split into paragraphs at blank lines. */
+  readonly paragraphs: readonly string[];
+}
+
+/** The note under a narrative section's heading, in every rendering. */
+export const BY_AGENT = "Written by the Agent.";
+
+/** A block of a filled report. */
+export type FilledBlock = Block<Piece> | FilledNarrative;
+
+/**
+ * The Agent's narrative for a report: text by section name, for the sections
+ * the template has a place for.
+ */
+export type Narrative = Readonly<Partial<Record<string, string>>>;
+
 /** A report with every reference filled in, ready to render. */
 export interface FilledReport {
   readonly title: readonly Piece[];
-  readonly blocks: readonly Block<Piece>[];
+  readonly blocks: readonly FilledBlock[];
   /** Every value the report shows, in reading order (title first). */
   readonly values: readonly FilledValue[];
 }
@@ -96,18 +125,61 @@ function resolve(reference: Reference, runs: ReadonlyMap<string, RunRecord>): Fi
   };
 }
 
+/** A decimal digit of any script; labels such as R² and t½ are not digits. */
+const DIGIT = /\p{Nd}/u;
+
+/** "a", "a and b", "a, b and c"; "none" for none. */
+function inWords(names: readonly string[]): string {
+  if (names.length === 0) return "none";
+  return names.length === 1
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+}
+
+/** The Agent's narrative, checked against the template's sections and the digit rule. */
+function checkNarrative(template: ReportTemplate, narrative: Narrative): void {
+  const sections = narrativeSections(template);
+  for (const [section, text] of Object.entries(narrative)) {
+    if (text === undefined) continue;
+    if (!sections.includes(section)) {
+      throw new ReportError(
+        `This report has no narrative section ${section}: its sections are ${inWords(sections)}.`,
+      );
+    }
+    if (DIGIT.test(text)) {
+      throw new ReportError(
+        `The narrative section ${section} holds a digit. Narrative is words only: the report fills in every number from the Runs, so describe results without quoting them.`,
+      );
+    }
+  }
+}
+
+/** Narrative text as paragraphs: split at blank lines, each trimmed. */
+function paragraphsOf(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== "");
+}
+
 /**
- * Fill a template's references from Run records. Refuses literal text with a
- * digit, so a number can reach a report only as a reference to a Run output,
- * never typed or copied by hand (D21).
+ * Fill a template's references from Run records, and its narrative sections
+ * from the Agent's text. Refuses literal text and narrative with a digit, so
+ * a number can reach a report only as a reference to a Run output, never
+ * typed or copied by hand (D21).
  */
-export function fillReport(template: ReportTemplate, runs: readonly RunRecord[]): FilledReport {
+export function fillReport(
+  template: ReportTemplate,
+  runs: readonly RunRecord[],
+  narrative: Narrative = {},
+): FilledReport {
+  checkNarrative(template, narrative);
   const byId = new Map(runs.map((run) => [run.id, run]));
   const values: FilledValue[] = [];
   const fill = (content: readonly Inline[]): Piece[] =>
     content.map((inline) => {
       if (typeof inline === "string") {
-        if (/\p{Nd}/u.test(inline)) {
+        if (DIGIT.test(inline)) {
           throw new ReportError(
             `The report template's text "${inline}" holds a digit. Every number in a report must be a reference to a Run output.`,
           );
@@ -118,7 +190,7 @@ export function fillReport(template: ReportTemplate, runs: readonly RunRecord[])
       values.push(value);
       return value;
     });
-  const fillBlock = (block: Block<Inline>): Block<Piece> => {
+  const fillShared = (block: Block<Inline>): Block<Piece> => {
     switch (block.kind) {
       case "heading":
         return { ...block, content: fill(block.content) };
@@ -132,12 +204,23 @@ export function fillReport(template: ReportTemplate, runs: readonly RunRecord[])
           header: block.header.map(fill),
           rows: block.rows.map((row) => row.map(fill)),
         };
+      case "code":
+        return { kind: "code", content: fill(block.content) };
       case "figure":
         return { kind: "figure", file: block.file, caption: fill(block.caption) };
     }
   };
+  const fillBlock = (block: TemplateBlock): FilledBlock[] => {
+    if (block.kind === "narrative") {
+      const paragraphs = paragraphsOf(narrative[block.section] ?? "");
+      return paragraphs.length === 0
+        ? []
+        : [{ kind: "narrative", section: block.section, heading: fill(block.heading), paragraphs }];
+    }
+    return [fillShared(block)];
+  };
   const title = fill(template.title);
-  const blocks = template.blocks.map(fillBlock);
+  const blocks = template.blocks.flatMap(fillBlock);
   return { title, blocks, values };
 }
 

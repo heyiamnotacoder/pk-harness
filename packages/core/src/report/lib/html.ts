@@ -1,5 +1,12 @@
-import type { Block } from "./template.ts";
-import { describePath, plainText, ReportError, type FilledReport, type Piece } from "./fill.ts";
+import {
+  BY_AGENT,
+  describePath,
+  plainText,
+  ReportError,
+  type FilledBlock,
+  type FilledReport,
+  type Piece,
+} from "./fill.ts";
 
 const ENTITIES: Record<string, string> = {
   "&": "&amp;",
@@ -35,6 +42,9 @@ th{background:#f2f2f2}
 figure{margin:1.5rem 0}
 figure img{max-width:100%;height:auto}
 figcaption{color:#444;font-size:.9rem}
+pre{background:#f6f6f6;border:1px solid #e0e0e0;padding:.75rem;overflow-x:auto;line-height:1.35}
+.narrative{border-left:3px solid #8aa4c8;padding-left:1rem}
+.narrative .by{color:#555;font-size:.85rem;font-style:italic;margin-top:-.5rem}
 .ref:hover{background:#fff3c4}`;
 
 export interface HtmlOptions {
@@ -44,7 +54,7 @@ export interface HtmlOptions {
 
 /** Render a filled report as one self-contained HTML file, with its figures embedded. */
 export function renderHtml(report: FilledReport, options: HtmlOptions): string {
-  const block = (b: Block<Piece>): string => {
+  const block = (b: FilledBlock): string => {
     switch (b.kind) {
       case "heading": {
         const level = String(b.level ?? 2);
@@ -58,6 +68,19 @@ export function renderHtml(report: FilledReport, options: HtmlOptions): string {
         const row = (cells: readonly (readonly Piece[])[], tag: "th" | "td") =>
           `<tr>${cells.map((cell) => `<${tag}>${inline(cell)}</${tag}>`).join("")}</tr>`;
         return `<table>\n<thead>${row(b.header, "th")}</thead>\n<tbody>\n${b.rows.map((r) => row(r, "td")).join("\n")}\n</tbody>\n</table>`;
+      }
+      case "code":
+        return `<pre><code>${inline(b.content)}</code></pre>`;
+      case "narrative": {
+        const paragraphs = b.paragraphs.map((text) => `<p>${escape(text)}</p>`);
+        // Marked as the Agent's words, apart from what the Runs fill in.
+        return [
+          `<section class="narrative" data-section="${escape(b.section)}">`,
+          `<h2>${inline(b.heading)}</h2>`,
+          `<p class="by">${BY_AGENT}</p>`,
+          ...paragraphs,
+          "</section>",
+        ].join("\n");
       }
       case "figure": {
         const svg = options.figures.get(b.file);

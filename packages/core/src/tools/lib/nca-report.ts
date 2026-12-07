@@ -1,15 +1,25 @@
+/**
+ * The NCA report (M1-9): an nca Run's options, summary statistics,
+ * per-subject results, λz fits and flags, concentration–time plots drawn in
+ * R, software and Dataset fingerprint, with the Agent's summary and
+ * discussion (D21).
+ */
 import { z } from "zod";
-import type { RunRecord } from "../../project/index.ts";
+import { PROJECT_LAYOUT, type RunRecord } from "../../project/index.ts";
 import {
   line,
+  narrative,
   ref,
-  refKey,
-  type Block,
   type Inline,
   type PathStep,
   type ReportTemplate,
+  type TemplateBlock,
 } from "../../report/index.ts";
-import type { NcaOutput } from "./nca.ts";
+import type { ToolContext } from "../../tool/index.ts";
+import { FITTING_TOOLS } from "./models.ts";
+import { ncaOutput, ncaRecords, type NcaOutput } from "./nca.ts";
+import { readProjectDataset } from "./project-dataset.ts";
+import { article, joined, software, type ReportBuild } from "./report-parts.ts";
 
 /** The figures an NCA report shows, by Project-relative path. */
 export interface NcaReportFigures {
@@ -170,25 +180,12 @@ export function ncaReportTemplate(
     ),
   );
 
-  const versions = run.versions.r;
-  const software: Inline[][] = [
-    line`pk-harness ${fromRun("versions", "pkh")}`,
-    ...(versions === null
-      ? [["R: not used"]]
-      : [
-          line`R ${fromRun("versions", "r", "version")}`,
-          ...Object.keys(versions.packages).map(
-            (name) =>
-              line`${refKey(run.id, "versions", "r", "packages", name)} ${fromRun("versions", "r", "packages", name)}`,
-          ),
-        ]),
-  ];
-
-  const blocks: Block<Inline>[] = [
+  const blocks: TemplateBlock[] = [
     {
       kind: "paragraph",
       content: line`Made from Run ${fromRun("id")}, ${fromRun("tool", "name")} version ${fromRun("tool", "version")}, finished at ${fromRun("finishedAt")}. Dataset fingerprint: ${fromRun("datasetFingerprint")}.`,
     },
+    narrative("summary", ["Summary"]),
     { kind: "heading", content: ["Analysis options"] },
     { kind: "list", items: options },
     { kind: "heading", content: ["Summary statistics"] },
@@ -263,8 +260,9 @@ export function ncaReportTemplate(
         "Mean concentration at each of the Dataset's sampling times, over every dose, with bars of one SD; BLQ records left out.",
       ],
     },
+    narrative("discussion", ["Discussion"]),
     { kind: "heading", content: ["Software"] },
-    { kind: "list", items: software },
+    { kind: "list", items: software(run) },
     {
       kind: "paragraph",
       content: line`Every number in this report is filled in from Run ${fromRun("id")}'s record, not typed by hand. The plots were drawn in R from the Dataset with that fingerprint.`,
@@ -277,7 +275,64 @@ export function ncaReportTemplate(
   };
 }
 
-/** Inline content joined with a separator. */
-function joined(parts: readonly (readonly Inline[])[], separator: string): Inline[] {
-  return parts.flatMap((part, index) => (index === 0 ? [...part] : [separator, ...part]));
+/**
+ * What the NCA report of an nca Run is built from. Refuses another Tool's
+ * Run, a failed one, one whose output this version cannot read, and one whose
+ * Dataset has since been replaced, since its plots are drawn from the Dataset.
+ */
+export async function ncaReport(
+  runId: string,
+  { project, r, signal }: ToolContext,
+): Promise<ReportBuild> {
+  const source = await project.readRun(runId);
+  const tool = source.tool.name;
+  if (tool !== "nca") {
+    const fitted = FITTING_TOOLS.includes(tool);
+    throw new Error(
+      `Run ${source.id} is ${article(tool)} ${tool} Run, not an nca Run${fitted ? `: report a fitted Model with model, such as ${source.id}.` : "."}`,
+    );
+  }
+  if (source.status !== "succeeded") {
+    throw new Error(`Run ${source.id} failed, so it has no results to report.`);
+  }
+  const parsed = ncaOutput.safeParse(source.output);
+  if (!parsed.success) {
+    throw new Error(
+      `Run ${source.id} was made by nca ${source.tool.version}, whose results this version of pk-harness cannot read; run NCA again and report the new Run.`,
+    );
+  }
+  const nca = parsed.data;
+  const { dataset, fingerprint } = await readProjectDataset(project);
+  if (fingerprint !== source.datasetFingerprint) {
+    throw new Error(
+      `The Dataset changed after Run ${source.id} (it was imported again), so the plots would not show the data its results come from. Run NCA again and report the new Run.`,
+    );
+  }
+  const base = `${PROJECT_LAYOUT.reports}/nca-${source.id}`;
+  const figures = { individual: `${base}/individual.svg`, mean: `${base}/mean.svg` };
+  return {
+    source,
+    template: ncaReportTemplate(source, nca, figures),
+    runs: [source],
+    base,
+    name: `NCA report of Run ${source.id}`,
+    datasetFingerprint: fingerprint,
+    async figures() {
+      const plots = z.object({ individual: z.string(), mean: z.string() }).parse(
+        await r.call(
+          "concentration_plots",
+          {
+            data: ncaRecords(dataset),
+            units: { time: nca.units.tmax, concentration: nca.units.cmax },
+          },
+          signal === undefined ? {} : { signal },
+        ),
+      );
+      const svg = new Map([
+        [figures.individual, plots.individual],
+        [figures.mean, plots.mean],
+      ]);
+      return { svg, files: [...svg].map(([path, content]) => ({ path, content })) };
+    },
+  };
 }
