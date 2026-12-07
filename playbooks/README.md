@@ -18,5 +18,6 @@ Write a Playbook from the Tools' actual options, and cite the guidance its rules
 
 | Playbook | Task |
 |---|---|
+| [covariates](covariates.md) | Covariates in a Population PK Model: proposing effects with reasons, the literature and its disagreements, and the covariate search the user approves |
 | [import](import.md) | Importing a Dataset from an original file: the column mapping the Agent proposes from a pre-import Profile and the user confirms |
 | [nca](nca.md) | Non-compartmental analysis of the Project's Dataset |

@@ -3,7 +3,13 @@
 // session from `agent`, the screen from the chat module.
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { createRunner, openProject, tools, type ImportDatasetPreview } from "@pkh/core";
+import {
+  createRunner,
+  openProject,
+  tools,
+  type CovariateSearchPreview,
+  type ImportDatasetPreview,
+} from "@pkh/core";
 import {
   chooseConnection,
   connect,
@@ -15,7 +21,7 @@ import {
   type Settings,
 } from "@pkh/harness";
 import { runChat } from "../../chat/index.ts";
-import { formatImportPreview } from "./format.ts";
+import { formatCovariatePreview, formatImportPreview } from "./format.ts";
 import type { CliIo } from "./io.ts";
 import { UsageError } from "./usage.ts";
 
@@ -107,13 +113,19 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
 
 /**
  * A Tool's preview as the user reads it before confirming the Agent's call:
- * an import's de-identification preview as `pkh import` shows it (D36).
+ * an import's de-identification preview as `pkh import` shows it (D36), and
+ * a covariate search's effects with their reasons (D41).
  */
 function describePreview(tool: string, preview: unknown): string | undefined {
   // The session validated the preview against the Tool's own preview schema.
-  return tool === "import-dataset"
-    ? formatImportPreview(preview as ImportDatasetPreview).trimEnd()
-    : undefined;
+  switch (tool) {
+    case "import-dataset":
+      return formatImportPreview(preview as ImportDatasetPreview).trimEnd();
+    case "covariate-search":
+      return formatCovariatePreview(preview as CovariateSearchPreview).trimEnd();
+    default:
+      return undefined;
+  }
 }
 
 function parseSpendingLimit(value: string | undefined): number | undefined {

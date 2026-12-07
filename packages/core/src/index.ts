@@ -69,6 +69,7 @@ export {
   UnknownToolError,
 } from "./tool/index.ts";
 export type {
+  Confirmation,
   PreviewContext,
   RerunReport,
   RunDifference,
@@ -118,6 +119,7 @@ export type {
 export type {
   CompareModelsOutput,
   CovariateSearchOutput,
+  CovariateSearchPreview,
   DatasetProfile,
   FileProfile,
   DiagnoseModelOutput,

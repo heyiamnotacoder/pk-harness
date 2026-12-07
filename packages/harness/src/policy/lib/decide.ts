@@ -1,14 +1,18 @@
 // What the Agent may do: one decision for every action it requests (D15, D30, D32).
-import type { DatasetOrigin } from "@pkh/core";
+import type { Confirmation, DatasetOrigin } from "@pkh/core";
 import { permittedMode, type PermissionMode } from "./modes.ts";
 
 /**
- * An action the Agent asked for: a Tool from core's registry (with its
- * `destructive` flag), or one of the loop's own harness actions, which are
- * not Tools.
+ * An action the Agent asked for: a Tool from core's registry (with why it
+ * needs the user's confirmation, if it does), or one of the loop's own
+ * harness actions, which are not Tools.
  */
 export type RequestedAction =
-  | { readonly kind: "tool"; readonly name: string; readonly destructive: boolean }
+  | {
+      readonly kind: "tool";
+      readonly name: string;
+      readonly confirmation: Confirmation | null;
+    }
   | { readonly kind: "harness_action"; readonly name: "read_playbook" }
   | { readonly kind: "harness_action"; readonly name: "run_shell"; readonly command: string };
 
@@ -28,9 +32,29 @@ export type Decision =
 
 const ALLOW: Decision = { outcome: "allow" };
 
+/** A Tool runs unless it needs the user's confirmation, in every mode. */
+function confirming(tool: string, confirmation: Confirmation | null): Decision {
+  switch (confirmation) {
+    case null:
+      return ALLOW;
+    case "destructive":
+      return {
+        outcome: "ask",
+        reason: `The Tool "${tool}" can change or remove earlier work, so it runs only if you confirm.`,
+      };
+    case "approval":
+      return {
+        outcome: "ask",
+        reason: `The Tool "${tool}" runs only once you approve what it would do.`,
+      };
+  }
+}
+
 /**
  * Decide whether an action may run:
- * - Tools run, except destructive ones, which ask in every mode (D32).
+ * - Tools run, except those that need the user's confirmation, which ask in
+ *   every mode: destructive ones (D32) and those whose input the user
+ *   approves, such as a covariate search's effects (D41).
  * - `read_playbook` runs in every mode.
  * - `run_shell` asks in Open mode, every command, and is denied in Strict mode
  *   and on a patient-derived Dataset (D15, D30).
@@ -38,12 +62,7 @@ const ALLOW: Decision = { outcome: "allow" };
 export function decide(action: RequestedAction, context: PolicyContext): Decision {
   switch (action.kind) {
     case "tool":
-      return action.destructive
-        ? {
-            outcome: "ask",
-            reason: `The Tool "${action.name}" can change or remove earlier work, so it runs only if you confirm.`,
-          }
-        : ALLOW;
+      return confirming(action.name, action.confirmation);
     case "harness_action":
       switch (action.name) {
         case "read_playbook":

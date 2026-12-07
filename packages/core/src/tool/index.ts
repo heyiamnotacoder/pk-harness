@@ -1,5 +1,6 @@
 export { defineTool, ToolInputError, ToolOutputError } from "./lib/contract.ts";
 export type {
+  Confirmation,
   PreparedCall,
   PreviewContext,
   Tool,

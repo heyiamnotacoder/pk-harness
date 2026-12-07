@@ -8,7 +8,9 @@
  * each step's in parallel by R's fit_models, and R computes every test.
  * Every Model the search fits is a Candidate Model of the Run, derived from
  * the Model its step started from, so the whole search is in the Model
- * History; the search does not choose the Current Model.
+ * History; the search does not choose the Current Model. The user approves
+ * every call the Agent makes, from its preview (M6-2): the base Model, each
+ * effect with its reason, and the most Models the search can fit.
  */
 import { z } from "zod";
 import {
@@ -35,6 +37,7 @@ import {
 } from "./fit-result.ts";
 import {
   effectName,
+  maximumFits,
   searchCovariates,
   type FitRequest,
   type SearchModel,
@@ -122,6 +125,8 @@ const input = z
     });
   });
 
+type SearchInput = z.output<typeof input>;
+
 const effectSummary = covariateEffect.pick({ parameter: true, column: true, form: true });
 
 const likelihoodRatio = z
@@ -200,6 +205,33 @@ const output = z.object({
 
 /** The output of the covariate-search Tool. */
 export type CovariateSearchOutput = z.output<typeof output>;
+
+/**
+ * What a search would do, for the user to approve: the base Model, the
+ * effects with their reasons and the levels, as the input gives them, and
+ * the most Models the search can fit. No Dataset value (ADR-0002).
+ */
+const preview = z.object({
+  basedOn: modelReference,
+  base: z.object({
+    label: z.string().nullable(),
+    estimation: z.string(),
+    objectiveFunction: z.number().nullable(),
+    /** Its own covariate effects, kept and never tested. */
+    covariates: z.array(effectSummary),
+  }),
+  effects: z.array(effectToTest),
+  forward: z.number(),
+  backward: z.number(),
+  timeLimitMinutes: z.number(),
+  /** The most Models the search can fit, the base Model not counted: an upper bound. */
+  maximumFits: z.number().int(),
+  /** What stops the search from running; empty when it would run. */
+  blockers: z.array(z.string()),
+});
+
+/** The preview of a covariate-search call. */
+export type CovariateSearchPreview = z.output<typeof preview>;
 
 /** The base Model, if a search can start from it, with what stops it otherwise. */
 function baseProblems(base: ModelInRun, reference: string, fingerprint: string): string[] {
@@ -281,6 +313,49 @@ async function baseInfusionDuration(
   return parsed.success ? parsed.data.infusionDuration : undefined;
 }
 
+/** A search as read from the Project: what it starts from, and what stops it. */
+interface SearchPlan {
+  readonly dataset: Dataset;
+  readonly fingerprint: string;
+  readonly base: ModelInRun;
+  /** The listed effects as a Specification holds them. */
+  readonly effects: readonly CovariateEffect[];
+  readonly settings: FittingSettings;
+  /** The base Specification with every listed effect; null when the search cannot run. */
+  readonly withAll: ModelSpecification | null;
+  /** Why the search cannot run; empty when it can. */
+  readonly problems: readonly string[];
+}
+
+/**
+ * Read the base Model and the Dataset, and check the search against them,
+ * before anything is fitted. Throws when the Project has no Dataset or the
+ * base Model cannot be read.
+ */
+async function planSearch(project: ProjectReader, input: SearchInput): Promise<SearchPlan> {
+  const { dataset, fingerprint } = await readProjectDataset(project);
+  const base = await readFittedModel(project, input.basedOn);
+  const effects = asEffects(input.effects);
+  // Every Model is fitted as the base Model was.
+  const { estimation, blq } = base.fittedModel;
+  const settings: FittingSettings = {
+    estimation: estimation.method,
+    seed: estimation.seed ?? undefined,
+    blq: blq ?? undefined,
+    infusionDuration: await baseInfusionDuration(project, base),
+    timeLimitMinutes: input.timeLimitMinutes,
+  };
+  const plan = { dataset, fingerprint, base, effects, settings };
+  const refused = baseProblems(base, input.basedOn, fingerprint);
+  if (refused.length > 0 || base.specification === null) {
+    return { ...plan, withAll: null, problems: refused };
+  }
+  const added = withAll(base.specification, effects);
+  const problems =
+    added.spec === null ? added.problems : fitProblems(dataset, added.spec, settings);
+  return { ...plan, withAll: problems.length === 0 ? added.spec : null, problems };
+}
+
 /** What the procedure needs of a fitted Model. */
 function searchFit(fitted: Pick<FitOutput, "specification" | "fittedModel">) {
   return {
@@ -348,35 +423,22 @@ function fitEngine(
 export const covariateSearch = defineTool({
   name: "covariate-search",
   description:
-    "Stepwise covariate search (D41) from a fitted base Model: forward inclusion adds, one step at a time, the listed covariate effect with the lowest likelihood-ratio p-value while it is below `forward` (default 0.05); backward elimination then removes, one step at a time, the added effect whose removal has the highest p-value while it is at least `backward` (default 0.01); ties go to the effect listed first. Every Model is fitted as the base Model was (estimation method, seed, BLQ handling, infusion duration), each step's in parallel; a Model fitted earlier is reused. Reports each step's tests (OFV, statistic, degrees of freedom, p-value), the selected Model and its effects. Models of the search are named alone in its output, such as f1-cl-wt: each is the Candidate Model <run>/<name> of the Run, in the Model History, for diagnose-model, compare-models and select-model. It does not change the Current Model.",
+    "Stepwise covariate search (D41) from a fitted base Model, of effects the user approved: the user is asked before every call and shown its preview (the base Model, each effect with its reason, the most Models it can fit), so give each effect its reason. Forward inclusion adds, one step at a time, the listed covariate effect with the lowest likelihood-ratio p-value while it is below `forward` (default 0.05); backward elimination then removes, one step at a time, the added effect whose removal has the highest p-value while it is at least `backward` (default 0.01); ties go to the effect listed first. Every Model is fitted as the base Model was (estimation method, seed, BLQ handling, infusion duration), each step's in parallel; a Model fitted earlier is reused. Reports each step's tests (OFV, statistic, degrees of freedom, p-value), the selected Model and its effects. Models of the search are named alone in its output, such as f1-cl-wt: each is the Candidate Model <run>/<name> of the Run, in the Model History, for diagnose-model, compare-models and select-model. It does not change the Current Model.",
   version: "0.1.0",
   input,
   output,
+  // The effects tested are the user's to approve (D41).
+  confirmation: "approval",
   async execute(input, { project, r, signal }) {
     const deadline = Date.now() + input.timeLimitMinutes * 60_000;
-    const { dataset, fingerprint } = await readProjectDataset(project);
-    const base = await readFittedModel(project, input.basedOn);
-    const effects = asEffects(input.effects);
-    // Every Model is fitted as the base Model was.
-    const { estimation, blq } = base.fittedModel;
-    const settings: FittingSettings = {
-      estimation: estimation.method,
-      seed: estimation.seed ?? undefined,
-      blq: blq ?? undefined,
-      infusionDuration: await baseInfusionDuration(project, base),
-      timeLimitMinutes: input.timeLimitMinutes,
-    };
-
-    const refused = baseProblems(base, input.basedOn, fingerprint);
+    const { dataset, fingerprint, base, effects, settings, withAll, problems } = await planSearch(
+      project,
+      input,
+    );
     const baseSpec = base.specification;
-    if (refused.length === 0 && baseSpec !== null) {
-      const all = withAll(baseSpec, effects);
-      refused.push(...all.problems);
-      if (all.spec !== null) refused.push(...fitProblems(dataset, all.spec, settings));
-    }
-    if (refused.length > 0 || baseSpec === null) {
+    if (problems.length > 0 || withAll === null || baseSpec === null) {
       throw new Error(
-        ["This covariate search cannot run:", ...refused.map((p) => `- ${p}`)].join("\n"),
+        ["This covariate search cannot run:", ...problems.map((p) => `- ${p}`)].join("\n"),
       );
     }
 
@@ -391,11 +453,7 @@ export const covariateSearch = defineTool({
     };
     const engine = fitEngine(
       dataset,
-      fitRecords(
-        dataset,
-        [modelRequest(dataset, withCovariateEffects(baseSpec, effects))],
-        settings.infusionDuration,
-      ),
+      fitRecords(dataset, [modelRequest(dataset, withAll)], settings.infusionDuration),
       settings,
       fitContextOf(dataset, fingerprint, settings),
       r,
@@ -463,6 +521,34 @@ export const covariateSearch = defineTool({
       datasetFingerprint: fingerprint,
       runFiles,
     };
+  },
+  preview: {
+    output: preview,
+    async build(input, { project }) {
+      const { base, problems } = await planSearch(project, input);
+      return {
+        basedOn: input.basedOn,
+        base: {
+          label: base.fittedModel.label,
+          estimation: base.fittedModel.estimation.method,
+          objectiveFunction: base.fittedModel.objectiveFunction,
+          covariates: (base.specification?.covariates ?? []).map(({ parameter, column, form }) => ({
+            parameter,
+            column,
+            form,
+          })),
+        },
+        effects: input.effects,
+        forward: input.forward,
+        backward: input.backward,
+        timeLimitMinutes: input.timeLimitMinutes,
+        maximumFits: maximumFits(input.effects.length),
+        blockers: [...problems],
+      };
+    },
+    // What stops a search is the Agent's to fix (another base Model or
+    // other effects), not the user's to approve away.
+    blockers: (preview) => preview.blockers,
   },
   // The steps, and the selected Model's fit output in full; the other
   // Models' summaries are in the steps, and their outputs stay in the Run

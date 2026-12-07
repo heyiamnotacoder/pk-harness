@@ -43,7 +43,7 @@ export const selectModel = defineTool({
   description:
     "Make a fitted Model the Project's Current Model, with the reason it is chosen: the Model later work builds on, reports describe and the Project State names. Choosing an earlier Model rolls the Model History back without deleting anything. Writes models/current.json. The user is always asked first.",
   version: "0.1.0",
-  destructive: true,
+  confirmation: "destructive",
   input,
   output,
   async execute(input, { project }) {

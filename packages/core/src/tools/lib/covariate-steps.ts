@@ -132,6 +132,21 @@ export function effectSlugs(effects: readonly CovariateEffect[]): string[] {
   });
 }
 
+/**
+ * The most Models a search of this many effects can fit, the base Model
+ * not counted: an upper bound, exact up to 4 effects. Forward inclusion
+ * fits at most n + (n - 1) + ... + 1 Models; backward elimination, from a
+ * Model with m >= 2 added effects, at most m + (m - 1) + ... + 2 of which
+ * its first step reuses two (the Model without the effect added last, and
+ * the one without the effect added before it, fitted when that last effect
+ * was tested); and no search fits more Models than there are sets of the
+ * effects.
+ */
+export function maximumFits(effects: number): number {
+  const forward = (effects * (effects + 1)) / 2;
+  return Math.min(2 ** effects - 1, Math.max(forward, 2 * forward - 3));
+}
+
 const LABEL_LENGTH = 200;
 
 /** The base Model's label plus the effects in words, within a Specification's label length. */
