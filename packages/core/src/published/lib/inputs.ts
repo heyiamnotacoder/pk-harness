@@ -4,11 +4,16 @@
  * given with its unit, checked here by dimension and converted in R; a code
  * is one of its listed values; a yes-or-no input is a boolean.
  */
-import type { WrittenDimension } from "../../units/index.ts";
+import { parseUnit, substanceOf, UnitError, type WrittenDimension } from "../../units/index.ts";
 
 interface QuantityInput {
   readonly kind: "quantity";
   readonly dimensions: readonly WrittenDimension[];
+  /**
+   * For a concentration that cannot be converted between mass and moles
+   * (only creatinine's molar mass is known): the substance it must count.
+   */
+  readonly substance?: "mass";
   readonly description: string;
 }
 
@@ -51,6 +56,12 @@ export const INPUTS = {
     dimensions: ["concentration"],
     description: "Serum creatinine, such as 0.9 mg/dL or 80 umol/L.",
   },
+  albumin: {
+    kind: "quantity",
+    dimensions: ["concentration"],
+    substance: "mass",
+    description: "Serum albumin, such as 34 g/L or 3.4 g/dL.",
+  },
   dialysis: {
     kind: "boolean",
     description: "Whether the patient is on haemodialysis.",
@@ -63,4 +74,23 @@ export const INPUT_NAMES = Object.keys(INPUTS) as readonly InputName[];
 
 export function isInputName(name: string): name is InputName {
   return Object.hasOwn(INPUTS, name);
+}
+
+/**
+ * What is wrong with a unit for a quantity input, in words, or null: its
+ * dimension, and for an input that must count mass, a molar unit.
+ */
+export function inputUnitProblem(name: InputName, unit: string): string | null {
+  const definition: InputDefinition = INPUTS[name];
+  if (definition.kind !== "quantity") return `${name} has no unit.`;
+  try {
+    const parsed = parseUnit(unit, { expect: definition.dimensions });
+    if (definition.substance === "mass" && substanceOf(parsed) !== "mass") {
+      return `"${unit}" is a molar concentration; give ${name} in a mass concentration unit, such as g/L.`;
+    }
+    return null;
+  } catch (error) {
+    if (error instanceof UnitError) return error.message;
+    throw error;
+  }
 }

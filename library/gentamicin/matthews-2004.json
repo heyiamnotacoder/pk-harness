@@ -1,0 +1,216 @@
+{
+  "format": 1,
+  "id": "matthews-2004",
+  "drug": "gentamicin",
+  "title": "Aminoglycosides (mostly gentamicin) in adults dosed once daily, Christchurch",
+  "source": {
+    "citation": "Matthews I, Kirkpatrick C, Holford N. Quantitative justification for target concentration intervention – parameter variability and predictive performance using population pharmacokinetic models for aminoglycosides. Br J Clin Pharmacol 2004;58(1):8–19.",
+    "doi": "10.1111/j.1365-2125.2004.02114.x",
+    "pmid": "15206987",
+    "pmcid": "PMC1884546",
+    "locations": {
+      "model": "Results: the final model is Model 5 (Table 2); its estimates are Table 5, its clearance equation Figure 4",
+      "structure": "Methods (Models) and Results: two compartments, weight scaled allometrically to 70 kg (equations 3 and 4), log-normal between-subject variability (equations 13 and 14), combined additive and proportional residual error (equation 15)",
+      "renal function": "Methods (Renal Function, Low serum creatinine, Clearance), equations 7, 8, 11 and 12, and Figure 4",
+      "population": "Methods (Data) and Table 1"
+    }
+  },
+  "population": {
+    "description": "697 adults (20 years or older; 387 men, 272 women, the rest unrecorded) treated at Christchurch Hospital, New Zealand, April 1999 to October 2001, with once-daily aminoglycoside dosing individualized to a peak above 10 mg/L and an AUC over 24 h of 70 to 100 mg·h/L; 97% received gentamicin and 3% tobramycin. 15% had a serum creatinine below 0.06 mmol/L on their first occasion.",
+    "excluded": ["patients younger than 20 years"],
+    "ranges": [
+      {
+        "of": "age",
+        "minimum": 20,
+        "maximum": 94,
+        "unit": "y",
+        "basis": "range",
+        "reported": "57 ± 17 years, 20 to 94",
+        "location": "Table 1"
+      },
+      {
+        "of": "weight",
+        "minimum": 36,
+        "maximum": 160,
+        "unit": "kg",
+        "basis": "range",
+        "reported": "73 ± 17 kg, 36 to 160",
+        "location": "Table 1"
+      },
+      {
+        "of": "serumCreatinine",
+        "minimum": 0.02,
+        "maximum": 0.9,
+        "unit": "mmol/L",
+        "basis": "range",
+        "reported": "0.07 ± 0.03 mmol/L, 0.02 to 0.9",
+        "location": "Table 1"
+      }
+    ]
+  },
+  "covariates": {
+    "AGE": { "input": "age", "unit": "y" },
+    "WT": { "input": "weight", "unit": "kg" },
+    "SCR": { "input": "serumCreatinine", "unit": "mmol/L" },
+    "FEMALE": { "input": "sex", "values": { "female": 1, "male": 0 } }
+  },
+  "units": { "time": "h", "concentration": "mg/L", "amount": "mg" },
+  "model": [
+    "function() {",
+    "  ini({",
+    "    tclnr <- fix(1.12)",
+    "    label(\"Non-renal clearance (L/h per 70 kg)\")",
+    "    tclr <- fix(3.56)",
+    "    label(\"Renal clearance at standard renal function (L/h per 70 kg)\")",
+    "    tv1 <- fix(19.5)",
+    "    label(\"Central volume (L per 70 kg)\")",
+    "    tq <- fix(1.02)",
+    "    label(\"Intercompartmental clearance (L/h per 70 kg)\")",
+    "    tv2 <- fix(11.3)",
+    "    label(\"Peripheral volume (L per 70 kg)\")",
+    "    tcpr <- fix(0.516)",
+    "    label(\"Standard creatinine production rate (mmol/h per 70 kg)\")",
+    "    tclcr <- fix(6)",
+    "    label(\"Standard creatinine clearance (L/h per 70 kg)\")",
+    "    kagecr <- fix(112)",
+    "    label(\"Age term of creatinine production (y)\")",
+    "    kagerf <- fix(119)",
+    "    label(\"Age term of renal function when serum creatinine is low (y)\")",
+    "    fsex <- fix(0.82)",
+    "    label(\"Creatinine production of women relative to men\")",
+    "    fcpr <- fix(0.7)",
+    "    label(\"Creatinine production relative to predicted when serum creatinine is below 0.06 mmol/L\")",
+    "    eta.cl + eta.v1 ~ fix(c(0.09, 0.0396, 0.0576))",
+    "    eta.q + eta.v2 ~ fix(c(0.6724, 0.86346, 1.3689))",
+    "    prop.sd <- fix(0.16)",
+    "    label(\"Proportional residual error\")",
+    "    add.sd <- fix(0.14)",
+    "    label(\"Additive residual error (mg/L)\")",
+    "  })",
+    "  model({",
+    "    if (SCR >= 0.06) {",
+    "      rf <- tcpr * (kagecr - AGE) * (1 - FEMALE * (1 - fsex)) / (SCR * tclcr * (kagecr - 40))",
+    "    } else {",
+    "      rf <- tcpr * (kagerf - AGE) * fcpr / (SCR * tclcr * (kagerf - 40))",
+    "    }",
+    "    cl <- (tclnr + tclr * rf) * (WT / 70)^0.75 * exp(eta.cl)",
+    "    v1 <- tv1 * WT / 70 * exp(eta.v1)",
+    "    q <- tq * (WT / 70)^0.75 * exp(eta.q)",
+    "    v2 <- tv2 * WT / 70 * exp(eta.v2)",
+    "    cp <- linCmt()",
+    "    cp ~ add(add.sd) + prop(prop.sd) + combined2()",
+    "  })",
+    "}"
+  ],
+  "reproduces": [
+    {
+      "kind": "parameter",
+      "name": "cl",
+      "at": {
+        "inputs": {
+          "age": { "value": 40, "unit": "y" },
+          "sex": "male",
+          "weight": { "value": 70, "unit": "kg" },
+          "serumCreatinine": { "value": 0.086, "unit": "mmol/L" }
+        }
+      },
+      "value": 4.7,
+      "unit": "L/h",
+      "tolerance": 0.01,
+      "location": "Table 5: CL 4.70 l/h per 70 kg (CLNR 1.12 + CLR 3.56)",
+      "note": "The standard patient: 70 kg, 40 years, a man, with the serum creatinine at which renal function is 1 (0.516 / 6 = 0.086 mmol/L), so CL = 1.12 + 3.56 = 4.68 L/h; Table 5's 4.70 is the bootstrap average of total clearance."
+    },
+    {
+      "kind": "parameter",
+      "name": "v1",
+      "at": {
+        "inputs": {
+          "age": { "value": 40, "unit": "y" },
+          "sex": "male",
+          "weight": { "value": 70, "unit": "kg" },
+          "serumCreatinine": { "value": 0.086, "unit": "mmol/L" }
+        }
+      },
+      "value": 19.5,
+      "unit": "L",
+      "tolerance": 0.001,
+      "location": "Table 5: V1 19.5 L per 70 kg"
+    },
+    {
+      "kind": "parameter",
+      "name": "q",
+      "at": {
+        "inputs": {
+          "age": { "value": 40, "unit": "y" },
+          "sex": "male",
+          "weight": { "value": 70, "unit": "kg" },
+          "serumCreatinine": { "value": 0.086, "unit": "mmol/L" }
+        }
+      },
+      "value": 1.02,
+      "unit": "L/h",
+      "tolerance": 0.001,
+      "location": "Table 5: CLic 1.02 l/h per 70 kg"
+    },
+    {
+      "kind": "parameter",
+      "name": "v2",
+      "at": {
+        "inputs": {
+          "age": { "value": 40, "unit": "y" },
+          "sex": "male",
+          "weight": { "value": 70, "unit": "kg" },
+          "serumCreatinine": { "value": 0.086, "unit": "mmol/L" }
+        }
+      },
+      "value": 11.3,
+      "unit": "L",
+      "tolerance": 0.001,
+      "location": "Table 5: V2 11.3 L per 70 kg"
+    },
+    {
+      "kind": "parameter",
+      "name": "cl",
+      "at": {
+        "inputs": {
+          "age": { "value": 60, "unit": "y" },
+          "sex": "female",
+          "weight": { "value": 60, "unit": "kg" },
+          "serumCreatinine": { "value": 80, "unit": "umol/L" }
+        }
+      },
+      "value": 3.016703,
+      "unit": "L/h",
+      "tolerance": 0.001,
+      "location": "Figure 4, serum creatinine at least 0.06 mmol/L, computed by hand",
+      "note": "(1.12 + 3.56 × 0.516 × (112 − 60) × 0.82 / (0.08 × 6 × (112 − 40))) × (60/70)^0.75; the creatinine is given in µmol/L to check its conversion to mmol/L."
+    },
+    {
+      "kind": "parameter",
+      "name": "cl",
+      "at": {
+        "inputs": {
+          "age": { "value": 60, "unit": "y" },
+          "sex": "female",
+          "weight": { "value": 60, "unit": "kg" },
+          "serumCreatinine": { "value": 0.05, "unit": "mmol/L" }
+        }
+      },
+      "value": 3.849336,
+      "unit": "L/h",
+      "tolerance": 0.001,
+      "location": "Figure 4, serum creatinine below 0.06 mmol/L, computed by hand",
+      "note": "(1.12 + 3.56 × 0.516 × (119 − 60) × 0.7 / (0.05 × 6 × (119 − 40))) × (60/70)^0.75."
+    }
+  ],
+  "notes": [
+    "Chosen for the library because its full text is open access (PubMed Central), so every number can be checked against the paper, and because it models the Christchurch population and dosing goals of Kirkpatrick et al. 1999, named in the milestone 5 spec, whose paper reports no model to transcribe (library/README.md).",
+    "Clearance is transcribed from Figure 4, the paper's own statement of the final model (Model 5, F_CPR): with serum creatinine of at least 0.06 mmol/L, renal function is 0.516 × (112 − age) × F_sex / (SCr × 6 × (112 − 40)), with F_sex 0.82 for women; below 0.06 mmol/L it is 0.516 × (119 − age) × 0.7 / (SCr × 6 × (119 − 40)), without F_sex; clearance is (1.12 + 3.56 × renal function) × (WT/70)^0.75. The constants match Table 5 (KAGECR 112, KAGERF 119, FSEXCR 0.82, FCPR 0.70). Equation 11, as printed, multiplies by F_CPR in both branches; Figure 4 is followed.",
+    "Volumes are scaled by WT/70 and intercompartmental clearance by (WT/70)^0.75 (equations 3 and 4; 'all PK parameters scaled allometrically by weight').",
+    "Between-subject variability is exponential, with the reported random between-subject SDs (BSVR, Table 5) taken as ω: ω² = 0.30² = 0.09 for CL, 0.24² = 0.0576 for V1, 0.82² = 0.6724 for CLic and 1.17² = 1.3689 for V2. The correlations RCL,V1 0.55 and RCLic,V2 0.90 give covariances 0.55 × 0.30 × 0.24 = 0.0396 and 0.90 × 0.82 × 1.17 = 0.86346.",
+    "The within-subject (between-occasion) variability the paper estimated for CL (0.13) and V2 (0.75) is not transcribed: a Published Model has one set of η per patient. Table 5's PPVR for V2 (0.79) is smaller than its BSVR (1.17), which its own footnote's definition cannot give; BSVR is used.",
+    "Residual error is Y = AG × (1 + ε_CV) + ε_SD (equation 15), with CVAG 0.16 and SDAG 0.14 mg/L (Table 5): nlmixr2's combined2.",
+    "97% of the patients received gentamicin and 3% tobramycin; the paper analysed them together as aminoglycosides.",
+    "Age is used directly: the model gives no renal clearance at 112 years or older (119 below 0.06 mmol/L), far beyond the population's 94."
+  ]
+}

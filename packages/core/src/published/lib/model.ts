@@ -12,7 +12,7 @@ import {
   type WrittenDimension,
 } from "../../units/index.ts";
 import { FORMULAS } from "./formulas.ts";
-import { INPUT_NAMES, INPUTS, isInputName, type InputName } from "./inputs.ts";
+import { INPUT_NAMES, INPUTS, inputUnitProblem, isInputName, type InputName } from "./inputs.ts";
 import { patientInputs, type PatientInputs } from "./patient.ts";
 import type { CovariateDefinition, PublishedModelFile, Reproduction } from "./schema.ts";
 
@@ -137,7 +137,7 @@ function covariateProblems(name: string, definition: CovariateDefinition): strin
       return [`covariate ${name}: ${definition.input} is a quantity; give a unit, not values.`];
     if (definition.unit === undefined)
       return [`covariate ${name}: give the unit the Model uses ${definition.input} in.`];
-    const problem = unitProblem(definition.unit, input.dimensions);
+    const problem = inputUnitProblem(definition.input, definition.unit);
     return problem === null ? [] : [`covariate ${name}: ${problem}`];
   }
   const expected = input.kind === "code" ? input.values : ["false", "true"];

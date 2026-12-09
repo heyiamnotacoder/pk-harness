@@ -18,14 +18,19 @@ input_in <- function(input, name, unit) {
   convert_unit(input$value, input$unit, unit)
 }
 
-# A creatinine concentration in `unit`, from mass or molar units.
+# Whether a concentration unit counts moles, such as umol/L.
+is_molar <- function(unit) strsplit(unit, "/", fixed = TRUE)[[1]][[1]] %in% names(unit_scales$amount)
+
+# A creatinine concentration in `unit`, from and to mass or molar units.
 creatinine_in <- function(quantity, unit) {
   from <- quantity$unit
-  if (strsplit(from, "/", fixed = TRUE)[[1]][[1]] %in% names(unit_scales$amount)) {
+  if (is_molar(from) == is_molar(unit)) return(convert_unit(quantity$value, from, unit))
+  if (is_molar(from)) {
     grams_per_litre <- convert_unit(quantity$value, from, "mol/L") * creatinine_molar_mass
     return(convert_unit(grams_per_litre, "g/L", unit))
   }
-  convert_unit(quantity$value, from, unit)
+  moles_per_litre <- convert_unit(quantity$value, from, "g/L") / creatinine_molar_mass
+  convert_unit(moles_per_litre, "mol/L", unit)
 }
 
 # Ideal body weight, kg (Devine 1974).
@@ -41,6 +46,13 @@ lean_body_weight <- function(inputs) {
   metres <- input_in(inputs$height, "height", "cm") / 100
   bmi <- weight / metres^2
   if (identical(inputs$sex, "female")) 9270 * weight / (8780 + 244 * bmi) else 9270 * weight / (6680 + 216 * bmi)
+}
+
+# Body surface area, m² (Du Bois and Du Bois 1916).
+body_surface_area <- function(inputs) {
+  weight <- input_in(inputs$weight, "weight", "kg")
+  height <- input_in(inputs$height, "height", "cm")
+  0.007184 * weight^0.425 * height^0.725
 }
 
 formula_weight <- function(kind, inputs) {
@@ -72,6 +84,7 @@ derived_value <- function(derivation, inputs) {
     "cockcroft-gault" = list(value = cockcroft_gault(derivation, inputs), unit = "mL/min"),
     "ideal-body-weight" = list(value = ideal_body_weight(inputs), unit = "kg"),
     "lean-body-weight" = list(value = lean_body_weight(inputs), unit = "kg"),
+    "body-surface-area" = list(value = body_surface_area(inputs), unit = "m2"),
     stop(sprintf("Unknown formula '%s'.", derivation$formula), call. = FALSE)
   )
 }

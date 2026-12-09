@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "drug": "gentamicin",
+  "name": "Gentamicin",
+  "route": "iv-infusion",
+  "targets": [
+    {
+      "target": {
+        "name": "auc24",
+        "metric": "auc",
+        "window": "last-24h",
+        "minimum": { "value": 70, "unit": "mg*h/L" },
+        "maximum": { "value": 100, "unit": "mg*h/L" }
+      },
+      "source": {
+        "citation": "Kirkpatrick CMJ, Duffull SB, Begg EJ. Pharmacokinetics of gentamicin in 957 patients with varying renal function dosed once daily. Br J Clin Pharmacol 1999;47(6):637–643.",
+        "doi": "10.1046/j.1365-2125.1999.00938.x",
+        "pmid": "10383541",
+        "pmcid": "PMC2014263"
+      },
+      "note": "Once-daily dosing: a steady-state AUC(0,24h) between 70 and 100 mg·h/L, depending on the severity of the infection (Methods, Once daily dosing), the consequence of 5 to 7 mg/kg a day at a typical clearance; Matthews et al. 2004 used the same goal in the same hospital."
+    },
+    {
+      "target": {
+        "name": "peak",
+        "metric": "cmax",
+        "window": "last-interval",
+        "minimum": { "value": 10, "unit": "mg/L" }
+      },
+      "source": {
+        "citation": "Kirkpatrick CMJ, Duffull SB, Begg EJ. Pharmacokinetics of gentamicin in 957 patients with varying renal function dosed once daily. Br J Clin Pharmacol 1999;47(6):637–643.",
+        "doi": "10.1046/j.1365-2125.1999.00938.x",
+        "pmid": "10383541",
+        "pmcid": "PMC2014263"
+      },
+      "note": "A high peak, above 10 mg/L, while the AUC is limited (Methods, Once daily dosing); below 10 mg/L 'the advantage of once-daily dosing will not be conferred' (Table 2, footnote). The paper measured the first level 0.5 h after the end of the infusion; here the peak is the steady-state maximum, at the end of the infusion. A target on the peak over the MIC needs the patient's MIC and its source, so it is not a library default."
+    }
+  ],
+  "regimens": {
+    "intervals": [
+      { "value": 24, "unit": "h" },
+      { "value": 36, "unit": "h" },
+      { "value": 48, "unit": "h" }
+    ],
+    "doseStep": { "value": 40, "unit": "mg" },
+    "minimumDose": { "value": 80, "unit": "mg" },
+    "maximumDose": { "value": 880, "unit": "mg" },
+    "infusion": {
+      "minimumDuration": { "value": 0.5, "unit": "h" }
+    },
+    "source": {
+      "citation": "pk-harness defaults: practical Regimens, not a dosing recommendation. Intervals of 24, 36 and 48 h as in the Hartford once-daily program (Nicolau DP et al. Antimicrob Agents Chemother 1995;39(3):650–655, PMC162599); doses on a 40 mg grid, as Kirkpatrick et al. 1999 rounded starting doses (Table 2), from 80 to 880 mg, the doses given in Matthews et al. 2004 (Table 1); infusions over at least 30 minutes, as the US prescribing information for gentamicin sulfate injection allows (the solution may be infused over a period of one-half to two hours)."
+    }
+  }
+}
