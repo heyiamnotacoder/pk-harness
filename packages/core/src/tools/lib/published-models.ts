@@ -22,7 +22,8 @@ import {
 } from "../../published/index.ts";
 import { describeQuantity as show, describeTarget, parseAucUnit } from "../../regimen/index.ts";
 import { defineTool, type ToolContext } from "../../tool/index.ts";
-import { canonical, engineInputs, engineModel } from "./published-request.ts";
+import { engineInputs, engineModel } from "./published-request.ts";
+import { inCanonical } from "./regimen-request.ts";
 import { parseUnit } from "../../units/index.ts";
 
 const input = z
@@ -130,11 +131,11 @@ function engineCheck(model: PublishedModel, check: Reproduction): unknown {
     ...units,
     at,
     regimen: {
-      dose: canonical(check.regimen.dose),
-      interval: canonical(check.regimen.interval),
+      dose: inCanonical(check.regimen.dose),
+      interval: inCanonical(check.regimen.interval),
       ...(check.regimen.infusionDuration === undefined
         ? {}
-        : { infusionDuration: canonical(check.regimen.infusionDuration) }),
+        : { infusionDuration: inCanonical(check.regimen.infusionDuration) }),
     },
   };
 }

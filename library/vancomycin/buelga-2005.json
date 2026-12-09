@@ -61,32 +61,13 @@
     ]
   },
   "covariates": {
-    "CLCR": {
-      "derived": {
-        "formula": "cockcroft-gault",
-        "weight": "total"
-      },
-      "unit": "L/h"
-    },
-    "WT": {
-      "input": "weight",
-      "unit": "kg"
-    }
+    "CLCR": { "derived": { "formula": "cockcroft-gault", "weight": "total" }, "unit": "L/h" },
+    "WT": { "input": "weight", "unit": "kg" }
   },
-  "units": {
-    "time": "h",
-    "concentration": "mg/L",
-    "amount": "mg"
-  },
+  "units": { "time": "h", "concentration": "mg/L", "amount": "mg" },
   "parameters": {
-    "cl": {
-      "unit": "L/h",
-      "description": "clearance"
-    },
-    "v": {
-      "unit": "L",
-      "description": "volume of distribution"
-    }
+    "cl": { "unit": "L/h", "description": "clearance" },
+    "v": { "unit": "L", "description": "volume of distribution" }
   },
   "model": [
     "function() {",
@@ -111,12 +92,7 @@
     {
       "kind": "parameter",
       "name": "cl",
-      "at": {
-        "covariates": {
-          "CLCR": 5.4,
-          "WT": 65
-        }
-      },
+      "at": { "covariates": { "CLCR": 5.4, "WT": 65 } },
       "value": 5.832,
       "unit": "L/h",
       "tolerance": 0.001,
@@ -126,12 +102,7 @@
     {
       "kind": "parameter",
       "name": "v",
-      "at": {
-        "covariates": {
-          "CLCR": 5.4,
-          "WT": 65
-        }
-      },
+      "at": { "covariates": { "CLCR": 5.4, "WT": 65 } },
       "value": 63.7,
       "unit": "L",
       "tolerance": 0.001,
@@ -141,25 +112,11 @@
       "kind": "exposure",
       "metric": "auc24",
       "regimen": {
-        "dose": {
-          "value": 975,
-          "unit": "mg"
-        },
-        "interval": {
-          "value": 8,
-          "unit": "h"
-        },
-        "infusionDuration": {
-          "value": 1,
-          "unit": "h"
-        }
+        "dose": { "value": 975, "unit": "mg" },
+        "interval": { "value": 8, "unit": "h" },
+        "infusionDuration": { "value": 1, "unit": "h" }
       },
-      "at": {
-        "covariates": {
-          "CLCR": 5.4,
-          "WT": 65
-        }
-      },
+      "at": { "covariates": { "CLCR": 5.4, "WT": 65 } },
       "value": 500,
       "unit": "mg*h/L",
       "tolerance": 0.02,

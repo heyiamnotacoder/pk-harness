@@ -10,14 +10,8 @@ import {
   type PatientInputs,
   type PublishedModel,
 } from "../../published/index.ts";
-import type { Quantity } from "../../regimen/index.ts";
 import { parseUnit } from "../../units/index.ts";
-
-/** A quantity with its unit as R takes it: a canonical symbol. */
-export const canonical = (q: Quantity): Quantity => ({
-  value: q.value,
-  unit: parseUnit(q.unit).symbol,
-});
+import { inCanonical } from "./regimen-request.ts";
 
 /** A covariate definition with its units, and its formula's, in canonical symbols. */
 function engineCovariate(definition: CovariateDefinition): unknown {
@@ -36,8 +30,8 @@ function engineCovariate(definition: CovariateDefinition): unknown {
             ...derived,
             ...(derived.creatinineFloor === undefined
               ? {}
-              : { creatinineFloor: canonical(derived.creatinineFloor) }),
-            ...(derived.maximum === undefined ? {} : { maximum: canonical(derived.maximum) }),
+              : { creatinineFloor: inCanonical(derived.creatinineFloor) }),
+            ...(derived.maximum === undefined ? {} : { maximum: inCanonical(derived.maximum) }),
           },
   };
 }
@@ -62,7 +56,7 @@ export function engineInputs(model: PublishedModel, inputs: PatientInputs) {
   return Object.fromEntries(
     Object.entries(withDefaults(model, inputs)).map(([name, value]) => [
       name,
-      typeof value === "object" ? canonical(value) : value,
+      typeof value === "object" ? inCanonical(value) : value,
     ]),
   );
 }

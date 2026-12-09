@@ -11,11 +11,11 @@ import {
 } from "../../regimen/index.ts";
 import { parseUnit } from "../../units/index.ts";
 
-const canonical = (unit: string) =>
-  parseUnit(unit, { expect: ["mass", "amount", "time", "concentration"] }).symbol;
-
-/** A dose, time or concentration with its unit in its canonical symbol. */
-export const inCanonical = (q: Quantity): Quantity => ({ value: q.value, unit: canonical(q.unit) });
+/** A quantity with its unit as R takes it: its canonical symbol. Schemas have checked its dimension. */
+export const inCanonical = (q: Quantity): Quantity => ({
+  value: q.value,
+  unit: parseUnit(q.unit).symbol,
+});
 
 /** A target as R takes it: canonical units, the window spelled out, AUC units split. */
 export function engineTarget(target: ExposureTarget) {

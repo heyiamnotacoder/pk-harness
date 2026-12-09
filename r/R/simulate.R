@@ -303,8 +303,13 @@ simulation_grid <- function(schedule, windows, duration) {
 }
 
 # rxode2's event table for every subject: the doses, then the times to solve at.
-simulation_events <- function(schedule, grid, dosing, prediction, subjects) {
+simulation_events <- function(schedule, grid, dosing, prediction, subjects, steady = FALSE) {
   doses <- data.frame(time = schedule$times, amt = schedule$amounts, evid = 1L)
+  # With `steady`, the first dose starts at steady state (rxode2's ss = 1).
+  if (steady) {
+    doses$ss <- c(1L, rep(0L, nrow(doses) - 1L))
+    doses$ii <- c(schedule$interval, rep(0, nrow(doses) - 1L))
+  }
   if (!is.null(schedule$infusion)) doses$dur <- schedule$infusion
   if (identical(dosing$modelled, "duration")) doses$rate <- -2
   if (identical(dosing$modelled, "rate")) doses$rate <- -1

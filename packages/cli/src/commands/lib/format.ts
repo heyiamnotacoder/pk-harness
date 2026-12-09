@@ -662,10 +662,9 @@ function formatSimulation(output: SimulateRegimenOutput): string {
   return `${parts.join("\n\n")}\n`;
 }
 
-/** The library, or one drug's targets, Regimens and Published Models. */
 const quantityText = (q: { value: number; unit: string }) => `${show(q.value)} ${q.unit}`;
 
-/** One patient's Dosing Ranges, the label first and last (D2). */
+/** One patient's Dosing Ranges; formatRun puts the label first (D2). */
 function formatDose(output: IndividualizeDoseOutput): string {
   const parts = [
     `Targets:\n${output.targets.map((t) => `- ${t.name}: ${t.description}\n  Source: ${t.source.citation}`).join("\n")}`,
@@ -722,9 +721,8 @@ function formatDose(output: IndividualizeDoseOutput): string {
           )
           .join("; "),
         d.probability === null ? "" : `${show(100 * d.probability)}%`,
-        String(d.steadyStateAfter),
       ];
-      const header = ["Dose", "Infusion", "Exposure", "P(all targets)", "Doses to steady state"];
+      const header = ["Dose", "Infusion", "Exposure at steady state", "P(all targets)"];
       if (interval.range.length > 0) {
         lines.push(`${every}: Dosing Range\n${table(header, interval.range.map(row))}`);
       } else {
@@ -739,10 +737,10 @@ function formatDose(output: IndividualizeDoseOutput): string {
     lines.push(...model.warnings.map((w) => `  Warning: ${w}`));
     parts.push(lines.join("\n"));
   }
-  parts.push(`${output.label}.`);
   return `${parts.join("\n\n")}\n`;
 }
 
+/** The library, or one drug's targets, Regimens and Published Models. */
 function formatLibrary(output: PublishedModelsOutput): string {
   const { drug } = output;
   if (drug === null) {
@@ -840,6 +838,9 @@ export function formatOutput(run: RunRecord): string {
 /** How a successful Run is shown on the command line. Outputs were validated by the runner. */
 export function formatRun(run: RunRecord): string {
   // A dose output starts with its label, before anything else (D2).
-  const label = run.tool.name === "individualize-dose" ? "Not for clinical use.\n\n" : "";
+  const label =
+    run.tool.name === "individualize-dose"
+      ? `${(run.output as IndividualizeDoseOutput).label}.\n\n`
+      : "";
   return `${label}Run ${run.id} ${run.tool.name}: ${run.summary}\n\n${formatOutput(run)}`;
 }

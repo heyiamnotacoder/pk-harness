@@ -59,40 +59,15 @@
     ]
   },
   "covariates": {
-    "CRCL": {
-      "derived": {
-        "formula": "cockcroft-gault",
-        "weight": "total"
-      },
-      "unit": "mL/min"
-    },
-    "AGE": {
-      "input": "age",
-      "unit": "y"
-    }
+    "CRCL": { "derived": { "formula": "cockcroft-gault", "weight": "total" }, "unit": "mL/min" },
+    "AGE": { "input": "age", "unit": "y" }
   },
-  "units": {
-    "time": "h",
-    "concentration": "mg/L",
-    "amount": "mg"
-  },
+  "units": { "time": "h", "concentration": "mg/L", "amount": "mg" },
   "parameters": {
-    "cl": {
-      "unit": "L/h",
-      "description": "clearance"
-    },
-    "vc": {
-      "unit": "L",
-      "description": "central volume"
-    },
-    "q": {
-      "unit": "L/h",
-      "description": "intercompartmental clearance"
-    },
-    "vp": {
-      "unit": "L",
-      "description": "peripheral volume"
-    }
+    "cl": { "unit": "L/h", "description": "clearance" },
+    "vc": { "unit": "L", "description": "central volume" },
+    "q": { "unit": "L/h", "description": "intercompartmental clearance" },
+    "vp": { "unit": "L", "description": "peripheral volume" }
   },
   "model": [
     "function() {",
@@ -126,12 +101,7 @@
     {
       "kind": "parameter",
       "name": "cl",
-      "at": {
-        "covariates": {
-          "CRCL": 35.07,
-          "AGE": 66.62
-        }
-      },
+      "at": { "covariates": { "CRCL": 35.07, "AGE": 66.62 } },
       "value": 1.56,
       "unit": "L/h",
       "tolerance": 0.02,
@@ -141,12 +111,7 @@
     {
       "kind": "parameter",
       "name": "vc",
-      "at": {
-        "covariates": {
-          "CRCL": 35.07,
-          "AGE": 66.62
-        }
-      },
+      "at": { "covariates": { "CRCL": 35.07, "AGE": 66.62 } },
       "value": 36.31,
       "unit": "L",
       "tolerance": 0.02,
@@ -156,12 +121,7 @@
     {
       "kind": "parameter",
       "name": "vp",
-      "at": {
-        "covariates": {
-          "CRCL": 35.07,
-          "AGE": 66.62
-        }
-      },
+      "at": { "covariates": { "CRCL": 35.07, "AGE": 66.62 } },
       "value": 44.38,
       "unit": "L",
       "tolerance": 0.02,

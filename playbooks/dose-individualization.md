@@ -42,7 +42,7 @@ These results are for research and teaching. They are not for clinical use (D2):
 
 - Call `individualize-dose` with the drug, the Model, the patient and, when the user wants it, `uncertainty` (a thousand samples by default) for each dose's probability of meeting every target. It reads no Dataset and runs in any Project.
 - Present a Dosing Range per interval, never one dose: the doses on the drug's step whose steady-state exposure meets every target, with their predicted exposure and, with uncertainty, their probability of meeting the targets. Where no dose meets them, say so and give the nearest doses with their exposure. The choice within a range is the user's.
-- Say that the range is at steady state after the number of doses the Run states, that it is for maintenance (no loading dose), and pass on every warning and extrapolation in words.
+- Say that the range is for maintenance at steady state (no loading dose), and pass on every warning and extrapolation in words.
 - Start with "Not for clinical use", and cite the Run, such as "Run 0021", for every number.
 
 ## References

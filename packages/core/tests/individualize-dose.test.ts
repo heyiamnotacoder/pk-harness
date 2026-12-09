@@ -277,6 +277,27 @@ describe("individualize-dose", () => {
   );
 
   test.runIf(inject("fitAvailable"))(
+    "censors a level below the limit at it, which raises clearance when the typical prediction is above",
+    { timeout: 180_000 },
+    async () => {
+      // The typical prediction at 23.9 h is about 10 mg/L; below 1 mg/L means faster clearance.
+      const done = await dose(
+        {
+          inputs: { ...adult, weight: { value: 60, unit: "kg" } },
+          doses,
+          levels: [{ belowLimit: { value: 1, unit: "mg/L" }, time: at(2, "07:54") }],
+        },
+        { intervals: [{ value: 12, unit: "h" }] },
+      );
+      expect(done.status, done.error?.message).toBe("succeeded");
+      const [result] = (done.output as IndividualizeDoseOutput).models;
+      expect(result?.approach).toBe("bayesian");
+      expect(result?.fit[0]).toMatchObject({ observed: null, belowLimit: 1 });
+      expect(result?.eta?.["eta.cl"]).toBeGreaterThan(0);
+    },
+  );
+
+  test.runIf(inject("fitAvailable"))(
     "reports the nearest doses when none meets the targets",
     { timeout: 120_000 },
     async () => {

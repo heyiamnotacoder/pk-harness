@@ -19,8 +19,8 @@ import {
   patient,
   source,
   type LibraryDrug,
+  type InputName,
   type PublishedModel,
-  type TreatmentTime,
 } from "../../published/index.ts";
 import {
   describeQuantity,
@@ -34,8 +34,8 @@ import {
 import { defineTool } from "../../tool/index.ts";
 import { parseUnit } from "../../units/index.ts";
 import { DEFAULT_SEED, fitCallOptions, randomSeed } from "./fit-request.ts";
-import { canonical, engineInputs, engineModel } from "./published-request.ts";
-import { engineTarget } from "./regimen-request.ts";
+import { engineInputs, engineModel } from "./published-request.ts";
+import { engineTarget, inCanonical } from "./regimen-request.ts";
 
 /** Every output of the Tool starts with this (D2). */
 export const NOT_FOR_CLINICAL_USE = "Not for clinical use";
@@ -95,7 +95,6 @@ const status = z.enum(["met", "below", "above"]);
 const engineDose = z.object({
   dose: quantity,
   infusionDuration: quantity,
-  steadyStateDoses: z.number().int(),
   targets: z.array(z.object({ name: z.string(), status, exposure: z.number().nullish() })),
   probability: z.number().nullish(),
 });
@@ -114,17 +113,14 @@ const engineResult = z.object({
       individual: z.number(),
     }),
   ),
-  intervals: z.array(
-    z.object({ steadyStateDoses: z.number().int().nullish(), doses: z.array(engineDose) }),
-  ),
+  intervals: z.array(z.object({ doses: z.array(engineDose) })),
   warnings: z.array(z.string()),
 });
 
 const doseOutput = z.object({
   dose: quantity,
   infusionDuration: quantity,
-  /** Doses given before the steady-state interval it is judged over. */
-  steadyStateAfter: z.number().int(),
+  /** At steady state, over the last interval or the last 24 hours. */
   exposure: z.array(
     z.object({
       target: z.string(),
@@ -192,9 +188,12 @@ const output = z.object({
       intervals: z.array(
         z.object({
           interval: quantity,
-          /** The doses from the lowest to the highest meeting every target; empty when none does. */
+          /** The doses meeting every target, lowest first; empty when none does. */
           range: z.array(doseOutput),
-          /** When no dose meets every target: the nearest doses on either side. */
+          /**
+           * When no dose meets every target: the highest dose below every
+           * target's maximum, and the lowest above a target's maximum.
+           */
           nearest: z
             .object({ below: doseOutput.nullable(), above: doseOutput.nullable() })
             .nullable(),
@@ -209,6 +208,12 @@ const output = z.object({
 export type IndividualizeDoseOutput = z.output<typeof output>;
 
 type DoseOutput = z.output<typeof doseOutput>;
+
+/** A value R must have returned for `what`. */
+function required<T>(value: T | undefined, what: string): T {
+  if (value === undefined) throw new Error(`R returned no result for ${what}.`);
+  return value;
+}
 
 /** The drug's Exposure Targets, or the user's in their place, each with its source. */
 function targetsFor(input: Input, drug: LibraryDrug): readonly LibraryDrug["targets"][number][] {
@@ -230,9 +235,13 @@ function intervalsFor(input: Input, drug: LibraryDrug): readonly Quantity[] {
 }
 
 /** Everything that keeps the patient's request from running, before R runs. */
-function requestProblems(model: PublishedModel, input: Input, targets: readonly ExposureTarget[]) {
+function requestProblems(
+  model: PublishedModel,
+  input: Input,
+  missing: readonly InputName[],
+  targets: readonly ExposureTarget[],
+) {
   const problems: string[] = [];
-  const { missing } = checkPatient(model, input.patient.inputs);
   for (const name of missing) {
     problems.push(
       `${model.id} needs the patient's ${name}, which the paper gives no default for: ${INPUTS[name].description} Ask for it; never guess it (D39).`,
@@ -268,13 +277,13 @@ function patientFor(model: PublishedModel, input: Input) {
   return {
     inputs: engineInputs(model, input.patient.inputs),
     doses: doses.map((d) => ({
-      amount: canonical(d.amount),
+      amount: inCanonical(d.amount),
       start: d.start,
-      infusionDuration: d.infusionDuration === undefined ? null : canonical(d.infusionDuration),
+      infusionDuration: d.infusionDuration === undefined ? null : inCanonical(d.infusionDuration),
     })),
     levels: levels.map((l) => ({
-      ...(l.concentration === undefined ? {} : { concentration: canonical(l.concentration) }),
-      ...(l.belowLimit === undefined ? {} : { belowLimit: canonical(l.belowLimit) }),
+      ...(l.concentration === undefined ? {} : { concentration: inCanonical(l.concentration) }),
+      ...(l.belowLimit === undefined ? {} : { belowLimit: inCanonical(l.belowLimit) }),
       time: l.time,
     })),
   };
@@ -289,24 +298,20 @@ function intervalOutput(
   const doses: DoseOutput[] = engine.doses.map((d) => ({
     dose: d.dose,
     infusionDuration: d.infusionDuration,
-    steadyStateAfter: d.steadyStateDoses,
     exposure: d.targets.map((t, k) => ({
       target: t.name,
       value: t.exposure ?? null,
-      unit: targets[k] === undefined ? null : (targetExposure(targets[k])?.unit ?? null),
+      unit: targetExposure(required(targets[k], `target ${t.name}`))?.unit ?? null,
       status: t.status,
     })),
     probability: d.probability ?? null,
   }));
-  const meets = doses.map((d) => d.exposure.every((e) => e.status === "met"));
-  const lowest = meets.indexOf(true);
-  if (lowest >= 0) {
-    const highest = meets.lastIndexOf(true);
-    return { interval, range: doses.slice(lowest, highest + 1), nearest: null };
-  }
-  const below = doses.filter((d) => d.exposure.some((e) => e.status === "below")).at(-1);
-  const above = doses.find((d) => d.exposure.some((e) => e.status === "above"));
-  return { interval, range: [], nearest: { below: below ?? null, above: above ?? null } };
+  const range = doses.filter((d) => d.exposure.every((e) => e.status === "met"));
+  if (range.length > 0) return { interval, range, nearest: null };
+  const isAbove = (d: DoseOutput) => d.exposure.some((e) => e.status === "above");
+  const below = doses.filter((d) => !isAbove(d)).at(-1) ?? null;
+  const above = doses.find(isAbove) ?? null;
+  return { interval, range: [], nearest: { below, above } };
 }
 
 function summaryOf(out: IndividualizeDoseOutput): string {
@@ -352,7 +357,8 @@ export const individualizeDose = defineTool({
     const sourced = targetsFor(input, drug);
     const targets = sourced.map((t) => t.target);
     const intervals = intervalsFor(input, drug);
-    const problems = requestProblems(model, input, targets);
+    const { missing, defaults } = checkPatient(model, input.patient.inputs);
+    const problems = requestProblems(model, input, missing, targets);
     if (problems.length > 0) {
       throw new Error(
         ["This patient cannot be dosed yet:", ...problems.map((p) => `- ${p}`)].join("\n"),
@@ -373,14 +379,14 @@ export const individualizeDose = defineTool({
         ranges: rangesFor(model),
         patient: patientFor(model, input),
         targets: targets.map(engineTarget),
-        intervals: intervals.map(canonical),
+        intervals: intervals.map(inCanonical),
         grid: {
-          minimum: canonical(regimens.minimumDose),
-          maximum: canonical(regimens.maximumDose),
-          step: canonical(regimens.doseStep),
+          minimum: inCanonical(regimens.minimumDose),
+          maximum: inCanonical(regimens.maximumDose),
+          step: inCanonical(regimens.doseStep),
         },
         infusion: {
-          minimumDuration: canonical(regimens.infusion.minimumDuration),
+          minimumDuration: inCanonical(regimens.infusion.minimumDuration),
           maximumRate:
             regimens.infusion.maximumRate === undefined
               ? null
@@ -396,8 +402,6 @@ export const individualizeDose = defineTool({
       fitCallOptions(input, signal),
     );
     const result = engineResult.parse(raw);
-    const defaults = checkPatient(model, input.patient.inputs).defaults;
-    const levelTimes: readonly TreatmentTime[] = input.patient.levels.map((l) => l.time);
     const out: IndividualizeDoseOutput = {
       label: NOT_FOR_CLINICAL_USE,
       drug: { drug: drug.drug, name: drug.name },
@@ -417,7 +421,7 @@ export const individualizeDose = defineTool({
           levels: input.patient.levels.length,
           covariates: Object.entries(model.covariates).map(([name, definition]) => ({
             name,
-            value: result.covariates[name] ?? Number.NaN,
+            value: required(result.covariates[name], `covariate ${name}`),
             unit: definition.unit ?? null,
             from:
               "derived" in definition
@@ -429,21 +433,21 @@ export const individualizeDose = defineTool({
           defaults: defaults.map((d) => ({ ...d })),
           extrapolation: result.extrapolation,
           parameters: result.parameters.map((p) => {
-            const declared = model.parameters[p.name];
+            const declared = required(model.parameters[p.name], `parameter ${p.name}`);
             return {
               name: p.name,
-              description: declared?.description ?? p.name,
-              unit: declared?.unit ?? "",
+              description: declared.description,
+              unit: declared.unit,
               typical: p.typical,
               individual: p.individual,
             };
           }),
           eta: result.eta ?? null,
           fit: result.levels.map((l, k) => {
-            const level = input.patient.levels[k];
+            const level = required(input.patient.levels[k], `level ${String(k + 1)}`);
             return {
-              time: levelTimes[k] ?? { day: 0, clock: "" },
-              unit: (level?.concentration ?? level?.belowLimit)?.unit ?? "",
+              time: level.time,
+              unit: required(level.concentration ?? level.belowLimit, "a level's value").unit,
               observed: l.observed ?? null,
               belowLimit: l.belowLimit ?? null,
               typical: l.typical,
@@ -451,8 +455,7 @@ export const individualizeDose = defineTool({
             };
           }),
           intervals: intervals.map((interval, k) => {
-            const engine = result.intervals[k];
-            if (engine === undefined) throw new Error("R returned fewer intervals than asked.");
+            const engine = required(result.intervals[k], `interval ${describeQuantity(interval)}`);
             return intervalOutput(interval, engine, targets);
           }),
           warnings: result.warnings,

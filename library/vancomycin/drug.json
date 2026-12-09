@@ -9,14 +9,8 @@
         "name": "auc24",
         "metric": "auc",
         "window": "last-24h",
-        "minimum": {
-          "value": 400,
-          "unit": "mg*h/L"
-        },
-        "maximum": {
-          "value": 600,
-          "unit": "mg*h/L"
-        }
+        "minimum": { "value": 400, "unit": "mg*h/L" },
+        "maximum": { "value": 600, "unit": "mg*h/L" }
       },
       "source": {
         "citation": "Rybak MJ, Le J, Lodise TP, et al. Therapeutic monitoring of vancomycin for serious methicillin-resistant Staphylococcus aureus infections: a revised consensus guideline and review by the American Society of Health-System Pharmacists, the Infectious Diseases Society of America, the Pediatric Infectious Diseases Society, and the Society of Infectious Diseases Pharmacists. Am J Health Syst Pharm 2020;77(11):835–864.",
@@ -28,40 +22,16 @@
   ],
   "regimens": {
     "intervals": [
-      {
-        "value": 8,
-        "unit": "h"
-      },
-      {
-        "value": 12,
-        "unit": "h"
-      },
-      {
-        "value": 24,
-        "unit": "h"
-      }
+      { "value": 8, "unit": "h" },
+      { "value": 12, "unit": "h" },
+      { "value": 24, "unit": "h" }
     ],
-    "doseStep": {
-      "value": 250,
-      "unit": "mg"
-    },
-    "minimumDose": {
-      "value": 500,
-      "unit": "mg"
-    },
-    "maximumDose": {
-      "value": 3000,
-      "unit": "mg"
-    },
+    "doseStep": { "value": 250, "unit": "mg" },
+    "minimumDose": { "value": 500, "unit": "mg" },
+    "maximumDose": { "value": 3000, "unit": "mg" },
     "infusion": {
-      "minimumDuration": {
-        "value": 1,
-        "unit": "h"
-      },
-      "maximumRate": {
-        "value": 600,
-        "unit": "mg/h"
-      }
+      "minimumDuration": { "value": 1, "unit": "h" },
+      "maximumRate": { "value": 600, "unit": "mg/h" }
     },
     "source": {
       "citation": "pk-harness defaults: practical intervals and doses, not taken from a paper. The infusion rule (at most 10 mg/min, and over at least 60 minutes) follows the US prescribing information for vancomycin hydrochloride for injection, Dosage and Administration."
