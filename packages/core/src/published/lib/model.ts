@@ -54,8 +54,12 @@ function modelUnitsProblem(units: PublishedModelFile["units"]): string | null {
   });
 }
 
-/** A parameter's unit in the Model, by the dimension of the unit the paper gives it in. */
-function parameterUnit(units: PublishedModelFile["units"], written: string): string {
+/**
+ * A parameter's unit in the Model, by the dimension of the unit the paper
+ * gives it in, as R takes it. Throws UnitError for a unit that is not a
+ * volume, flow, rate constant or time.
+ */
+export function parameterUnit(units: PublishedModelFile["units"], written: string): string {
   const pk = pkParameterUnits({
     time: parseUnit(units.time),
     concentration: parseUnit(units.concentration),
@@ -177,6 +181,13 @@ export function modelProblems(file: PublishedModelFile): string[] {
       problems.push(`default for ${name}: the Model does not use ${name}.`);
     const problem = defaultProblem(name as InputName, documented.value);
     if (problem !== null) problems.push(problem);
+  }
+  for (const [name, parameter] of Object.entries(file.parameters)) {
+    if (!used.has(name)) problems.push(`parameter ${name} is not a name in the Model text.`);
+    if (units === null) {
+      const problem = unitError(() => parameterUnit(file.units, parameter.unit));
+      if (problem !== null) problems.push(`parameter ${name}: ${problem}`);
+    }
   }
   file.reproduces.forEach((check, index) => {
     const where = `reproduces[${String(index)}]`;

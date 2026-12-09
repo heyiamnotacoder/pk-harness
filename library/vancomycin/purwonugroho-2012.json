@@ -63,6 +63,12 @@
     "AGE": { "input": "age", "unit": "y" }
   },
   "units": { "time": "h", "concentration": "mg/L", "amount": "mg" },
+  "parameters": {
+    "cl": { "unit": "L/h", "description": "clearance" },
+    "vc": { "unit": "L", "description": "central volume" },
+    "q": { "unit": "L/h", "description": "intercompartmental clearance" },
+    "vp": { "unit": "L", "description": "peripheral volume" }
+  },
   "model": [
     "function() {",
     "  ini({",

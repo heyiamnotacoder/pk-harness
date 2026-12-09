@@ -101,6 +101,12 @@
     "ALB": { "input": "albumin", "unit": "g/L" }
   },
   "units": { "time": "h", "concentration": "mg/L", "amount": "mg" },
+  "parameters": {
+    "cl": { "unit": "L/h", "description": "clearance" },
+    "v1": { "unit": "L", "description": "central volume of distribution" },
+    "q": { "unit": "L/h", "description": "intercompartmental clearance" },
+    "v2": { "unit": "L", "description": "peripheral volume of distribution" }
+  },
   "model": [
     "function() {",
     "  ini({",

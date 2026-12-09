@@ -65,6 +65,10 @@
     "WT": { "input": "weight", "unit": "kg" }
   },
   "units": { "time": "h", "concentration": "mg/L", "amount": "mg" },
+  "parameters": {
+    "cl": { "unit": "L/h", "description": "clearance" },
+    "v": { "unit": "L", "description": "volume of distribution" }
+  },
   "model": [
     "function() {",
     "  ini({",

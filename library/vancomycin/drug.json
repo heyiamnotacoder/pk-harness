@@ -24,8 +24,7 @@
     "intervals": [
       { "value": 8, "unit": "h" },
       { "value": 12, "unit": "h" },
-      { "value": 24, "unit": "h" },
-      { "value": 48, "unit": "h" }
+      { "value": 24, "unit": "h" }
     ],
     "doseStep": { "value": 250, "unit": "mg" },
     "minimumDose": { "value": 500, "unit": "mg" },

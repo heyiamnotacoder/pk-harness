@@ -144,6 +144,10 @@ const model = (id: string, text: readonly string[], reproduces: readonly object[
     height: { value: { value: 170, unit: "cm" }, words: "170 cm when unknown", location: "here" },
   },
   units: { time: "h", concentration: "mg/L", amount: "mg" },
+  parameters: {
+    cl: { unit: "L/h", description: "clearance" },
+    v: { unit: "L", description: "volume" },
+  },
   model: text,
   reproduces,
 });

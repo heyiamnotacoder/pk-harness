@@ -12,7 +12,13 @@ export type {
 } from "./lib/schema.ts";
 export { patient, patientInputs, treatmentTime } from "./lib/patient.ts";
 export type { Patient, PatientInputs, TreatmentTime } from "./lib/patient.ts";
-export { checkPatient, covariateInputs, reproductionUnit, withDefaults } from "./lib/model.ts";
+export {
+  checkPatient,
+  covariateInputs,
+  parameterUnit,
+  reproductionUnit,
+  withDefaults,
+} from "./lib/model.ts";
 export type { DefaultUsed, PatientCheck, PublishedModel } from "./lib/model.ts";
 export { LIBRARY_FOLDER, LibraryError, loadLibrary } from "./lib/library.ts";
 export type { Library, LibraryDrug } from "./lib/library.ts";

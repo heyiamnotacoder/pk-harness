@@ -9,6 +9,7 @@ import { importDataset } from "./lib/import-dataset.ts";
 import { nca } from "./lib/nca.ts";
 import { profileDataset } from "./lib/profile-dataset.ts";
 import { profileFile } from "./lib/profile-file.ts";
+import { individualizeDose } from "./lib/individualize-dose.ts";
 import { publishedModels } from "./lib/published-models.ts";
 import { report } from "./lib/report.ts";
 import { selectModel } from "./lib/select-model.ts";
@@ -29,6 +30,7 @@ export const builtinTools: readonly Tool[] = [
   selectModel,
   simulateRegimen,
   publishedModels,
+  individualizeDose,
   report,
 ];
 
@@ -44,6 +46,7 @@ export type { DiagnoseModelOutput, DiagnosticSummary } from "./lib/diagnose-mode
 export type { SelectModelOutput } from "./lib/select-model.ts";
 export type { SimulateRegimenOutput } from "./lib/simulate-regimen.ts";
 export type { PublishedModelsOutput } from "./lib/published-models.ts";
+export type { IndividualizeDoseOutput } from "./lib/individualize-dose.ts";
 export { readModelHistory } from "./lib/models.ts";
 export type { DatasetProfile } from "./lib/profile-dataset.ts";
 export type { FileProfile } from "./lib/profile-file.ts";
