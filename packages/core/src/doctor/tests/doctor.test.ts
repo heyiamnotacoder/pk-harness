@@ -193,7 +193,7 @@ test("from the published package, reads engine/ and installs pkharness from the 
     engine: published,
   });
   expect(allSteps(report)).toMatch(
-    /download pkharness 0\.1\.0 from github\.com\/owner\/pk-harness .*remotes::install_github\("owner\/pk-harness\/r@0123456789abcdef/,
+    /download pkharness 0\.1\.0 from github\.com\/owner\/pk-harness .*or download https:\/\/codeload\.github\.com\/owner\/pk-harness\/tar\.gz\/0123456789abcdef/,
   );
   expect(report.fixes.map((f) => f.step)).toEqual([
     {

@@ -6,14 +6,15 @@
 //
 //   node --conditions=@pkh/source scripts/release/build.ts
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "esbuild";
-import { engineManifest, pkhVersion } from "../../packages/core/src/index.ts";
+import { engineManifest, pkhVersion } from "@pkh/core";
 import { REPOSITORY_ROOT, STAGE } from "./paths.ts";
 
 interface PackageJson {
   readonly name: string;
+  readonly version?: string;
   readonly description?: string;
   readonly license?: string;
   readonly engines?: Record<string, string>;
@@ -42,6 +43,19 @@ async function dependencies(): Promise<Record<string, string>> {
   return Object.fromEntries(Object.entries(merged).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+/** Every workspace package carries the version the package is published at, which every Run records. */
+async function checkVersions(): Promise<void> {
+  const packages = await readdir(join(REPOSITORY_ROOT, "packages"));
+  for (const name of packages) {
+    const { version } = await packageJson(join(REPOSITORY_ROOT, "packages", name));
+    if (version !== pkhVersion) {
+      throw new Error(
+        `packages/${name} is at ${version ?? "no version"}, not ${pkhVersion}: bump every workspace package together.`,
+      );
+    }
+  }
+}
+
 /** "github:owner/name" or a GitHub URL -> "owner/name". */
 function githubRepository(root: PackageJson): string {
   const match = /github(?:\.com[/:]|:)([^/]+\/[^/.]+)/.exec(root.repository?.url ?? "");
@@ -52,6 +66,8 @@ function githubRepository(root: PackageJson): string {
 
 /** The commit the package is built from, where `pkh doctor` fetches the pkharness sources. */
 function commit(): string {
+  // CI names the pull request's head (GITHUB_SHA there is a merge commit) and
+  // the release workflow the tagged commit; locally it is HEAD, which must be pushed.
   const fromCi = process.env.PKH_RELEASE_COMMIT ?? process.env.GITHUB_SHA;
   if (fromCi !== undefined && fromCi !== "") return fromCi;
   return execFileSync("git", ["rev-parse", "HEAD"], {
@@ -60,6 +76,7 @@ function commit(): string {
   }).trim();
 }
 
+await checkVersions();
 const root = await packageJson(REPOSITORY_ROOT);
 const shipped = await dependencies();
 await rm(STAGE, { recursive: true, force: true });

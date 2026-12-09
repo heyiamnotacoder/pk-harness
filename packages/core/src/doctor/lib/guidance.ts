@@ -112,17 +112,41 @@ export function pkharnessNeeded(
   source: PkharnessSource,
   library: string,
 ): SetupAdvice {
-  const yourself =
-    source.kind === "folder"
-      ? `run \`R CMD INSTALL -l "${library}" "${source.dir}"\``
-      : `in R, run \`remotes::install_github("${source.repository}/r@${source.commit}", lib = "${rPath(library)}")\``;
+  const install = pkharnessInstall(source, library);
   return {
     problem,
-    steps: [
-      source.kind === "folder"
-        ? `Let \`pkh doctor\` install pkharness ${version} from ${source.dir}, or ${yourself}.`
-        : `Let \`pkh doctor\` download pkharness ${version} from github.com/${source.repository} (the commit this pk-harness was built from) and install it, or ${yourself}.`,
-    ],
+    steps: [`Let \`pkh doctor\` ${install.offer(version)}, or ${install.yourself}.`],
+  };
+}
+
+/** How pkharness is installed from where it is: the advice's words and the fix's step. */
+interface PkharnessInstall {
+  offer(version: string): string;
+  readonly yourself: string;
+  readonly from: string;
+  readonly display: string;
+  readonly step: FixStep;
+}
+
+function pkharnessInstall(source: PkharnessSource, library: string): PkharnessInstall {
+  if (source.kind === "folder") {
+    const display = `R CMD INSTALL -l "${library}" "${source.dir}"`;
+    return {
+      offer: (version) => `install pkharness ${version} from ${source.dir}`,
+      yourself: `run \`${display}\``,
+      from: "",
+      display,
+      step: { kind: "r-script", script: INSTALL_SOURCE, args: [source.dir] },
+    };
+  }
+  const archive = `https://codeload.github.com/${source.repository}/tar.gz/${source.commit}`;
+  return {
+    offer: (version) =>
+      `download pkharness ${version} from github.com/${source.repository} (the commit this pk-harness was built from) and install it`,
+    yourself: `download ${archive}, unpack it and run \`R CMD INSTALL -l "${library}"\` on the \`r\` folder inside`,
+    from: `, from github.com/${source.repository} at ${source.commit.slice(0, 12)}`,
+    display: `Download ${archive} and install its r/ folder into ${library}`,
+    step: { kind: "r-script", script: INSTALL_FROM_ARCHIVE, args: [archive] },
   };
 }
 
@@ -159,7 +183,10 @@ archive <- tempfile(fileext = ".tar.gz")
 utils::download.file(args[[1]], archive, mode = "wb", quiet = TRUE)
 folder <- tempfile()
 utils::untar(archive, exdir = folder)
-sources <- file.path(list.files(folder, full.names = TRUE)[[1]], "r")
+# The archive holds one folder, the repository at that commit.
+sources <- file.path(list.dirs(folder, recursive = FALSE), "r")
+sources <- sources[file.exists(file.path(sources, "DESCRIPTION"))]
+if (length(sources) != 1L) stop("The archive ", args[[1]], " holds no r/ folder with a DESCRIPTION.")
 install.packages(sources, repos = NULL, type = "source", lib = lib)
 `;
 
@@ -201,19 +228,11 @@ export function installPkharnessFix(
   source: PkharnessSource,
   library: string,
 ): SetupFix {
-  const title = `Install the pkharness R package ${version} into ${library}`;
-  if (source.kind === "folder") {
-    return {
-      title,
-      display: `R CMD INSTALL -l "${library}" "${source.dir}"`,
-      step: { kind: "r-script", script: INSTALL_SOURCE, args: [source.dir] },
-    };
-  }
-  const archive = `https://codeload.github.com/${source.repository}/tar.gz/${source.commit}`;
+  const { from, display, step } = pkharnessInstall(source, library);
   return {
-    title: `${title}, from github.com/${source.repository} at ${source.commit.slice(0, 12)}`,
-    display: `Download ${archive} and install its r/ folder into ${library}`,
-    step: { kind: "r-script", script: INSTALL_FROM_ARCHIVE, args: [archive] },
+    title: `Install the pkharness R package ${version} into ${library}${from}`,
+    display,
+    step,
   };
 }
 

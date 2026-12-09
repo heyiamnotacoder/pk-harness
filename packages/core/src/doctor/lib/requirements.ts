@@ -10,7 +10,13 @@ import { z } from "zod";
  */
 export type PkharnessSource =
   | { readonly kind: "folder"; readonly dir: string }
-  | { readonly kind: "github"; readonly repository: string; readonly commit: string };
+  | ({ readonly kind: "github" } & RepositoryCommit);
+
+/** A commit of a GitHub repository, such as `owner/pk-harness` at a full SHA. */
+export interface RepositoryCommit {
+  readonly repository: string;
+  readonly commit: string;
+}
 
 /**
  * What the published package records of the R engine in `engine/engine.json`
@@ -179,7 +185,7 @@ async function describeManifest(engineDir: string): Promise<EngineDescription> {
  */
 export async function engineManifest(
   rPackageDir: string,
-  source: { readonly repository: string; readonly commit: string },
+  source: RepositoryCommit,
 ): Promise<EngineManifest> {
   const { pkharness, minimumR, imports, suggests } = await describeSources(rPackageDir);
   return {

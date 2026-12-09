@@ -30,16 +30,10 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match @pkh/core's version $version." >&2
             exit 1
           fi
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          use-public-rspm: true
-      - uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          working-directory: r
-          dependencies: '"hard"'
-          extra-packages: any::nlmixr2est any::rxode2 any::rsvg
+      - uses: ./.github/actions/setup-r
       - run: pnpm check
-      # Builds, packs and tries the package; pkh doctor installs pkharness from this commit.
+      # Builds, packs and tries the package; its pkh doctor installs pkharness
+      # from the tagged commit, downloaded from GitHub.
       - run: pnpm release:smoke
       - run: npm publish --provenance --access public
         working-directory: release/pk-harness

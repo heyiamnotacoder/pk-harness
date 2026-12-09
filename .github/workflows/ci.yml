@@ -28,22 +28,14 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # R and the pkharness R package's dependencies (PKNCA, jsonlite), and the
-      # packages Model fitting loads (nlmixr2est, rxode2). The test setup
-      # installs pkharness itself from r/; in CI, tests that need R fail rather
-      # than skip when it is missing.
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          use-public-rspm: true
-      - uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          working-directory: r
-          dependencies: '"hard"'
-          extra-packages: any::nlmixr2est any::rxode2 any::rsvg
+      # In CI, tests that need R fail rather than skip when it is missing.
+      - uses: ./.github/actions/setup-r
       # Typecheck, lint, module boundaries, formatting and tests.
       - run: pnpm check
       - run: pnpm build
       # The published package, packed and installed with npm, runs with
-      # nothing from the repository (V1-1). R finds pkharness in the test
-      # library `pnpm check` installed.
+      # nothing from the repository (V1-1); its pkh doctor installs pkharness
+      # from this pull request's head commit, downloaded from GitHub.
       - run: pnpm release:smoke
+        env:
+          PKH_RELEASE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}

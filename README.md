@@ -36,6 +36,8 @@ mkdir theophylline && cd theophylline
 pkh init
 ```
 
+The examples use the public theophylline dataset, saved as `theo.csv`; it is [`benchmarks/datasets/theophylline.csv`](https://github.com/heyiamnotacoder/pk-harness/blob/main/benchmarks/datasets/theophylline.csv) in the repository.
+
 ### With the Agent
 
 Sign in to an AI provider once, then open the chat:

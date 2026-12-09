@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@pkh/core": "workspace:*",
     "@types/node": "^22.20.7",
     "dependency-cruiser": "^18.9.0",
     "esbuild": "^0.27.7",

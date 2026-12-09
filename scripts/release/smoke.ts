@@ -1,18 +1,19 @@
 // A smoke test of the published package as a user gets it (V1-1, issue
 // #111): build and pack it, check the tarball carries no pkharness sources
 // (ADR-0006), install it with npm into a temporary prefix, then run the
-// installed `pkh` with nothing from the repository: its version, the library,
-// `pkh doctor` reading the engine manifest, and an NCA on a public Dataset.
-// R finds pkharness through R_LIBS (default: the test library the Vitest
-// setup installs into).
+// installed `pkh` with nothing from the repository: its version, `pkh doctor`
+// reading the engine manifest and installing pkharness from the commit the
+// package was built from (downloaded from GitHub, so that commit must be
+// pushed), the library, and an NCA on a public Dataset. pkharness goes into
+// a fresh pk-harness R library; R's other packages (PKNCA, jsonlite) are the
+// machine's.
 //
 //   node --conditions=@pkh/source scripts/release/smoke.ts
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pkhVersion } from "../../packages/core/src/index.ts";
+import { applyFix, checkSetup, pkhVersion } from "@pkh/core";
 import { REPOSITORY_ROOT, STAGE } from "./paths.ts";
 
 const failures: string[] = [];
@@ -72,13 +73,18 @@ execFileSync(
   },
 );
 const pkhBin = process.platform === "win32" ? join(prefix, "pkh.cmd") : join(prefix, "bin", "pkh");
-const testLibrary = join(REPOSITORY_ROOT, "node_modules", ".cache", "pkh-r-library");
-const env = {
+const installed =
+  process.platform === "win32"
+    ? join(prefix, "node_modules", "pk-harness")
+    : join(prefix, "lib", "node_modules", "pk-harness");
+// A pk-harness R library of its own, and no test library, so pkharness is
+// missing until doctor's own fix installs it.
+const env: NodeJS.ProcessEnv = {
   ...process.env,
-  R_LIBS: process.env.R_LIBS ?? (existsSync(testLibrary) ? testLibrary : ""),
-  // Away from the repository, so nothing is found through it.
+  PKH_R_LIBRARY: join(scratch, "R"),
   NODE_OPTIONS: "",
 };
+delete env.R_LIBS;
 
 function pkh(cwd: string, ...args: string[]) {
   const run = spawnSync(pkhBin, args, {
@@ -97,12 +103,28 @@ expect(
   `pkh --version prints ${pkhVersion}`,
 );
 
-const doctor = pkh(scratch, "doctor");
+const before = pkh(scratch, "doctor");
 expect(
-  doctor.stdout.includes(prefix) && /engine[/\\]renv\.lock/.test(doctor.stdout),
+  before.stdout.includes(installed) && /engine[/\\]renv\.lock/.test(before.stdout),
   "pkh doctor reads the pins from the installed package's engine/",
 );
-expect(/pkharness\s+found/.test(doctor.stdout), "pkh doctor finds pkharness");
+expect(
+  /pkharness\s+missing/.test(before.stdout) && before.stdout.includes("codeload.github.com"),
+  "pkh doctor offers to download pkharness from GitHub",
+);
+
+// Apply only that fix, as `pkh doctor --yes` would: the others (Model fitting
+// pins) can take far longer and are not what this tests.
+Object.assign(process.env, env);
+delete process.env.R_LIBS;
+const plan = await checkSetup({ engine: join(installed, "engine") });
+const install = plan.fixes.find((fix) => fix.title.includes("pkharness"));
+expect(
+  install !== undefined && (await applyFix(install)),
+  `pkh doctor installs pkharness from the build commit (${install?.title ?? "no fix offered"})`,
+);
+const doctor = pkh(scratch, "doctor");
+expect(/pkharness\s+found/.test(doctor.stdout), "pkh doctor then finds pkharness");
 
 expect(pkh(scratch, "init", project).code === 0, "pkh init");
 const library = pkh(project, "library", "vancomycin");
@@ -123,7 +145,7 @@ expect(
 
 if (failures.length > 0) {
   process.stderr.write(
-    `\n${String(failures.length)} smoke check(s) failed.\n${[doctor, imported, nca].map((r) => r.stderr).join("\n")}\n`,
+    `\n${String(failures.length)} smoke check(s) failed.\n${[before, doctor, imported, nca].map((r) => r.stderr).join("\n")}\n`,
   );
   process.exitCode = 1;
 } else {
