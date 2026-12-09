@@ -1,8 +1,16 @@
 // @pkh/benchmark: the Agent reliability benchmark (validation arm 3, D15, D20),
-// the NCA response-time benchmark (issue #12, D25) and the Population PK
-// validation (validation arm 2, M3-7). Not published; run from the repository
-// with `pnpm benchmark:agent`, `pnpm benchmark:response-time` and `pnpm benchmark:poppk`.
-export { benchmarkCli, popPkCli, responseTimeCli, type BenchmarkIo } from "./commands/index.ts";
+// the NCA response-time benchmark (issue #12, D25), the Population PK
+// validation (validation arm 2, M3-7) and the dose individualization
+// validation (validation arm 4, M5-5). Not published; run from the repository
+// with `pnpm benchmark:agent`, `pnpm benchmark:response-time`, `pnpm benchmark:poppk`
+// and `pnpm benchmark:dosing`.
+export {
+  benchmarkCli,
+  dosingCli,
+  popPkCli,
+  responseTimeCli,
+  type BenchmarkIo,
+} from "./commands/index.ts";
 export {
   readResults,
   summarize,
@@ -23,3 +31,11 @@ export {
   type PopPkResults,
   type ValidationCases,
 } from "./poppk/index.ts";
+export {
+  agrees,
+  loadDosingCases,
+  readDosingResults,
+  DosingCasesError,
+  type DosingCases,
+  type DosingResults,
+} from "./dosing/index.ts";

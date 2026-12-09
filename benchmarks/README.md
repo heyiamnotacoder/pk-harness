@@ -8,4 +8,6 @@ Validation and performance benchmarks for the paper (ROADMAP, Publication): NCA 
 
 `poppk/` holds the Population PK validation (arm 2): its cases with their reference values, sources and tolerances, how to run it, and its results.
 
+`dosing/` holds the dose individualization validation (arm 4): its cases from the source papers' worked examples, with their tolerances, how to run it, and its results.
+
 `response-time/` holds the NCA response-time benchmark (issue #12): how to run it, what it times, its results per machine and what they say about D25.

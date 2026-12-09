@@ -24,6 +24,7 @@
     "benchmark:agent": "node --conditions=@pkh/source packages/benchmark/src/main.ts agent",
     "benchmark:response-time": "node --conditions=@pkh/source packages/benchmark/src/main.ts response-time",
     "benchmark:poppk": "node --conditions=@pkh/source packages/benchmark/src/main.ts poppk",
+    "benchmark:dosing": "node --conditions=@pkh/source packages/benchmark/src/main.ts dosing",
     "release:build": "node --conditions=@pkh/source scripts/release/build.ts",
     "release:smoke": "node --conditions=@pkh/source scripts/release/smoke.ts"
   },
