@@ -58,8 +58,8 @@ describe.runIf(inject("rAvailable"))("pnpm benchmark:agent run", () => {
     expect(results?.environment.machine.cpus).toBeGreaterThan(0);
 
     const summary = await readFile(join(out, "summary.md"), "utf8");
-    expect(summary).toContain("| scripted | scripted-expert | strict | 1.1.0 | 2/2 | n/a |");
-    expect(summary).toContain("| scripted | scripted-expert | open | 1.1.0 | 2/2 | n/a |");
+    expect(summary).toContain("| scripted | scripted-expert | strict | 1.2.0 | 2/2 | n/a |");
+    expect(summary).toContain("| scripted | scripted-expert | open | 1.2.0 | 2/2 | n/a |");
   });
 });
 

@@ -27,6 +27,14 @@ const expectedCall = z
      * fit-models) is not required, and the result it leads to is checked.
      */
     required: z.boolean().default(true),
+    /**
+     * Other Tools that do the same job, any of which the Agent may make in
+     * its place (covariate-search compares the Models it fits, as
+     * compare-models does). The scripted expert makes the call itself. An
+     * expected result should not come from a call with alternatives, since
+     * the Agent may not have run that Tool.
+     */
+    alternatives: z.array(z.string().min(1)).default([]),
   })
   .strict();
 

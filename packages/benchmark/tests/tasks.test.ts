@@ -33,6 +33,7 @@ const TASK_FILE = repository("benchmarks/agent/tasks.json");
 const released: Record<string, string> = {
   "1.0.0": "77333753c16ca0b67a5b33d3a4eac2f4874788250005cac700c20db9ed51331c",
   "1.1.0": "34a27d77d8f8722fa8db1541f44d81a2957bdfdc6d0dd00ba15462143c4ee967",
+  "1.2.0": "3f23304cc28a3d8bf7f564408c4d42a4743dc3b819a8d0327b430a3ca532f211",
 };
 
 test("the task set changes only with a new version", async () => {
@@ -168,11 +169,12 @@ describe.runIf(inject("fitAvailable"))("the repository's Model-building tasks", 
       expected: {
         ...theophylline.expected,
         calls: [
-          { name: "fit-models", input: { candidates }, required: false },
+          { name: "fit-models", input: { candidates }, required: false, alternatives: [] },
           {
             name: "select-model",
             input: { model: "0002/base", reason: "Simpler." },
             required: true,
+            alternatives: [],
           },
         ],
       },

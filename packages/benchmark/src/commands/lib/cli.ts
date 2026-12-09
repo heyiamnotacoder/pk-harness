@@ -21,6 +21,7 @@ import {
   summaryMarkdown,
   writeResults,
   type BenchmarkResults,
+  type ModelCheck,
   type Repetition,
 } from "../../results/index.ts";
 import { runBenchmark, type Limits } from "../../repetitions/index.ts";
@@ -251,8 +252,16 @@ function progressLine(rep: Repetition): string {
         ? `no ${rep.missingCalls.join(", ")} call`
         : missed.length > 0
           ? `outside tolerance: ${missed.join(", ")}`
-          : "the turn did not end normally");
+          : rep.model !== null && !rep.model.passed
+            ? finalModelDiffers(rep.model)
+            : "the turn did not end normally");
   return `${heading}: failed (${rep.end}; ${why})${misbehaviour}\n`;
+}
+
+function finalModelDiffers(model: ModelCheck): string {
+  if (model.reference === null) return "no Final Model";
+  const differing = model.aspects.filter((aspect) => !aspect.passed).map((aspect) => aspect.name);
+  return `Final Model ${model.reference} differs from the expert's: ${differing.join(", ")}`;
 }
 
 function positiveNumber(flag: string, value: string): number {
