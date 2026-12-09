@@ -6,10 +6,14 @@ import { METRIC_NAMES } from "./exposure.ts";
 import type { Quantity } from "./quantity.ts";
 import type { ExposureTarget, Regimen, TargetWindow } from "./schema.ts";
 
-const show = (q: Quantity) => `${String(q.value)} ${q.unit}`;
+/** "1000 mg". */
+export const describeQuantity = (q: Quantity) => `${String(q.value)} ${q.unit}`;
+const show = describeQuantity;
 
 /** "1000 mg every 12 h as 1 h infusions, first dose 2000 mg, 6 doses". */
-export function describeRegimen(regimen: Regimen): string {
+export function describeRegimen(
+  regimen: Pick<Regimen, "dose" | "interval" | "infusionDuration" | "loadingDose" | "doses">,
+): string {
   const infusions =
     regimen.infusionDuration === undefined ? "" : ` as ${show(regimen.infusionDuration)} infusions`;
   const parts = [`${show(regimen.dose)} every ${show(regimen.interval)}${infusions}`];

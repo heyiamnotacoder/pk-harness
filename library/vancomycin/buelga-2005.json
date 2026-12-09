@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "id": "buelga-2005",
+  "drug": "vancomycin",
+  "title": "Vancomycin in adults with haematological malignancies (general model)",
+  "source": {
+    "citation": "Buelga DS, del Mar Fernandez de Gatta M, Herrera EV, Dominguez-Gil A, García MJ. Population pharmacokinetic analysis of vancomycin in patients with hematological malignancies. Antimicrob Agents Chemother 2005;49(12):4934–4941.",
+    "doi": "10.1128/AAC.49.12.4934-4941.2005",
+    "pmid": "16304155",
+    "pmcid": "PMC1315926",
+    "locations": {
+      "model": "Results, the final model equations and Table 4",
+      "structure": "Results: one compartment, exponential between-subject and additive residual variability",
+      "population": "Materials and Methods (patients) and Table 1, index set",
+      "creatinine clearance": "Materials and Methods (data acquisition) and Results: Cockcroft and Gault from total body weight, age, sex and serum creatinine"
+    }
+  },
+  "population": {
+    "description": "215 adult inpatients (15 years or older) of a haematology unit with a haematological malignancy (acute myeloblastic leukaemia 28%, non-Hodgkin's lymphoma 31%, others), given intermittent infusions over 0.5 to 1 h every 6 to 48 h; Salamanca, Spain, 1989–1999.",
+    "excluded": [
+      "patients in the intensive care unit during vancomycin therapy",
+      "patients without the needed demographic, physiopathological and clinical data",
+      "children under 15 years"
+    ],
+    "ranges": [
+      {
+        "of": "age",
+        "minimum": 19.7,
+        "maximum": 83.3,
+        "unit": "y",
+        "basis": "mean ± 2 SD",
+        "reported": "51.5 ± 15.9 years",
+        "location": "Table 1"
+      },
+      {
+        "of": "weight",
+        "minimum": 42.1,
+        "maximum": 87.3,
+        "unit": "kg",
+        "basis": "mean ± 2 SD",
+        "reported": "64.7 ± 11.3 kg",
+        "location": "Table 1"
+      },
+      {
+        "of": "serumCreatinine",
+        "maximum": 1.7,
+        "unit": "mg/dL",
+        "basis": "mean ± 2 SD",
+        "reported": "0.9 ± 0.4 mg/dL",
+        "location": "Table 1"
+      },
+      {
+        "of": "CLCR",
+        "minimum": 11.0,
+        "maximum": 167.8,
+        "unit": "mL/min",
+        "basis": "mean ± 2 SD",
+        "reported": "89.4 ± 39.2 mL/min (Cockcroft and Gault)",
+        "location": "Table 1"
+      }
+    ]
+  },
+  "covariates": {
+    "CLCR": { "derived": { "formula": "cockcroft-gault", "weight": "total" }, "unit": "L/h" },
+    "WT": { "input": "weight", "unit": "kg" }
+  },
+  "units": { "time": "h", "concentration": "mg/L", "amount": "mg" },
+  "model": [
+    "function() {",
+    "  ini({",
+    "    tcl <- fix(1.08)",
+    "    label(\"CL per unit of creatinine clearance (L/h per L/h)\")",
+    "    tv <- fix(0.98)",
+    "    label(\"V per kg of total body weight (L/kg)\")",
+    "    eta.cl + eta.v ~ fix(c(0.0793, 0.05345, 0.1380))",
+    "    add.sd <- fix(3.52)",
+    "    label(\"Additive residual error (mg/L)\")",
+    "  })",
+    "  model({",
+    "    cl <- tcl * CLCR * exp(eta.cl)",
+    "    v <- tv * WT * exp(eta.v)",
+    "    cp <- linCmt()",
+    "    cp ~ add(add.sd)",
+    "  })",
+    "}"
+  ],
+  "reproduces": [
+    {
+      "kind": "parameter",
+      "name": "cl",
+      "at": { "covariates": { "CLCR": 5.4, "WT": 65 } },
+      "value": 5.832,
+      "unit": "L/h",
+      "tolerance": 0.001,
+      "location": "Results, final model: CL (L/h) = 1.08 × CLCR (L/h)",
+      "note": "The paper's typical patient (Discussion and Fig. 2): CLCR 90 mL/min = 5.4 L/h, 65 kg."
+    },
+    {
+      "kind": "parameter",
+      "name": "v",
+      "at": { "covariates": { "CLCR": 5.4, "WT": 65 } },
+      "value": 63.7,
+      "unit": "L",
+      "tolerance": 0.001,
+      "location": "Results, final model: V (L) = 0.98 × TBW"
+    },
+    {
+      "kind": "exposure",
+      "metric": "auc24",
+      "regimen": {
+        "dose": { "value": 975, "unit": "mg" },
+        "interval": { "value": 8, "unit": "h" },
+        "infusionDuration": { "value": 1, "unit": "h" }
+      },
+      "at": { "covariates": { "CLCR": 5.4, "WT": 65 } },
+      "value": 500,
+      "unit": "mg*h/L",
+      "tolerance": 0.02,
+      "location": "Discussion: a typical patient would require a mean dosage of 45 mg/kg/day to attain an AUC of 500 mg·h/L",
+      "note": "45 mg/kg/day for the typical 65 kg patient is 2925 mg a day, given here as 975 mg every 8 h over 1 h (the paper names 6, 8 or 12 h intervals and 60-minute infusions in its simulations); the paper's 45 mg/kg/day is rounded."
+    }
+  ],
+  "notes": [
+    "Chosen for the library because its full text is open access (PubMed Central), so every number can be checked against the paper.",
+    "Between-subject variability is exponential; the reported CVs (28.16% and 37.15%) are taken as ω, so ω² = 0.0793 and 0.1380, as NONMEM's first-order method reports them.",
+    "The covariance row of Table 4 (ωCL/ωV 23.12%) is taken as the square root of the covariance, so cov = 0.2312² = 0.05345 (a correlation of 0.51); read as the covariance itself it would give a correlation above 1, which cannot be.",
+    "Creatinine clearance is computed by Cockcroft and Gault with total body weight and no creatinine floor or cap, as the paper describes, and used in L/h as the paper's equation does.",
+    "The paper's AML-specific models are not transcribed; the general model applies to all its haematological patients."
+  ]
+}

@@ -17,6 +17,7 @@ import { parseCovariateOptions } from "./covariate-options.ts";
 import { parseDiagnoseOptions } from "./diagnose-options.ts";
 import { doctor } from "./doctor.ts";
 import { parseFitOptions } from "./fit-options.ts";
+import { parseLibraryOptions } from "./library-options.ts";
 import { parseSimulateOptions } from "./simulate-options.ts";
 import { importDataset } from "./import.ts";
 import { parseImportOptions } from "./import-options.ts";
@@ -123,6 +124,12 @@ Commands:
                          time are saved as the Run's own file. Not for clinical use.
       --seed <n>           The simulation's random seed (default 1), recorded.
       --time-limit <min>   Stop the simulation after this many minutes (default 60).
+  library [drug]         The Published Model library for Dose Individualization: without a
+                         drug, the drugs and their Published Models; with one, its targets
+                         with their sources, its practical doses and intervals, and each
+                         Published Model's source, population, the patient inputs it asks
+                         for, its covariates and the paper's results it reproduces.
+      --reproduce          Compute those results in R and compare them with the papers'.
   report <run>           Build the report of an nca or simulate-regimen Run, such as
                          \`pkh report 0002\`, in Markdown and as one self-contained HTML file
                          with its plots, under reports/. Every number in it is filled in from
@@ -214,6 +221,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await runTool("fit-model", await parseFitOptions(rest, io.cwd), io);
       case "simulate":
         return await runTool("simulate-regimen", await parseSimulateOptions(rest, io.cwd), io);
+      case "library":
+        return await runTool("published-models", parseLibraryOptions(rest), io);
       case "report":
         return await runTool("report", await parseReportOptions(rest, io.cwd), io);
       case "runs":

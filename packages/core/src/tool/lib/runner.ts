@@ -18,6 +18,8 @@ export interface ToolRunnerOptions {
    * starts R as it is created (D25). Default: "on-first-use".
    */
   readonly startR?: "now" | "on-first-use";
+  /** The Published Model library folder Tools read; default: the one shipped with pk-harness. */
+  readonly library?: string;
 }
 
 export interface RunOptions {
@@ -194,6 +196,7 @@ export function createToolRunner(options: ToolRunnerOptions): ToolRunner {
         },
       },
       ...(signal === undefined ? {} : { signal }),
+      ...(options.library === undefined ? {} : { library: options.library }),
     };
     try {
       return { outcome: { status: "succeeded", result: await call.execute(context) }, rCalls };

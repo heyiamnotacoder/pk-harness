@@ -15,6 +15,7 @@ engine_methods <- list(
   likelihood_ratio_tests = function(params) likelihood_ratio_tests(params),
   simulate_regimen = function(params) simulate_regimen(params),
   simulation_plots = function(params) simulation_plots(params),
+  reproduce_published_model = function(params) reproduce_published_model(params),
   # The standalone R script that reproduces earlier calls (script.R).
   script = function(params) standalone_script(params)
 )
