@@ -7,8 +7,7 @@
  */
 import { z } from "zod";
 import { amount, concentration, duration } from "../../regimen/index.ts";
-import { parseUnit, UnitError } from "../../units/index.ts";
-import { INPUTS, INPUT_NAMES, isInputName, type InputName } from "./inputs.ts";
+import { INPUTS, INPUT_NAMES, quantityUnitProblem, isInputName, type InputName } from "./inputs.ts";
 
 /** A time of day on a day of treatment: { day: 2, clock: "08:00" }. */
 export const treatmentTime = z
@@ -57,13 +56,8 @@ function inputProblem(name: InputName, value: z.output<typeof inputValue>): stri
     case "quantity": {
       if (typeof value !== "object")
         return `Give ${name} as a value with its unit: ${definition.description}`;
-      try {
-        parseUnit(value.unit, { expect: definition.dimensions });
-        return null;
-      } catch (error) {
-        if (error instanceof UnitError) return `${name}: ${error.message}`;
-        throw error;
-      }
+      const problem = quantityUnitProblem(name, definition, value.unit);
+      return problem === null ? null : `${name}: ${problem}`;
     }
     case "code":
       return typeof value === "string" && (definition.values as readonly string[]).includes(value)

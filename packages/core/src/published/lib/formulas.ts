@@ -38,12 +38,14 @@ const cockcroftGault = z
 
 const idealBodyWeight = z.object({ formula: z.literal("ideal-body-weight") }).strict();
 const leanBodyWeight = z.object({ formula: z.literal("lean-body-weight") }).strict();
+const bodySurfaceArea = z.object({ formula: z.literal("body-surface-area") }).strict();
 
 /** A Derived Covariate's formula and its options, exactly as the paper used them. */
 export const derivation = z.discriminatedUnion("formula", [
   cockcroftGault,
   idealBodyWeight,
   leanBodyWeight,
+  bodySurfaceArea,
 ]);
 export type Derivation = z.output<typeof derivation>;
 export type FormulaName = Derivation["formula"];
@@ -74,6 +76,11 @@ export const FORMULAS: Readonly<Record<FormulaName, FormulaDefinition>> = {
     dimension: "mass",
     needs: () => ["weight", "height", "sex"],
   },
+  /** Body surface area by Du Bois and Du Bois (Arch Intern Med 1916;17:863–871): 0.007184 × weight (kg)^0.425 × height (cm)^0.725 m². */
+  "body-surface-area": {
+    dimension: "area",
+    needs: () => ["weight", "height"],
+  },
 };
 
 /** "Cockcroft-Gault with total body weight, serum creatinine of at least 1 mg/dL". */
@@ -97,5 +104,7 @@ export function describeDerivation(d: Derivation): string {
       return "ideal body weight (Devine)";
     case "lean-body-weight":
       return "lean body weight (Janmahasatian)";
+    case "body-surface-area":
+      return "body surface area (Du Bois)";
   }
 }

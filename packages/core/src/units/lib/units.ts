@@ -4,7 +4,15 @@
  */
 
 export type BaseDimension =
-  "time" | "mass" | "amount" | "volume" | "length" | "concentration" | "flow" | "dimensionless";
+  | "time"
+  | "mass"
+  | "amount"
+  | "volume"
+  | "length"
+  | "area"
+  | "concentration"
+  | "flow"
+  | "dimensionless";
 
 /**
  * A base dimension, a product of two for derived units such as AUC, or a
@@ -105,6 +113,13 @@ const LENGTH: Readonly<Record<string, string>> = {
   m: "m",
 };
 
+/** Areas, such as a body surface area. */
+const AREA: Readonly<Record<string, string>> = {
+  m2: "m2",
+  "m^2": "m2",
+  "m²": "m2",
+};
+
 const DIMENSIONLESS: Readonly<Record<string, string>> = {
   "1": "1",
   "%": "%",
@@ -117,6 +132,7 @@ const EXAMPLES: Readonly<Record<WrittenDimension, string>> = {
   amount: "mmol, umol, nmol",
   volume: "L, mL, dL",
   length: "cm, m",
+  area: "m2",
   concentration: "mg/L, ug/mL, ng/mL, umol/L",
   flow: "mL/min, L/h",
   dimensionless: "1, %",
@@ -142,6 +158,7 @@ const ARTICLE: Readonly<Record<WrittenDimension, string>> = {
   amount: "an",
   volume: "a",
   length: "a",
+  area: "an",
   concentration: "a",
   flow: "a",
   dimensionless: "a",
@@ -157,6 +174,7 @@ export const BASE_DIMENSIONS: readonly BaseDimension[] = [
   "amount",
   "volume",
   "length",
+  "area",
   "concentration",
   "flow",
   "dimensionless",
@@ -169,6 +187,7 @@ function lookupBase(text: string): Unit | undefined {
     [AMOUNT, "amount"],
     [VOLUME, "volume"],
     [LENGTH, "length"],
+    [AREA, "area"],
     [DIMENSIONLESS, "dimensionless"],
   ];
   for (const [table, dimension] of tables) {
