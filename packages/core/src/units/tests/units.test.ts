@@ -25,6 +25,9 @@ describe("parseUnit", () => {
     ["years", "y", "time"],
     ["mL/min", "mL/min", "flow"],
     ["1", "1", "dimensionless"],
+    ["m2", "m2", "area"],
+    ["m^2", "m2", "area"],
+    ["m²", "m2", "area"],
   ])("reads %s as %s (%s)", (text, symbol, dimension) => {
     expect(parseUnit(text)).toEqual({ symbol, dimension });
   });
