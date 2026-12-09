@@ -20,6 +20,6 @@ export {
   withDefaults,
 } from "./lib/model.ts";
 export type { DefaultUsed, PatientCheck, PublishedModel } from "./lib/model.ts";
-export { LIBRARY_FOLDER, LibraryError, loadLibrary } from "./lib/library.ts";
+export { LibraryError, loadLibrary } from "./lib/library.ts";
 export type { Library, LibraryDrug } from "./lib/library.ts";
 export { describeCovariate, describeRange, describeReproduction } from "./lib/describe.ts";

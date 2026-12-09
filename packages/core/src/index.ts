@@ -87,7 +87,9 @@ export type {
   ToolRunnerOptions,
   VersionChange,
 } from "./tool/index.ts";
-export { applyFix, checkSetup, RequirementsError } from "./doctor/index.ts";
+export { applyFix, checkSetup, engineManifest, RequirementsError } from "./doctor/index.ts";
+export { installation } from "./installation/index.ts";
+export type { Installation } from "./installation/index.ts";
 export type {
   CheckStatus,
   DoctorOptions,

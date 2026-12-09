@@ -8,13 +8,10 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { z } from "zod";
+import { installation } from "../../installation/index.ts";
 import { modelProblems, publishedModel, type PublishedModel } from "./model.ts";
 import { drugFile, publishedModelFile, type DrugFile } from "./schema.ts";
-
-/** The library shipped with pk-harness: `library/` at the repository's root. */
-export const LIBRARY_FOLDER = fileURLToPath(new URL("../../../../../library/", import.meta.url));
 
 /** The library could not be read; `problems` names the file of each. */
 export class LibraryError extends Error {
@@ -72,7 +69,7 @@ async function folders(folder: string): Promise<string[]> {
  * Read and check every drug and Published Model in `folder`. Fails with a
  * `LibraryError` listing every problem by file.
  */
-export async function loadLibrary(folder: string = LIBRARY_FOLDER): Promise<Library> {
+export async function loadLibrary(folder: string = installation().library): Promise<Library> {
   const problems: string[] = [];
   const hash = createHash("sha256");
   const drugs: LibraryDrug[] = [];

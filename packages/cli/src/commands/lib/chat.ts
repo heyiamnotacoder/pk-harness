@@ -1,10 +1,10 @@
 // `pkh` with no command: open the chat with the Agent in the Project around
 // the current folder. Wiring only: the connection comes from `providers`, the
 // session from `agent`, the screen from the chat module.
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   createRunner,
+  installation,
   openProject,
   tools,
   type CovariateSearchPreview,
@@ -24,9 +24,6 @@ import { runChat } from "../../chat/index.ts";
 import { formatCovariatePreview, formatImportPreview } from "./format.ts";
 import type { CliIo } from "./io.ts";
 import { UsageError } from "./usage.ts";
-
-/** The repository's Playbooks; packaging them with the published `pkh` belongs to V1-1. */
-const PLAYBOOK_FOLDER = fileURLToPath(new URL("../../../../../playbooks/", import.meta.url));
 
 export async function chat(args: readonly string[], io: CliIo): Promise<number> {
   const { values } = parseArgs({
@@ -55,7 +52,7 @@ export async function chat(args: readonly string[], io: CliIo): Promise<number> 
   // A malformed Playbook stops here, before signing in, with every problem listed.
   let playbooks: Playbooks;
   try {
-    playbooks = await loadPlaybooks(PLAYBOOK_FOLDER);
+    playbooks = await loadPlaybooks(installation().playbooks);
   } catch (error) {
     io.stderr(`${error instanceof Error ? error.message : String(error)}\n`);
     return 1;

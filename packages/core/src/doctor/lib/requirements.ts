@@ -1,12 +1,41 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
-/** What pk-harness needs from R, read from the pkharness package's DESCRIPTION and renv.lock. */
+/**
+ * Where `pkh doctor` installs pkharness from: its sources in the repository's
+ * `r/`, or, from the published package, which carries no GPL code
+ * (ADR-0006), the repository commit the package was built from.
+ */
+export type PkharnessSource =
+  | { readonly kind: "folder"; readonly dir: string }
+  | { readonly kind: "github"; readonly repository: string; readonly commit: string };
+
+/**
+ * What the published package records of the R engine in `engine/engine.json`
+ * (V1-1): what `r/DESCRIPTION` says, and where its sources are. The pins are
+ * `engine/renv.lock`, beside it.
+ */
+const engineManifestSchema = z
+  .object({
+    format: z.literal(1),
+    pkharness: z.string(),
+    minimumR: z.string(),
+    imports: z.array(z.string()),
+    suggests: z.array(z.string()),
+    source: z.object({ repository: z.string(), commit: z.string() }).strict(),
+  })
+  .strict();
+
+export type EngineManifest = z.output<typeof engineManifestSchema>;
+
+/** The manifest file in an engine folder that holds no pkharness sources. */
+const MANIFEST = "engine.json";
+
+/** What pk-harness needs from R, read from the pkharness package's DESCRIPTION (or the manifest) and renv.lock. */
 export interface Requirements {
-  /** The pkharness R package's source folder. */
-  readonly rPackageDir: string;
+  readonly source: PkharnessSource;
   readonly lockfile: string;
   /** The oldest R the pkharness package accepts (its `Depends: R (>= ...)`). */
   readonly minimumR: string;
@@ -69,9 +98,6 @@ const SHIPPED_WITH_R = new Set([
 /** renv is pinned so restores are repeatable, but it installs the lockfile rather than being needed by pkharness. */
 const LOCKFILE_INSTALLER = "renv";
 
-/** The pkharness sources next to this package: the repository's r/ folder, from src/ or dist/. */
-export const DEFAULT_R_PACKAGE_DIR = fileURLToPath(new URL("../../../../../r", import.meta.url));
-
 const dependencyField = z.array(z.string()).optional();
 
 const lockfileSchema = z.object({
@@ -108,21 +134,84 @@ export class RequirementsError extends Error {
   override readonly name = "RequirementsError";
 }
 
-export async function readRequirements(rPackageDir: string): Promise<Requirements> {
-  const lockfile = join(rPackageDir, "renv.lock");
+/** What DESCRIPTION says, from the sources or the manifest. */
+interface EngineDescription {
+  readonly pkharness: string;
+  readonly minimumR: string;
+  readonly imports: readonly string[];
+  readonly suggests: readonly string[];
+  readonly source: PkharnessSource;
+}
+
+/** The pkharness sources' DESCRIPTION, read as the manifest records it. */
+async function describeSources(rPackageDir: string): Promise<EngineDescription> {
   const description = parseDcf(await read(join(rPackageDir, "DESCRIPTION")));
+  const minimumR = /\bR\s*\(\s*>=\s*([\d.]+)\s*\)/.exec(description.get("Depends") ?? "")?.[1];
+  const pkharness = description.get("Version");
+  if (minimumR === undefined || pkharness === undefined) {
+    throw new RequirementsError(
+      `${join(rPackageDir, "DESCRIPTION")} needs a Version and Depends: R (>= ...).`,
+    );
+  }
+  const names = (field: string) =>
+    packageNames(description.get(field) ?? "").filter((name) => !SHIPPED_WITH_R.has(name));
+  return {
+    pkharness,
+    minimumR,
+    imports: names("Imports"),
+    suggests: names("Suggests"),
+    source: { kind: "folder", dir: rPackageDir },
+  };
+}
+
+async function describeManifest(engineDir: string): Promise<EngineDescription> {
+  const path = join(engineDir, MANIFEST);
+  const parsed = engineManifestSchema.safeParse(JSON.parse(await read(path)));
+  if (!parsed.success) throw new RequirementsError(`${path} is not a pk-harness engine manifest.`);
+  const { pkharness, minimumR, imports, suggests, source } = parsed.data;
+  return { pkharness, minimumR, imports, suggests, source: { kind: "github", ...source } };
+}
+
+/**
+ * The manifest the published package carries in place of the pkharness
+ * sources (V1-1): their DESCRIPTION's requirements and the commit to install
+ * them from.
+ */
+export async function engineManifest(
+  rPackageDir: string,
+  source: { readonly repository: string; readonly commit: string },
+): Promise<EngineManifest> {
+  const { pkharness, minimumR, imports, suggests } = await describeSources(rPackageDir);
+  return {
+    format: 1,
+    pkharness,
+    minimumR,
+    imports: [...imports],
+    suggests: [...suggests],
+    source: { ...source },
+  };
+}
+
+/**
+ * What pk-harness needs from R. `engineDir` is the pkharness sources (with
+ * DESCRIPTION) or the published package's `engine/` (with engine.json); both
+ * hold renv.lock.
+ */
+export async function readRequirements(engineDir: string): Promise<Requirements> {
+  const lockfile = join(engineDir, "renv.lock");
+  const { pkharness, minimumR, imports, suggests, source } = existsSync(
+    join(engineDir, "DESCRIPTION"),
+  )
+    ? await describeSources(engineDir)
+    : await describeManifest(engineDir);
   const lock = lockfileSchema.safeParse(JSON.parse(await read(lockfile)));
   if (!lock.success) throw new RequirementsError(`${lockfile} is not an renv lockfile.`);
   const pinned = new Map(
     Object.entries(lock.data.Packages).map(([name, record]) => [name, record.Version]),
   );
 
-  const direct = packageNames(description.get("Imports") ?? "").filter(
-    (name) => !SHIPPED_WITH_R.has(name),
-  );
-  const fitting = packageNames(description.get("Suggests") ?? "").filter(
-    (name) => !SHIPPED_WITH_R.has(name),
-  );
+  const direct = [...imports];
+  const fitting = [...suggests];
   const unpinned = [...direct, ...fitting].filter((name) => !pinned.has(name));
   if (unpinned.length > 0) {
     throw new RequirementsError(
@@ -143,15 +232,8 @@ export async function readRequirements(rPackageDir: string): Promise<Requirement
       !fitting.includes(name) &&
       !fittingDependencies.includes(name),
   );
-  const minimumR = /\bR\s*\(\s*>=\s*([\d.]+)\s*\)/.exec(description.get("Depends") ?? "")?.[1];
-  const pkharness = description.get("Version");
-  if (minimumR === undefined || pkharness === undefined) {
-    throw new RequirementsError(
-      `${join(rPackageDir, "DESCRIPTION")} needs a Version and Depends: R (>= ...).`,
-    );
-  }
   return {
-    rPackageDir,
+    source,
     lockfile,
     minimumR,
     pkharness,

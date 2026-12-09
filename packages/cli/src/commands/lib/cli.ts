@@ -131,13 +131,14 @@ Commands:
                          Published Model's source, population, the patient inputs it asks
                          for, its covariates and the paper's results it reproduces.
       --reproduce          Compute those results in R and compare them with the papers'.
-  dose <file.json>       Not for clinical use. One patient's Dosing Range from a Published Model:
-                         for each of the drug's practical intervals, the doses on its dose step
-                         whose steady-state exposure meets every target, a priori or, with
-                         measured levels, Bayesian. The file gives the drug, models (one
-                         Published Model id, see \`pkh library <drug>\`) and the patient's
-                         inputs with units, doses and levels at a day and clock time, and
-                         optionally targets with their sources, intervals and uncertainty, as
+  dose <file.json>       Not for clinical use. One patient's Dosing Ranges from the Published
+                         Models: for each of the drug's practical intervals, the doses on its
+                         dose step whose steady-state exposure meets every target, a priori or,
+                         with measured levels, Bayesian, and whether the Models agree. The file
+                         gives the drug and the patient's inputs with units, doses and levels at
+                         a day and clock time, and optionally models (Published Model ids, see
+                         \`pkh library <drug>\`; default: those whose population takes the
+                         patient), targets with their sources, intervals and uncertainty, as
                          the individualize-dose Tool takes them.
       --seed <n>           The random seed for uncertainty samples (default 1), recorded.
       --time-limit <min>   Stop after this many minutes (default 10).

@@ -43,3 +43,7 @@ jobs:
       # Typecheck, lint, module boundaries, formatting and tests.
       - run: pnpm check
       - run: pnpm build
+      # The published package, packed and installed with npm, runs with
+      # nothing from the repository (V1-1). R finds pkharness in the test
+      # library `pnpm check` installed.
+      - run: pnpm release:smoke
