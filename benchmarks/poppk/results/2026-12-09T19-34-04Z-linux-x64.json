@@ -1,0 +1,609 @@
+{
+  "format": 1,
+  "startedAt": "2026-12-09T19:34:04.836Z",
+  "finishedAt": "2026-12-09T19:34:31.508Z",
+  "cases": {
+    "version": "1.0.0",
+    "file": "benchmarks/poppk/cases.json",
+    "sources": {
+      "saemix-2017": {
+        "citation": "Comets E, Lavenu A, Lavielle M. Parameter estimation in nonlinear mixed effect models using saemix, an R implementation of the SAEM algorithm. J Stat Softw 80(3):1-41, 2017. doi:10.18637/jss.v080.i03 (CC BY 3.0).",
+        "where": "Section 4.2, the printed results of theo.fit: fixed effects with SE, variances of random effects with SE, and -2LL computed by linearisation."
+      },
+      "nonmem-pheno": {
+        "citation": "NONMEM 7.4.2 run of the PHENOBARB SIMPLE MODEL (FOCE with interaction), published as test data of Pharmpy (https://github.com/pharmpy/pharmpy, commit aa83c55464b8ba15bfd22c06199f9807668ee2e2, tests/testdata/nonmem/pheno_real.mod and pheno_real.ext, LGPL-3.0). Data: Grasela TH, Donn SM, Dev Pharmacol Ther 8:374-383, 1985.",
+        "where": "../reference/nonmem-pheno_real.ext, copied unchanged: the final estimates (ITERATION -1000000000), their standard errors (-1000000001) and the objective function."
+      },
+      "simulation": {
+        "citation": "The true parameter values ../datasets/make-simulated-two-compartment.R simulated simulated-two-compartment.csv from (fixed seed), after the rich single-dose design of Schoemaker R et al., CPT Pharmacometrics Syst Pharmacol 8:923-930, 2019, doi:10.1002/psp4.12471.",
+        "where": "The values at the top of ../datasets/make-simulated-two-compartment.R."
+      }
+    },
+    "tolerances": {
+      "published-se": {
+        "standardErrors": 1,
+        "reason": "Another program and another estimation algorithm or likelihood approximation (saemix's SAEM with linearisation) on the same data and Model: their estimates differ by a fraction of the parameter's own uncertainty (Schoemaker et al. 2019 found nlmixr's FOCEi and SAEM within the spread of NONMEM's and Monolix's). A difference larger than the published standard error would be one the data can tell apart, which a wrong unit, structure or parameterisation gives and estimation differences do not. Parameters the data determine poorly, such as theophylline's uncentred weight effect on CL (published RSE 108%), may lie anywhere along that ridge, which this allows and a relative tolerance would not."
+      },
+      "same-method-theta": {
+        "relative": 0.02,
+        "reason": "The same Model, data and estimation method (FOCE with interaction) as the reference, so the same objective function: estimates differ only by where each optimiser stops. NONMEM's default asks for 3 significant digits (NSIG=3); 2% allows that and nlmixr2's own stopping rule several times over, and is far below the RSE of every typical value here (2.7-4.5%)."
+      },
+      "same-method-variance": {
+        "relative": 0.05,
+        "reason": "As same-method-theta, for variances of random effects and residual error: the likelihood is flatter in them than in typical values (published RSEs 17-46%), so optimisers stopping at the same tolerance on the objective function leave them further apart."
+      },
+      "same-method-ofv": {
+        "absolute": 0.5,
+        "reason": "NONMEM's objective function and nlmixr2's FOCEi objective function leave out the same constant, so they are directly comparable; half a unit is well below 3.84, the smallest difference that changes a likelihood-ratio test for one parameter, and far above what two optimisers stopping at the same minimum leave."
+      },
+      "linearisation-minus-2ll": {
+        "absolute": 2,
+        "reason": "saemix computes -2LL by linearising the Model around each subject's random effects; FOCEi uses the same first-order conditional approximation, but at estimates found by another algorithm. saemix's own three approximations of this -2LL span 1.4 units (343.43 linearisation, 344.79 Gaussian quadrature, 344.82 importance sampling); 2 units allows that spread and stays below 3.84."
+      },
+      "truth-estimate-se": {
+        "estimateStandardErrors": 3,
+        "reason": "A single simulated Dataset's estimates differ from the true values by sampling error, which the fit's own standard error measures. Within 3 standard errors a chance miss is rare (about 0.3% per parameter), while a wrong unit, structure or parameterisation puts an estimate many standard errors away. Typical values are compared on the log scale they are estimated on."
+      },
+      "truth-variance": {
+        "relative": 0.4,
+        "reason": "fit-model reports no standard error for variances of random effects. With 120 subjects, the variance of 120 known random effects already varies by about sqrt(2/120) = 13% of it, so 40% is 3 of those, as truth-estimate-se allows 3 standard errors for the other parameters. Estimating the random effects from the data adds error and shrinkage, so the real standard error is larger: this catches a wrong variance, not a slightly imprecise one."
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "theophylline-focei",
+      "description": "Theophylline, one compartment with first-order absorption, exponential weight effect on CL, additive error: fit-model with FOCEi against saemix's published SAEM estimates.",
+      "dataset": "benchmarks/datasets/theophylline-saemix.csv",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 3.8052308009999996,
+      "fit": {
+        "method": "focei",
+        "seed": null,
+        "subjects": 12,
+        "observations": 120,
+        "covarianceStep": "succeeded",
+        "warnings": [
+          "ETAs were reset to zero during optimization; (Can control by foceiControl(resetEtaP=.))"
+        ]
+      },
+      "comparisons": [
+        {
+          "quantity": "KA (1/h)",
+          "reference": 1.5786,
+          "referenceSe": 0.2947,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 1.58791973222698,
+          "difference": 0.03162447311496442,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "VC (L)",
+          "reference": 31.6605,
+          "referenceSe": 1.4322,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 31.7857837377034,
+          "difference": 0.08747642626965645,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "CL (L/h)",
+          "reference": 1.5521,
+          "referenceSe": 0.9683,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 1.67072688678687,
+          "difference": 0.12251046864284834,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "WT on CL",
+          "reference": 0.0082,
+          "referenceSe": 0.0089,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.00718277324592428,
+          "difference": 0.11429514090738435,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "additive error SD (mg/L)",
+          "reference": 0.7429,
+          "referenceSe": 0.0569,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.737661970794426,
+          "difference": 0.09205675229479851,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of KA",
+          "reference": 0.368,
+          "referenceSe": 0.1668,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.38216038494588267,
+          "difference": 0.08489439415996808,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of VC",
+          "reference": 0.017,
+          "referenceSe": 0.0096,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.01679454213774864,
+          "difference": 0.02140186065118331,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of CL",
+          "reference": 0.065,
+          "referenceSe": 0.0324,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.06735766599240159,
+          "difference": 0.07276746890128354,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "−2 log-likelihood",
+          "reference": 343.427,
+          "referenceSe": null,
+          "source": "saemix-2017",
+          "tolerance": "linearisation-minus-2ll",
+          "measure": "absolute",
+          "allowed": 2,
+          "actual": 343.532182787919,
+          "difference": 0.10518278791897728,
+          "within": true,
+          "note": null
+        }
+      ]
+    },
+    {
+      "id": "theophylline-saem",
+      "description": "The same Model fitted with seeded SAEM, the algorithm saemix uses. Its -2LL is not compared: nlmixr2 computes SAEM's likelihood by Gaussian quadrature with few nodes, which saemix's linearised -2LL does not match within any useful tolerance.",
+      "dataset": "benchmarks/datasets/theophylline-saemix.csv",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 3.401320004,
+      "fit": {
+        "method": "saem",
+        "seed": 1,
+        "subjects": 12,
+        "observations": 120,
+        "covarianceStep": "succeeded",
+        "warnings": [
+          "mu# item: cov#"
+        ]
+      },
+      "comparisons": [
+        {
+          "quantity": "KA (1/h)",
+          "reference": 1.5786,
+          "referenceSe": 0.2947,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 1.57607845586552,
+          "difference": 0.008556308566270491,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "VC (L)",
+          "reference": 31.6605,
+          "referenceSe": 1.4322,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 31.6384354432311,
+          "difference": 0.015406058350020763,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "CL (L/h)",
+          "reference": 1.5521,
+          "referenceSe": 0.9683,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 1.65597443950845,
+          "difference": 0.10727505887478041,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "WT on CL",
+          "reference": 0.0082,
+          "referenceSe": 0.0089,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.00731475791836438,
+          "difference": 0.09946540243096862,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "additive error SD (mg/L)",
+          "reference": 0.7429,
+          "referenceSe": 0.0569,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.738209423830797,
+          "difference": 0.0824354335536553,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of KA",
+          "reference": 0.368,
+          "referenceSe": 0.1668,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.3924234094909753,
+          "difference": 0.14642331829121896,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of VC",
+          "reference": 0.017,
+          "referenceSe": 0.0096,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.018229715706401847,
+          "difference": 0.12809538608352564,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of CL",
+          "reference": 0.065,
+          "referenceSe": 0.0324,
+          "source": "saemix-2017",
+          "tolerance": "published-se",
+          "measure": "reference standard errors",
+          "allowed": 1,
+          "actual": 0.06396889331812342,
+          "difference": 0.031824280304832926,
+          "within": true,
+          "note": null
+        }
+      ]
+    },
+    {
+      "id": "phenobarbital-focei",
+      "description": "Phenobarbital in neonates, one compartment with IV boluses, CL and V proportional to weight, V larger when the Apgar score is below 5, proportional error: fit-model with FOCEi against NONMEM 7.4.2 with FOCE-I, from NONMEM's initial values.",
+      "dataset": "benchmarks/datasets/phenobarbital.csv",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 1.815758284999999,
+      "fit": {
+        "method": "focei",
+        "seed": null,
+        "subjects": 59,
+        "observations": 155,
+        "covarianceStep": "succeeded",
+        "warnings": [
+          "last objective function was not at minimum, possible problems in optimization",
+          "ETAs were reset to zero during optimization; (Can control by foceiControl(resetEtaP=.))"
+        ]
+      },
+      "comparisons": [
+        {
+          "quantity": "CL (L/h)",
+          "reference": 0.00469555,
+          "referenceSe": 0.000210036,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-theta",
+          "measure": "relative",
+          "allowed": 0.02,
+          "actual": 0.00469390733396475,
+          "difference": 0.00034983463816805387,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "VC (L)",
+          "reference": 0.984258,
+          "referenceSe": 0.0268952,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-theta",
+          "measure": "relative",
+          "allowed": 0.02,
+          "actual": 0.984626754189524,
+          "difference": 0.0003746519606891473,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "LOWAPGR = 1 on VC, as a fractional change",
+          "reference": 0.15892,
+          "referenceSe": 0.0837623,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-theta",
+          "measure": "relative",
+          "allowed": 0.02,
+          "actual": 0.157431109692435,
+          "difference": 0.009368803848256946,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of CL",
+          "reference": 0.0293508,
+          "referenceSe": 0.0134153,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-variance",
+          "measure": "relative",
+          "allowed": 0.05,
+          "actual": 0.0297617653033859,
+          "difference": 0.014001843335987401,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of VC",
+          "reference": 0.027906,
+          "referenceSe": 0.00747651,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-variance",
+          "measure": "relative",
+          "allowed": 0.05,
+          "actual": 0.027708214044059182,
+          "difference": 0.007087578153114688,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "proportional error variance",
+          "reference": 0.013241,
+          "referenceSe": 0.0022794,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-variance",
+          "measure": "relative",
+          "allowed": 0.05,
+          "actual": 0.013206006119183739,
+          "difference": 0.002642842747244221,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "objective function",
+          "reference": 586.2760562818805,
+          "referenceSe": null,
+          "source": "nonmem-pheno",
+          "tolerance": "same-method-ofv",
+          "measure": "absolute",
+          "allowed": 0.5,
+          "actual": 586.278212497644,
+          "difference": 0.0021562157634207324,
+          "within": true,
+          "note": null
+        }
+      ]
+    },
+    {
+      "id": "simulated-two-compartment-focei",
+      "description": "Simulated, 120 subjects at four dose levels: two compartments with first-order absorption, a power weight effect on CL, proportional error, against the true values. Initial values are derived by fit-model from the Dataset.",
+      "dataset": "benchmarks/datasets/simulated-two-compartment.csv",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 17.344401150000003,
+      "fit": {
+        "method": "focei",
+        "seed": null,
+        "subjects": 120,
+        "observations": 2280,
+        "covarianceStep": "succeeded",
+        "warnings": [
+          "full R matrix non-positive definite; using s (full)",
+          "\"r,s\" not usable (sandwich doubtful); installed \"s\"",
+          "ETAs were reset to zero during optimization; (Can control by foceiControl(resetEtaP=.))"
+        ]
+      },
+      "comparisons": [
+        {
+          "quantity": "CL (L/h)",
+          "reference": 4,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se",
+          "measure": "estimate standard errors",
+          "allowed": 3,
+          "actual": 4.27488306033608,
+          "difference": 2.286371131067641,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "VC (L)",
+          "reference": 70,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se",
+          "measure": "estimate standard errors",
+          "allowed": 3,
+          "actual": 73.1256128296652,
+          "difference": 1.3360985798126048,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "Q (L/h)",
+          "reference": 4,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se",
+          "measure": "estimate standard errors",
+          "allowed": 3,
+          "actual": 3.56492862304265,
+          "difference": 1.6380772129008967,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "VP (L)",
+          "reference": 40,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se",
+          "measure": "estimate standard errors",
+          "allowed": 3,
+          "actual": 38.1122353365915,
+          "difference": 1.3463519359801557,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "KA (1/h)",
+          "reference": 1,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se",
+          "measure": "estimate standard errors",
+          "allowed": 3,
+          "actual": 1.00255800539693,
+          "difference": 0.052691649443678455,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "WT on CL",
+          "reference": 0.75,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se",
+          "measure": "estimate standard errors",
+          "allowed": 3,
+          "actual": 0.975941664002529,
+          "difference": 1.3714000218943208,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "proportional error SD",
+          "reference": 0.2,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-estimate-se",
+          "measure": "estimate standard errors",
+          "allowed": 3,
+          "actual": 0.202211473480567,
+          "difference": 0.6452473597015276,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of CL",
+          "reference": 0.0861777,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-variance",
+          "measure": "relative",
+          "allowed": 0.4,
+          "actual": 0.08150809757338541,
+          "difference": 0.05418573977507622,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of VC",
+          "reference": 0.0861777,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-variance",
+          "measure": "relative",
+          "allowed": 0.4,
+          "actual": 0.06786601311667664,
+          "difference": 0.21248753312426943,
+          "within": true,
+          "note": null
+        },
+        {
+          "quantity": "ω² of KA",
+          "reference": 0.0861777,
+          "referenceSe": null,
+          "source": "simulation",
+          "tolerance": "truth-variance",
+          "measure": "relative",
+          "allowed": 0.4,
+          "actual": 0.10149450109031524,
+          "difference": 0.1777350879672496,
+          "within": true,
+          "note": null
+        }
+      ]
+    }
+  ],
+  "versions": {
+    "pkh": "0.1.0",
+    "commit": "0d86e9ea4543-dirty",
+    "fitModel": "0.3.0",
+    "r": {
+      "version": "4.6.2",
+      "packages": {
+        "pkharness": "0.15.1",
+        "PKNCA": "0.12.1",
+        "jsonlite": "2.0.0",
+        "nlmixr2est": "7.2.1",
+        "rxode2": "5.1.8"
+      }
+    }
+  },
+  "environment": {
+    "os": {
+      "platform": "linux",
+      "release": "6.18.44-fc-v1422",
+      "version": "#1 SMP PREEMPT_DYNAMIC @0"
+    },
+    "machine": {
+      "arch": "x64",
+      "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "cpus": 4,
+      "memoryGiB": 16
+    },
+    "node": "v22.23.5"
+  }
+}

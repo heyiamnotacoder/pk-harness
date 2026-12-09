@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "startedAt": "2026-12-09T19:28:43.696Z",
-  "finishedAt": "2026-12-09T19:28:46.720Z",
+  "startedAt": "2026-12-09T19:33:52.896Z",
+  "finishedAt": "2026-12-09T19:33:55.335Z",
   "cases": {
     "version": "1.0.0",
     "file": "benchmarks/nca/cases.json",
@@ -29,7 +29,7 @@
       "source": "winnonlin",
       "status": "succeeded",
       "error": null,
-      "seconds": 0.952463917,
+      "seconds": 0.734156072,
       "summary": "Single-dose NCA (extravascular, linear) for 12 subjects, 3 flagged",
       "comparisons": [
         {
@@ -1602,7 +1602,7 @@
       "source": "winnonlin",
       "status": "succeeded",
       "error": null,
-      "seconds": 0.3710302019999999,
+      "seconds": 0.2682622739999999,
       "summary": "Single-dose NCA (extravascular, linear-up-log-down) for 12 subjects, 3 flagged",
       "comparisons": [
         {
@@ -3175,7 +3175,7 @@
       "source": "winnonlin",
       "status": "succeeded",
       "error": null,
-      "seconds": 0.3097619529999999,
+      "seconds": 0.25448402699999995,
       "summary": "Single-dose NCA (iv-bolus, linear) for 6 subjects, 5 flagged",
       "comparisons": [
         {
@@ -3968,7 +3968,7 @@
       "source": "winnonlin",
       "status": "succeeded",
       "error": null,
-      "seconds": 0.30931264999999986,
+      "seconds": 0.2517980670000002,
       "summary": "Single-dose NCA (iv-bolus, linear-up-log-down) for 6 subjects, 5 flagged",
       "comparisons": [
         {
@@ -4761,7 +4761,7 @@
       "source": "winnonlin",
       "status": "succeeded",
       "error": null,
-      "seconds": 0.2636449809999999,
+      "seconds": 0.2184487009999998,
       "summary": "Single-dose NCA (iv-infusion over 0.25 h, linear) for 6 subjects, 5 flagged",
       "comparisons": [
         {
@@ -5554,7 +5554,7 @@
       "source": "winnonlin",
       "status": "succeeded",
       "error": null,
-      "seconds": 0.3064416259999998,
+      "seconds": 0.20735466799999994,
       "summary": "Single-dose NCA (iv-infusion over 0.25 h, linear-up-log-down) for 6 subjects, 5 flagged",
       "comparisons": [
         {
@@ -6347,7 +6347,7 @@
       "source": "noncompart-analytic",
       "status": "succeeded",
       "error": null,
-      "seconds": 0.11981911899999978,
+      "seconds": 0.13346027300000013,
       "summary": "Single-dose NCA (extravascular, linear, BLQ all-zero) for 1 subjects, 0 flagged",
       "comparisons": [
         {
@@ -6485,7 +6485,7 @@
   ],
   "versions": {
     "pkh": "0.1.0",
-    "commit": "065e1006b3f1-dirty",
+    "commit": "0d86e9ea4543-dirty",
     "nca": "0.6.0",
     "r": {
       "version": "4.6.2",
