@@ -1,6 +1,6 @@
 Package: pkharness
 Title: R Engine for pk-harness
-Version: 0.14.1
+Version: 0.15.1
 Authors@R: person("pk-harness contributors", role = c("aut", "cre"), email = "noreply@example.invalid")
 Description: The R side of pk-harness. Runs the pharmacometric calculations
     (PKNCA for non-compartmental analysis, nlmixr2 and rxode2 for population
