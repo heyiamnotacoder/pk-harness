@@ -86,7 +86,7 @@ describe("the library", () => {
     );
   });
 
-  test("refuses results in units the Model cannot compute them in", async () => {
+  test("refuses results and parameters in units the Model cannot compute them in", async () => {
     const at = { covariates: { CLCR: 6, WT: 70 } };
     const problems = await problemsOf({
       "testmycin/drug.json": drug,
@@ -96,6 +96,10 @@ describe("the library", () => {
           { ...model.reproduces[0], unit: "mg/L" },
           { ...model.reproduces[0], kind: "covariate", name: "CLCR", at, unit: "kg" },
         ],
+        parameters: {
+          cl: { unit: "mg", description: "clearance" },
+          ke: { unit: "1/h", description: "elimination rate constant" },
+        },
       },
       "testmycin/zero-2003.json": {
         ...model,
@@ -114,6 +118,8 @@ describe("the library", () => {
       expect.arrayContaining([
         expect.stringMatching(/reproduces\[0\]: .*"mg\/L" is a concentration unit/),
         expect.stringMatching(/reproduces\[1\]: .*"kg" is a mass unit/),
+        expect.stringMatching(/smith-2001.json: parameter cl: .*"mg" is a mass unit/),
+        expect.stringMatching(/smith-2001.json: parameter ke is not a name in the Model text/),
         expect.stringMatching(/zero-2003.json \(reproduces\.0\.value\)/),
         expect.stringMatching(
           /jones-2002.json: units: the amount is in g but concentrations are in mg\/L/,
