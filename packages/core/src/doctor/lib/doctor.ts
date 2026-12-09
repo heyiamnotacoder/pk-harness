@@ -1,9 +1,9 @@
+import { installation } from "../../installation/index.ts";
 import { withPkhRLibrary } from "../../rbridge/index.ts";
 import * as guidance from "./guidance.ts";
 import { createMachine, type Machine, type MachineState } from "./machine.ts";
 import {
   compareVersions,
-  DEFAULT_R_PACKAGE_DIR,
   readRequirements,
   type PackageGroup,
   type Requirements,
@@ -11,8 +11,12 @@ import {
 import type { CheckStatus, SetupAdvice, SetupCheck, SetupFix, SetupReport } from "./setup.ts";
 
 export interface DoctorOptions {
-  /** The pkharness R package's source folder, holding its DESCRIPTION and renv.lock. */
-  readonly rPackageDir?: string;
+  /**
+   * The R engine's folder: the pkharness sources (DESCRIPTION, renv.lock) or
+   * the published package's manifest (engine.json, renv.lock). Default: the
+   * installation's.
+   */
+  readonly engine?: string;
   /** Replaces the real machine; for tests. */
   readonly machine?: Machine;
 }
@@ -29,7 +33,7 @@ const SHOWN_DEPENDENCIES = 5;
  * the caller to offer, and run only through `applyFix`.
  */
 export async function checkSetup(options: DoctorOptions = {}): Promise<SetupReport> {
-  const requirements = await readRequirements(options.rPackageDir ?? DEFAULT_R_PACKAGE_DIR);
+  const requirements = await readRequirements(options.engine ?? installation().engine);
   const asked = [...requirements.pinned.keys(), "pkharness"];
   const machine = await machineFor(options).inspect(asked);
   return diagnose(machine, requirements);
@@ -249,10 +253,13 @@ function checkEngine(
       check.status === "missing"
         ? "The pkharness R package, which runs pk-harness's calculations, is not installed."
         : versionProblem(check, "this pk-harness needs"),
-      requirements.rPackageDir,
+      requirements.pkharness,
+      requirements.source,
       r.library,
     ),
-    fixes: compilerWorks ? [guidance.installPkharnessFix(requirements.rPackageDir, r.library)] : [],
+    fixes: compilerWorks
+      ? [guidance.installPkharnessFix(requirements.pkharness, requirements.source, r.library)]
+      : [],
   };
 }
 

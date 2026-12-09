@@ -10,3 +10,5 @@ r/renv.lock
 *.md
 # Written by the benchmark commands (JSON.stringify), and kept as written.
 benchmarks/*/results/*.json
+# The staged npm package (pnpm release:build).
+/release/

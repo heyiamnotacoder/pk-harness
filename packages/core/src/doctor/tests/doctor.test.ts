@@ -1,9 +1,12 @@
+import { copyFile, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, inject, test } from "vitest";
 import {
   applyFix,
   checkSetup,
+  engineManifest,
   type FixStep,
   type Machine,
   type MachineState,
@@ -16,7 +19,7 @@ import {
  * dependency dplyr 1.1.4, and for Model fitting nlmixr2est 7.2.1, rxode2
  * 5.1.8 and their own dependency lotri 1.0.5.
  */
-const rPackageDir = fileURLToPath(new URL("fixtures/r/", import.meta.url));
+const engine = fileURLToPath(new URL("fixtures/r/", import.meta.url));
 
 const complete: Record<string, string | undefined> = {
   jsonlite: "2.0.0",
@@ -71,15 +74,15 @@ const allSteps = (report: SetupReport) => report.advice.flatMap((a) => a.steps).
 
 test("a complete setup is ready, and checking it twice changes nothing", async () => {
   const machine = fakeMachine();
-  const first = await checkSetup({ machine, rPackageDir });
-  const second = await checkSetup({ machine, rPackageDir });
+  const first = await checkSetup({ machine, engine });
+  const second = await checkSetup({ machine, engine });
 
   expect(first).toEqual(second);
   expect(first.ready).toBe(true);
   expect(first.fixes).toEqual([]);
   expect(first.advice).toEqual([]);
   expect(machine.ran).toEqual([]);
-  expect(first.lockfile).toBe(join(rPackageDir, "renv.lock"));
+  expect(first.lockfile).toBe(join(engine, "renv.lock"));
   expect(first.checks.filter((c) => c.required)).toEqual([
     { name: "R", status: "found", found: "4.5.1", expected: ">= 4.1.0", required: true },
     { name: "C/C++ compiler", status: "found", found: "gcc; g++", required: true },
@@ -100,7 +103,7 @@ test("Model fitting's packages are optional, and installed on their own when ask
   const machine = fakeMachine({
     packages: { nlmixr2est: undefined, rxode2: "5.0.0", lotri: undefined },
   });
-  const report = await checkSetup({ machine, rPackageDir });
+  const report = await checkSetup({ machine, engine });
 
   expect(report.ready).toBe(true);
   expect(check(report, "nlmixr2est")).toMatchObject({ status: "missing", required: false });
@@ -126,7 +129,7 @@ test("missing and wrong-version packages are reported, and the pinned versions a
   const machine = fakeMachine({
     packages: { PKNCA: undefined, jsonlite: "1.8.8", dplyr: "1.1.3" },
   });
-  const report = await checkSetup({ machine, rPackageDir });
+  const report = await checkSetup({ machine, engine });
 
   expect(report.ready).toBe(false);
   expect(check(report, "PKNCA")).toMatchObject({ status: "missing", expected: "0.12.1" });
@@ -155,19 +158,51 @@ test("missing and wrong-version packages are reported, and the pinned versions a
   expect(machine.ran).toEqual([]);
 
   if (install === undefined) throw new Error("expected a fix");
-  expect(await applyFix(install, { machine, rPackageDir })).toBe(true);
+  expect(await applyFix(install, { machine, engine })).toBe(true);
   expect(machine.ran).toEqual([install.step]);
 });
 
 test("a missing pkharness R package is installed from its source folder", async () => {
   const report = await checkSetup({
     machine: fakeMachine({ packages: { pkharness: "0.0.9" } }),
-    rPackageDir,
+    engine,
   });
 
   expect(check(report, "pkharness")).toMatchObject({ status: "wrong-version", expected: "0.1.0" });
   expect(report.fixes.map((f) => f.step)).toEqual([
-    { kind: "r-script", script: expect.any(String) as string, args: [rPackageDir] },
+    { kind: "r-script", script: expect.any(String) as string, args: [engine] },
+  ]);
+});
+
+test("from the published package, reads engine/ and installs pkharness from the commit it was built from", async () => {
+  // The manifest the release build writes from the sources, beside their lockfile (V1-1).
+  const published = await mkdtemp(join(tmpdir(), "pkh-engine-"));
+  const manifest = await engineManifest(engine, {
+    repository: "owner/pk-harness",
+    commit: "0123456789abcdef0123456789abcdef01234567",
+  });
+  await writeFile(join(published, "engine.json"), JSON.stringify(manifest));
+  await copyFile(join(engine, "renv.lock"), join(published, "renv.lock"));
+
+  const fromSources = await checkSetup({ machine: fakeMachine(), engine });
+  const fromManifest = await checkSetup({ machine: fakeMachine(), engine: published });
+  expect(fromManifest.checks).toEqual(fromSources.checks);
+
+  const report = await checkSetup({
+    machine: fakeMachine({ packages: { pkharness: undefined } }),
+    engine: published,
+  });
+  expect(allSteps(report)).toMatch(
+    /download pkharness 0\.1\.0 from github\.com\/owner\/pk-harness .*or download https:\/\/codeload\.github\.com\/owner\/pk-harness\/tar\.gz\/0123456789abcdef/,
+  );
+  expect(report.fixes.map((f) => f.step)).toEqual([
+    {
+      kind: "r-script",
+      script: expect.stringContaining("untar") as string,
+      args: [
+        "https://codeload.github.com/owner/pk-harness/tar.gz/0123456789abcdef0123456789abcdef01234567",
+      ],
+    },
   ]);
 });
 
@@ -181,7 +216,7 @@ describe("without R", () => {
     async (os, rigStep) => {
       const report = await checkSetup({
         machine: fakeMachine({ os, r: { kind: "absent" } }),
-        rPackageDir,
+        engine,
       });
 
       expect(report.ready).toBe(false);
@@ -197,7 +232,7 @@ describe("without R", () => {
   test("offers rig add release when rig is installed", async () => {
     const report = await checkSetup({
       machine: fakeMachine({ rigInstalled: true, r: { kind: "absent" } }),
-      rPackageDir,
+      engine,
     });
     expect(report.fixes.map((f) => f.step)).toEqual([
       { kind: "command", program: "rig", args: ["add", "release"] },
@@ -207,7 +242,7 @@ describe("without R", () => {
   test("an R that cannot run is reported with what it said", async () => {
     const report = await checkSetup({
       machine: fakeMachine({ r: { kind: "broken", message: "libR.so: cannot open" } }),
-      rPackageDir,
+      engine,
     });
     expect(check(report, "R")).toMatchObject({ status: "missing" });
     expect(report.advice[0]?.problem).toMatch(/libR\.so: cannot open/);
@@ -226,7 +261,7 @@ test("an R older than the minimum is the wrong version, and is fixed before anyt
         compiler: { works: true, detail: "" },
       },
     }),
-    rPackageDir,
+    engine,
   });
 
   expect(report.ready).toBe(false);
@@ -255,7 +290,7 @@ describe("a compiler that does not work", () => {
   ])("on %s (rig: %s) gets the right steps and fixes", async (os, rigInstalled, step, fixes) => {
     const report = await checkSetup({
       machine: fakeMachine({ os, rigInstalled, compiler: false }),
-      rPackageDir,
+      engine,
     });
 
     expect(check(report, "C/C++ compiler")).toMatchObject({ status: "missing" });
@@ -268,7 +303,7 @@ describe("a compiler that does not work", () => {
 test("packages wait for a working compiler, since pinned versions may be built from source", async () => {
   const report = await checkSetup({
     machine: fakeMachine({ compiler: false, packages: { PKNCA: undefined } }),
-    rPackageDir,
+    engine,
   });
   expect(check(report, "PKNCA")).toMatchObject({ status: "missing" });
   expect(report.advice.map((a) => a.problem).join("\n")).toMatch(/PKNCA is not installed/);

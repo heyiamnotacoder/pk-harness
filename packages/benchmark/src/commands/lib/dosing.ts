@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { createRunner, loadLibrary, LIBRARY_FOLDER, pkhVersion, tools } from "@pkh/core";
+import { createRunner, loadLibrary, pkhVersion, tools } from "@pkh/core";
 import {
   agrees,
   allAgree,
@@ -64,9 +64,9 @@ async function run(args: readonly string[], io: BenchmarkIo): Promise<number> {
   const out = values.out === undefined ? DEFAULT_RESULTS : resolve(io.cwd, values.out);
 
   const startedAt = new Date().toISOString();
-  const library = await loadLibrary(LIBRARY_FOLDER);
+  const library = await loadLibrary();
   const workspace = await mkdtemp(join(tmpdir(), "pkh-dosing-"));
-  const runner = createRunner({ library: LIBRARY_FOLDER });
+  const runner = createRunner();
   let validated;
   try {
     validated = await runDosingValidation({

@@ -1,6 +1,6 @@
 {
   "name": "@pkh/benchmark",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "The Agent reliability benchmark (validation arm 3), the NCA response-time benchmark and the Population PK validation (validation arm 2), run from the repository.",
   "license": "Apache-2.0",

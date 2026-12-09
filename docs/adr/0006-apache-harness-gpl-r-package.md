@@ -6,3 +6,4 @@ The TypeScript harness is Apache-2.0 to keep commercial use open. The R helper p
 
 - Nothing in the TypeScript code may embed R, load R as a library, or ship GPL or AGPL code (PKNCA and posologyr are AGPL).
 - A contributor moving code across the boundary must keep each side's licence.
+- _Added 2026-12-09 (V1-1, #111):_ the published npm package carries no file of the R package. In its place, `engine/engine.json` records the pkharness version and requirements and the repository commit the package was built from, beside the `renv.lock` pins (data, not code); `pkh doctor` downloads the pkharness sources from that commit on GitHub and installs them with the user's own R. The release smoke test checks that the tarball holds no `r/` file.

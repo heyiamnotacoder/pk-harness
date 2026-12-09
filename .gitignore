@@ -10,3 +10,6 @@ coverage/
 # Local secrets (API keys)
 .env
 .env.*
+
+# The staged npm package (pnpm release:build)
+/release/

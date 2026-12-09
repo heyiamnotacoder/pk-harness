@@ -1,0 +1,41 @@
+name: Release
+
+# Publishes the pk-harness npm package when a maintainer pushes a tag such as
+# v0.1.0 (V1-1). Needs the NPM_TOKEN repository secret: an npm automation
+# token with publish rights to the pk-harness package.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - name: The tag names the version every Run records
+        run: |
+          version=$(node -p 'require("./packages/core/package.json").version')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match @pkh/core's version $version." >&2
+            exit 1
+          fi
+      - uses: ./.github/actions/setup-r
+      - run: pnpm check
+      # Builds, packs and tries the package; its pkh doctor installs pkharness
+      # from the tagged commit, downloaded from GitHub.
+      - run: pnpm release:smoke
+      - run: npm publish --provenance --access public
+        working-directory: release/pk-harness
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

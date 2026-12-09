@@ -87,7 +87,9 @@ export type {
   ToolRunnerOptions,
   VersionChange,
 } from "./tool/index.ts";
-export { applyFix, checkSetup, RequirementsError } from "./doctor/index.ts";
+export { applyFix, checkSetup, engineManifest, RequirementsError } from "./doctor/index.ts";
+export { installation } from "./installation/index.ts";
+export type { Installation } from "./installation/index.ts";
 export type {
   CheckStatus,
   DoctorOptions,
@@ -110,7 +112,7 @@ export {
 } from "./model/index.ts";
 export type { FailedCandidate, ModelInRun, ModelReference } from "./model/index.ts";
 /** The Published Model library (D43): each drug's targets and practical Regimens, and its Models. */
-export { LIBRARY_FOLDER, loadLibrary } from "./published/index.ts";
+export { loadLibrary } from "./published/index.ts";
 export type { Library, LibraryDrug } from "./published/index.ts";
 export { parseImportMapping } from "./tools/index.ts";
 /** The Project's Model History and Current Model, from its Run records (D14). */

@@ -1,6 +1,6 @@
 {
   "name": "@pkh/cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "The pkh command line: Tools run directly through @pkh/core, and the Agent chat over @pkh/harness.",
   "license": "Apache-2.0",
