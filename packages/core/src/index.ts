@@ -133,6 +133,7 @@ export type {
   ImportDatasetOutput,
   ImportDatasetPreview,
   ImportMapping,
+  IndividualizeDoseOutput,
   NcaOutput,
   ReportOutput,
   SelectModelOutput,

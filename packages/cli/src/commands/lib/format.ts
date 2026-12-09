@@ -10,6 +10,7 @@ import type {
   ImportDatasetOutput,
   ImportDatasetPreview,
   NcaOutput,
+  IndividualizeDoseOutput,
   PublishedModelsOutput,
   ReportOutput,
   RunRecord,
@@ -662,6 +663,86 @@ function formatSimulation(output: SimulateRegimenOutput): string {
 }
 
 /** The library, or one drug's targets, Regimens and Published Models. */
+const quantityText = (q: { value: number; unit: string }) => `${show(q.value)} ${q.unit}`;
+
+/** One patient's Dosing Ranges, the label first and last (D2). */
+function formatDose(output: IndividualizeDoseOutput): string {
+  const parts = [
+    `Targets:\n${output.targets.map((t) => `- ${t.name}: ${t.description}\n  Source: ${t.source.citation}`).join("\n")}`,
+  ];
+  for (const model of output.models) {
+    const approach =
+      model.approach === "bayesian"
+        ? `Bayesian, from ${String(model.levels)} level${model.levels === 1 ? "" : "s"}`
+        : "a priori, from covariates alone";
+    const lines = [
+      `${model.id}: ${model.title} (${approach})`,
+      `  Source: ${model.source}`,
+      ...model.covariates.map(
+        (c) =>
+          `  Covariate ${c.name} ${show(c.value)}${c.unit === null ? "" : ` ${c.unit}`}, from ${c.from}`,
+      ),
+      ...model.defaults.map(
+        (d) => `  Default for ${d.input}: ${JSON.stringify(d.value)} ("${d.words}", ${d.location})`,
+      ),
+      ...model.extrapolation.map((w) => `  Extrapolated: ${w}`),
+      table(
+        ["Parameter", "Typical", "Patient", "Unit"],
+        model.parameters.map((p) => [
+          `${p.name} (${p.description})`,
+          show(p.typical),
+          show(p.individual),
+          p.unit,
+        ]),
+      ),
+    ];
+    if (model.fit.length > 0) {
+      lines.push(
+        `Levels:\n${table(
+          ["Time", "Observed", "Individual", "Typical", "Unit"],
+          model.fit.map((l) => [
+            `day ${String(l.time.day)} ${l.time.clock}`,
+            l.observed === null ? `< ${show(l.belowLimit)}` : show(l.observed),
+            show(l.individual),
+            show(l.typical),
+            l.unit,
+          ]),
+        )}`,
+      );
+    }
+    for (const interval of model.intervals) {
+      const every = `Every ${quantityText(interval.interval)}`;
+      const row = (d: (typeof interval.range)[number]) => [
+        quantityText(d.dose),
+        quantityText(d.infusionDuration),
+        d.exposure
+          .map(
+            (e) =>
+              `${e.target} ${show(e.value)}${e.unit === null ? "" : ` ${e.unit}`} (${e.status})`,
+          )
+          .join("; "),
+        d.probability === null ? "" : `${show(100 * d.probability)}%`,
+        String(d.steadyStateAfter),
+      ];
+      const header = ["Dose", "Infusion", "Exposure", "P(all targets)", "Doses to steady state"];
+      if (interval.range.length > 0) {
+        lines.push(`${every}: Dosing Range\n${table(header, interval.range.map(row))}`);
+      } else {
+        const nearest = [interval.nearest?.below, interval.nearest?.above].filter(
+          (d) => d !== null && d !== undefined,
+        );
+        lines.push(
+          `${every}: no dose on the grid meets every target. The nearest doses:\n${table(header, nearest.map(row))}`,
+        );
+      }
+    }
+    lines.push(...model.warnings.map((w) => `  Warning: ${w}`));
+    parts.push(lines.join("\n"));
+  }
+  parts.push(`${output.label}.`);
+  return `${parts.join("\n\n")}\n`;
+}
+
 function formatLibrary(output: PublishedModelsOutput): string {
   const { drug } = output;
   if (drug === null) {
@@ -684,6 +765,7 @@ function formatLibrary(output: PublishedModelsOutput): string {
       ...model.population.ranges.map((r) => `    Range: ${r}`),
       `  Inputs: ${model.inputs.join(", ")}`,
       ...model.covariates.map((c) => `  Covariate ${c}`),
+      ...model.parameters.map((p) => `  Parameter ${p}`),
       ...model.defaults.map(
         (d) => `  Default for ${d.input}: ${JSON.stringify(d.value)} ("${d.words}", ${d.location})`,
       ),
@@ -744,6 +826,8 @@ export function formatOutput(run: RunRecord): string {
       return formatSimulation(run.output as SimulateRegimenOutput);
     case "published-models":
       return formatLibrary(run.output as PublishedModelsOutput);
+    case "individualize-dose":
+      return formatDose(run.output as IndividualizeDoseOutput);
     case "report": {
       const { files } = run.output as ReportOutput;
       return `HTML (self-contained): ${files.html}\nMarkdown: ${files.markdown}\nPlots: ${files.figures.join(", ")}\n`;
@@ -755,5 +839,7 @@ export function formatOutput(run: RunRecord): string {
 
 /** How a successful Run is shown on the command line. Outputs were validated by the runner. */
 export function formatRun(run: RunRecord): string {
-  return `Run ${run.id} ${run.tool.name}: ${run.summary}\n\n${formatOutput(run)}`;
+  // A dose output starts with its label, before anything else (D2).
+  const label = run.tool.name === "individualize-dose" ? "Not for clinical use.\n\n" : "";
+  return `${label}Run ${run.id} ${run.tool.name}: ${run.summary}\n\n${formatOutput(run)}`;
 }

@@ -94,27 +94,17 @@ covariate_values <- function(definitions, inputs) {
   stats::setNames(values, names(definitions))
 }
 
-# The Model built from its checked text, with each η at zero: typical values.
+# The Model built from its checked text (ADR-0007), with its typical
+# parameters: θ, and each η at zero.
 published_model <- function(code, covariates) {
-  inspected <- inspect_custom_model(code, covariates)
-  if (length(inspected$refusals) > 0L) {
-    stop(paste("The Published Model's text did not pass the Custom Model check:", custom_refusal_message(inspected$refusals)), call. = FALSE)
-  }
-  unused <- setdiff(covariates, inspected$columns)
+  model <- checked_model(code, covariates, NULL, "The Published Model's text", "the Published Model")
+  unused <- setdiff(covariates, model$columns)
   if (length(unused) > 0L) {
     stop(sprintf("The Published Model's text does not use its covariate %s.", paste(unused, collapse = ", ")), call. = FALSE)
   }
-  ui <- tryCatch(
-    suppressMessages(rxode2::rxode2(custom_model_function(inspected$body))),
-    error = function(e) stop(sprintf("rxode2 could not build the Published Model: %s", without_numbers(conditionMessage(e))), call. = FALSE)
-  )
-  etas <- rownames(ui$omega) %||% character(0)
-  list(
-    ui = ui,
-    solver = suppressMessages(ui$simulationModel),
-    prediction = unique(ui$predDf$var),
-    params = c(ui$theta, stats::setNames(rep(0, length(etas)), etas))
-  )
+  etas <- rownames(model$ui$omega) %||% character(0)
+  model$params <- c(model$ui$theta, stats::setNames(rep(0, length(etas)), etas))
+  model
 }
 
 solve_typical <- function(model, events, covariates) {

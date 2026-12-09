@@ -81,22 +81,29 @@ simulate_regimen <- function(params) {
 # The Model rebuilt from its checked code, its prediction and how doses enter it.
 simulation_model <- function(params) {
   columns <- vapply(params$covariates, function(c) c$model, "")
-  inspected <- inspect_custom_model(params$modelCode, columns)
+  checked_model(params$modelCode, columns, params$structure, "The fitted Model's code (model.R)", "the fitted Model")
+}
+
+# A Model built from code checked like a Custom Model (ADR-0007), never by
+# evaluating the text: its UI, compiled solver, prediction and how doses
+# enter it (from the Specification's structure, or the code). `what` and
+# `model` name it in errors.
+checked_model <- function(code, columns, structure, what, model) {
+  inspected <- inspect_custom_model(code, columns)
   if (length(inspected$refusals) > 0L) {
     stop(paste(
-      "The fitted Model's code (model.R) did not pass the Custom Model check, so it is not simulated:",
+      sprintf("%s did not pass the Custom Model check, so it is not used:", what),
       custom_refusal_message(inspected$refusals)
     ), call. = FALSE)
   }
   ui <- tryCatch(
     suppressMessages(rxode2::rxode2(custom_model_function(inspected$body))),
-    error = function(e) stop(sprintf("rxode2 could not build the fitted Model: %s", without_numbers(conditionMessage(e))), call. = FALSE)
+    error = function(e) stop(sprintf("rxode2 could not build %s: %s", model, without_numbers(conditionMessage(e))), call. = FALSE)
   )
   prediction <- unique(ui$predDf$var)
   if (length(prediction) != 1L) {
-    stop("The fitted Model predicts more than one quantity; only Models with one prediction can be simulated.", call. = FALSE)
+    stop(sprintf("%s predicts more than one quantity; only Models with one prediction can be simulated.", what), call. = FALSE)
   }
-  structure <- params$structure
   dosing <- if (!is.null(structure)) {
     list(
       compartment = dose_compartment(structure),
@@ -110,7 +117,7 @@ simulation_model <- function(params) {
     )
   }
   solver <- suppressMessages(ui$simulationModel)
-  list(ui = ui, solver = solver, prediction = prediction, dosing = dosing)
+  list(ui = ui, solver = solver, prediction = prediction, dosing = dosing, columns = inspected$columns)
 }
 
 # The names the Model's prediction is computed from, following the
