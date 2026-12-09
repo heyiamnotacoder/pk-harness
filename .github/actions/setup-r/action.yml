@@ -1,0 +1,16 @@
+name: Set up R for pk-harness
+description: >
+  R and the pkharness R package's dependencies (PKNCA, jsonlite), and the
+  packages Model fitting loads (nlmixr2est, rxode2, rsvg). The test setup
+  installs pkharness itself from r/.
+runs:
+  using: composite
+  steps:
+    - uses: r-lib/actions/setup-r@v2
+      with:
+        use-public-rspm: true
+    - uses: r-lib/actions/setup-r-dependencies@v2
+      with:
+        working-directory: r
+        dependencies: '"hard"'
+        extra-packages: any::nlmixr2est any::rxode2 any::rsvg
