@@ -51,9 +51,9 @@ function issues(file: string, error: z.ZodError): string[] {
   });
 }
 
-async function readJson(path: string, file: string, problems: string[]): Promise<unknown> {
+function parseJson(text: string, file: string, problems: string[]): unknown {
   try {
-    return JSON.parse(await readFile(path, "utf8")) as unknown;
+    return JSON.parse(text) as unknown;
   } catch (error) {
     problems.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
     return undefined;
@@ -81,11 +81,10 @@ export async function loadLibrary(folder: string = LIBRARY_FOLDER): Promise<Libr
   for (const name of await folders(folder)) {
     const files = (await readdir(join(folder, name))).filter((f) => f.endsWith(".json")).sort();
     const read = async (file: string): Promise<unknown> => {
-      const path = join(folder, name, file);
       const shown = `${name}/${file}`;
-      hash.update(`${shown}\n`);
-      hash.update(await readFile(path).catch(() => Buffer.from("")));
-      return readJson(path, shown, problems);
+      const text = await readFile(join(folder, name, file), "utf8");
+      hash.update(`${shown}\n${text}`);
+      return parseJson(text, shown, problems);
     };
     if (!files.includes(DRUG_FILE)) {
       problems.push(`${name}/: no ${DRUG_FILE}.`);

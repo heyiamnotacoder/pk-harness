@@ -637,13 +637,13 @@ function formatLibrary(output: PublishedModelsOutput): string {
   }
   const parts = [
     `${drug.name} (${drug.route})`,
-    `Targets:\n${drug.targets.map((t) => `- ${t.description}${t.note === undefined ? "" : `. ${t.note}`}\n  Source: ${String(t.source.citation)}`).join("\n")}`,
+    `Targets:\n${drug.targets.map((t) => `- ${t.description}${t.note === undefined ? "" : `. ${t.note}`}\n  Source: ${t.source.citation}`).join("\n")}`,
     `Practical Regimens: every ${drug.regimens.intervals.join(", ")}; ${drug.regimens.doses}; ${drug.regimens.infusion}.`,
   ];
   for (const model of drug.models) {
     const lines = [
       `${model.id}: ${model.title}`,
-      `  Source: ${String(model.source.citation)}`,
+      `  Source: ${model.source.citation}`,
       `  Population: ${model.population.description}`,
       ...model.population.excluded.map((e) => `    Not studied: ${e}`),
       ...model.population.ranges.map((r) => `    Range: ${r}`),

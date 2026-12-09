@@ -4,11 +4,17 @@
  * paper's results), the patient inputs it needs, and checking a patient
  * against it (D39).
  */
-import { parseUnit, UnitError, type WrittenDimension } from "../../units/index.ts";
+import { parseAucUnit } from "../../regimen/index.ts";
+import {
+  parseUnit,
+  pkParameterUnits,
+  UnitError,
+  type WrittenDimension,
+} from "../../units/index.ts";
 import { FORMULAS } from "./formulas.ts";
-import { INPUTS, isInputName, type InputName } from "./inputs.ts";
+import { INPUT_NAMES, INPUTS, isInputName, type InputName } from "./inputs.ts";
 import { patientInputs, type PatientInputs } from "./patient.ts";
-import type { CovariateDefinition, PublishedModelFile } from "./schema.ts";
+import type { CovariateDefinition, PublishedModelFile, Reproduction } from "./schema.ts";
 
 export interface PublishedModel extends PublishedModelFile {
   /** The Model text, its lines joined. */
@@ -26,16 +32,91 @@ export function covariateInputs(definition: CovariateDefinition): readonly Input
 
 function neededInputs(file: PublishedModelFile): readonly InputName[] {
   const needed = new Set(Object.values(file.covariates).flatMap(covariateInputs));
-  return (Object.keys(INPUTS) as InputName[]).filter((name) => needed.has(name));
+  return INPUT_NAMES.filter((name) => needed.has(name));
 }
 
-function unitProblem(unit: string, dimensions: readonly WrittenDimension[]): string | null {
+/** The message of a UnitError `read` throws, or null when it throws none. */
+function unitError(read: () => unknown): string | null {
   try {
-    parseUnit(unit, { expect: dimensions });
+    read();
     return null;
   } catch (error) {
     if (error instanceof UnitError) return error.message;
     throw error;
+  }
+}
+
+function unitProblem(unit: string, dimensions: readonly WrittenDimension[]): string | null {
+  return unitError(() => parseUnit(unit, { expect: dimensions }));
+}
+
+/** The Model's units, refused when its amount is not its concentration's. */
+function modelUnitsProblem(units: PublishedModelFile["units"]): string | null {
+  return unitError(() => {
+    const concentration = parseUnit(units.concentration);
+    const amount = parseUnit(units.amount);
+    const basis = pkParameterUnits({ time: parseUnit(units.time), concentration, dose: amount });
+    if (basis.doseBasis.symbol !== amount.symbol) {
+      throw new UnitError(
+        `units: the amount is in ${amount.symbol} but concentrations are in ${concentration.symbol}; give the amount in ${basis.doseBasis.symbol}, so that volumes are in ${basis.volume.symbol}.`,
+      );
+    }
+  });
+}
+
+/** A parameter's unit in the Model, by the dimension of the unit the paper gives it in. */
+function parameterUnit(units: PublishedModelFile["units"], written: string): string {
+  const pk = pkParameterUnits({
+    time: parseUnit(units.time),
+    concentration: parseUnit(units.concentration),
+    dose: parseUnit(units.amount),
+  });
+  const unit = parseUnit(written, { expect: ["volume", "flow", "1/time", "time"] });
+  switch (unit.dimension) {
+    case "volume":
+      return pk.volume.symbol;
+    case "flow":
+      return pk.clearance.symbol;
+    case "1/time":
+      return pk.rateConstant.symbol;
+    default:
+      return pk.time.symbol;
+  }
+}
+
+/**
+ * The unit the Model computes a covariate or parameter result in, as R
+ * takes it, so that R converts it to the paper's unit (an exposure result is
+ * converted from the Model's own units). Throws UnitError when the paper's
+ * unit cannot be one.
+ */
+export function reproductionUnit(
+  file: Pick<PublishedModelFile, "covariates" | "units">,
+  check: Exclude<Reproduction, { kind: "exposure" }>,
+): string {
+  if (check.kind === "parameter") return parameterUnit(file.units, check.unit);
+  const definition = file.covariates[check.name];
+  const unit = definition?.unit;
+  if (unit === undefined) return parseUnit(check.unit, { expect: ["dimensionless"] }).symbol;
+  const inModel = parseUnit(unit);
+  parseUnit(check.unit, { expect: [inModel.dimension as WrittenDimension] });
+  return inModel.symbol;
+}
+
+function reproductionUnitProblem(file: PublishedModelFile, check: Reproduction): string | null {
+  switch (check.kind) {
+    case "exposure":
+      return unitError(() =>
+        check.metric === "auc24"
+          ? parseAucUnit(check.unit)
+          : parseUnit(check.unit, { expect: ["concentration"] }),
+      );
+    case "covariate":
+      if (file.covariates[check.name] === undefined)
+        return `${check.name} is not a covariate of the Model.`;
+      return unitError(() => reproductionUnit(file, check));
+    case "parameter":
+      return unitError(() => reproductionUnit(file, check));
   }
 }
 
@@ -99,6 +180,8 @@ export function modelProblems(file: PublishedModelFile): string[] {
       problems.push(`population range of ${range.of}: give a minimum, a maximum or both.`);
     }
   }
+  const units = modelUnitsProblem(file.units);
+  if (units !== null) problems.push(units);
   for (const [name, documented] of Object.entries(file.defaults)) {
     if (!inputs.includes(name as InputName))
       problems.push(`default for ${name}: the Model does not use ${name}.`);
@@ -112,14 +195,9 @@ export function modelProblems(file: PublishedModelFile): string[] {
       problems.push(`${where}: give the patient as inputs or as covariates, not both or neither.`);
     }
     if (atInputs !== undefined) {
-      const parsed = patientInputs.safeParse(atInputs);
-      if (!parsed.success)
-        problems.push(...parsed.error.issues.map((i) => `${where}: ${i.message}`));
-      else {
-        const missing = checkPatient({ inputs, defaults: file.defaults }, parsed.data).missing;
-        if (missing.length > 0)
-          problems.push(`${where}: no value or documented default for ${missing.join(", ")}.`);
-      }
+      const missing = checkPatient({ inputs, defaults: file.defaults }, atInputs).missing;
+      if (missing.length > 0)
+        problems.push(`${where}: no value or documented default for ${missing.join(", ")}.`);
     }
     if (atCovariates !== undefined) {
       const missing = covariateNames.filter((name) => !(name in atCovariates));
@@ -129,11 +207,12 @@ export function modelProblems(file: PublishedModelFile): string[] {
       if (unknown.length > 0)
         problems.push(`${where}: ${unknown.join(", ")} is not a covariate of the Model.`);
     }
-    if (check.kind === "covariate" && file.covariates[check.name] === undefined) {
-      problems.push(`${where}: ${check.name} is not a covariate of the Model.`);
-    }
     if (check.kind === "parameter" && !used.has(check.name)) {
       problems.push(`${where}: ${check.name} is not a name in the Model text.`);
+    }
+    if (units === null) {
+      const unit = reproductionUnitProblem(file, check);
+      if (unit !== null) problems.push(`${where}: ${unit}`);
     }
   });
   return problems;
@@ -143,10 +222,20 @@ export function publishedModel(file: PublishedModelFile): PublishedModel {
   return { ...file, code: file.model.join("\n"), inputs: neededInputs(file) };
 }
 
+/** The patient's inputs with the documented default of each one missing. */
+export function withDefaults(
+  model: Pick<PublishedModel, "inputs" | "defaults">,
+  inputs: PatientInputs,
+): PatientInputs {
+  const filled: Record<string, PatientInputs[string]> = { ...inputs };
+  for (const used of checkPatient(model, inputs).defaults) filled[used.input] = used.value;
+  return filled;
+}
+
 /** A documented default the check used for a missing input, with the paper's words. */
 export interface DefaultUsed {
   readonly input: InputName;
-  readonly value: unknown;
+  readonly value: PatientInputs[string];
   readonly words: string;
   readonly location: string;
 }

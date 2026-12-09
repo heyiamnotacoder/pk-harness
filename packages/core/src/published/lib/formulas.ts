@@ -49,16 +49,13 @@ export type Derivation = z.output<typeof derivation>;
 export type FormulaName = Derivation["formula"];
 
 interface FormulaDefinition {
-  /** What it computes, with the reference that defines it. */
-  readonly description: string;
   readonly dimension: WrittenDimension;
   readonly needs: (derivation: Derivation) => readonly InputName[];
 }
 
 export const FORMULAS: Readonly<Record<FormulaName, FormulaDefinition>> = {
+  /** Creatinine clearance by Cockcroft and Gault (Nephron 1976;16:31–41): (140 − age) × weight / (72 × serum creatinine in mg/dL), × 0.85 for women. */
   "cockcroft-gault": {
-    description:
-      "Creatinine clearance by Cockcroft and Gault (Nephron 1976;16:31–41): (140 − age) × weight / (72 × serum creatinine in mg/dL), × 0.85 for women.",
     dimension: "flow",
     needs: (d) => [
       "age",
@@ -67,15 +64,13 @@ export const FORMULAS: Readonly<Record<FormulaName, FormulaDefinition>> = {
       ...(d.formula === "cockcroft-gault" ? weightNeeds(d.weight) : []),
     ],
   },
+  /** Ideal body weight by Devine (Drug Intell Clin Pharm 1974;8:650–655): 50 kg for men, 45.5 kg for women, plus 2.3 kg per inch of height over 60 inches. */
   "ideal-body-weight": {
-    description:
-      "Ideal body weight by Devine (Drug Intell Clin Pharm 1974;8:650–655): 50 kg for men, 45.5 kg for women, plus 2.3 kg per inch of height over 60 inches.",
     dimension: "mass",
     needs: () => ["height", "sex"],
   },
+  /** Lean body weight by Janmahasatian et al. (Clin Pharmacokinet 2005;44:1051–1065): 9270 × weight / (6680 + 216 × BMI) for men, / (8780 + 244 × BMI) for women. */
   "lean-body-weight": {
-    description:
-      "Lean body weight by Janmahasatian et al. (Clin Pharmacokinet 2005;44:1051–1065): 9270 × weight / (6680 + 216 × BMI) for men, / (8780 + 244 × BMI) for women.",
     dimension: "mass",
     needs: () => ["weight", "height", "sex"],
   },

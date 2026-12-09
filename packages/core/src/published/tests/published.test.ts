@@ -85,6 +85,42 @@ describe("the library", () => {
       ]),
     );
   });
+
+  test("refuses results in units the Model cannot compute them in", async () => {
+    const at = { covariates: { CLCR: 6, WT: 70 } };
+    const problems = await problemsOf({
+      "testmycin/drug.json": drug,
+      "testmycin/smith-2001.json": {
+        ...model,
+        reproduces: [
+          { ...model.reproduces[0], unit: "mg/L" },
+          { ...model.reproduces[0], kind: "covariate", name: "CLCR", at, unit: "kg" },
+        ],
+      },
+      "testmycin/zero-2003.json": {
+        ...model,
+        id: "zero-2003",
+        reproduces: [{ ...model.reproduces[0], value: 0 }],
+      },
+      "othermycin/drug.json": { ...drug, drug: "othermycin" },
+      "othermycin/jones-2002.json": {
+        ...model,
+        id: "jones-2002",
+        drug: "othermycin",
+        units: { ...model.units, amount: "g" },
+      },
+    });
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/reproduces\[0\]: .*"mg\/L" is a concentration unit/),
+        expect.stringMatching(/reproduces\[1\]: .*"kg" is a mass unit/),
+        expect.stringMatching(/zero-2003.json \(reproduces\.0\.value\)/),
+        expect.stringMatching(
+          /jones-2002.json: units: the amount is in g but concentrations are in mg\/L/,
+        ),
+      ]),
+    );
+  });
 });
 
 describe("a patient", () => {

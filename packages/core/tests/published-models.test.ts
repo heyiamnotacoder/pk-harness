@@ -63,6 +63,13 @@ const woman = {
   height: { value: 160, unit: "cm" },
   serumCreatinine: { value: 0.6, unit: "mg/dL" },
 };
+const older = {
+  ...man,
+  age: { value: 70, unit: "y" },
+  weight: { value: 80, unit: "kg" },
+  serumCreatinine: { value: 2, unit: "mg/dL" },
+};
+const noHeight = Object.fromEntries(Object.entries(man).filter(([name]) => name !== "height"));
 const young = {
   ...man,
   age: { value: 20, unit: "y" },
@@ -81,7 +88,8 @@ const check = (kind: string, name: string, inputs: object, value: number, unit: 
 });
 
 // Hand-computed: Cockcroft-Gault (140 − age) × weight / (72 × SCr mg/dL), × 0.85 for women;
-// Devine 50 or 45.5 + 2.3 × (inches − 60); Janmahasatian 9270 × W / (6680 + 216 BMI) for men.
+// Devine 50 or 45.5 + 2.3 × (inches − 60); Janmahasatian 9270 × W / (6680 + 216 BMI) for men,
+// / (8780 + 244 BMI) for women. A result in another unit than the Model's is converted.
 const model = (id: string, text: readonly string[], reproduces: readonly object[]) => ({
   format: 1,
   id,
@@ -114,10 +122,21 @@ const model = (id: string, text: readonly string[], reproduces: readonly object[
       unit: "mL/min",
     },
     CLCRI: { derived: { formula: "cockcroft-gault", weight: "ideal" }, unit: "L/h" },
+    CLCRL: {
+      derived: {
+        formula: "cockcroft-gault",
+        weight: "lean",
+        creatinineFloor: { value: 88.4, unit: "umol/L" }, // 1 mg/dL
+      },
+      unit: "mL/min",
+    },
     IBW: { derived: { formula: "ideal-body-weight" }, unit: "kg" },
     LBW: { derived: { formula: "lean-body-weight" }, unit: "kg" },
     SEX: { input: "sex", values: { female: 1, male: 0 } },
     WT: { input: "weight", unit: "kg" },
+  },
+  defaults: {
+    height: { value: { value: 170, unit: "cm" }, words: "170 cm when unknown", location: "here" },
   },
   units: { time: "h", concentration: "mg/L", amount: "mg" },
   model: text,
@@ -133,7 +152,7 @@ const oneCompartment = [
   "    add.sd <- fix(1)",
   "  })",
   "  model({",
-  "    cl <- tcl * CLCRI * 1000 / 60 * exp(eta.cl) + 0 * (CLCR + IBW + LBW + SEX)",
+  "    cl <- tcl * CLCRI * 1000 / 60 * exp(eta.cl) + 0 * (CLCR + CLCRL + IBW + LBW + SEX)",
   "    v <- tv * WT",
   "    cp <- linCmt()",
   "    cp ~ add(add.sd)",
@@ -146,11 +165,18 @@ const everyFormula = model("every-formula", oneCompartment, [
   check("covariate", "CLCR", man, 81.25, "mL/min"),
   check("covariate", "CLCR", woman, 35.41667, "mL/min"),
   check("covariate", "CLCR", young, 150, "mL/min"),
+  check("covariate", "CLCR", older, 38.88889, "mL/min"),
+  check("covariate", "CLCR", man, 4.875, "L/h"),
+  check("covariate", "CLCRL", man, 66.86388, "mL/min"),
   check("covariate", "CLCRI", man, 5.87205, "L/h"),
   check("covariate", "IBW", man, 70.46457, "kg"),
   check("covariate", "LBW", man, 53.49115, "kg"),
+  check("covariate", "IBW", woman, 52.38189, "kg"),
+  check("covariate", "LBW", woman, 34.21769, "kg"),
+  { ...check("covariate", "IBW", noHeight, 65.93701, "kg"), note: "the documented default height" },
   check("covariate", "SEX", woman, 1, "1"),
   check("parameter", "cl", man, 5.87205, "L/h"),
+  check("parameter", "cl", man, 97.8675, "mL/min"),
   {
     kind: "exposure",
     metric: "auc24",
@@ -257,7 +283,7 @@ describe("published-models", () => {
         passed: false,
         computed: expect.closeTo(45.5, 6) as number,
       });
-      expect(done.summary).toBe("Testmycin: 1 of 10 paper results not reproduced");
+      expect(done.summary).toBe("Testmycin: 1 of 17 paper results not reproduced");
     },
   );
 

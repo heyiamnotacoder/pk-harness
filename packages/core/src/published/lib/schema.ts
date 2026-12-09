@@ -9,6 +9,7 @@ import { exposureTarget, quantity } from "../../regimen/index.ts";
 import { parseUnit, UnitError, type WrittenDimension } from "../../units/index.ts";
 import { derivation } from "./formulas.ts";
 import { INPUT_NAMES, type InputName } from "./inputs.ts";
+import { inputValue, patientInputs } from "./patient.ts";
 
 /** A drug's or a Published Model's id: lower-case letters, digits and hyphens. */
 export const libraryId = z
@@ -103,12 +104,7 @@ const population = z
 
 const documentedDefault = z
   .object({
-    value: z.union([
-      z.number(),
-      z.string(),
-      z.boolean(),
-      z.object({ value: z.number(), unit: unitText }).strict(),
-    ]),
+    value: inputValue,
     words: text.describe("The paper's own words for the default."),
     location,
   })
@@ -124,7 +120,7 @@ const modelUnits = z
 
 const at = z
   .object({
-    inputs: z.record(z.string(), z.unknown()).optional(),
+    inputs: patientInputs.optional(),
     covariates: z.record(z.string(), z.number()).optional(),
   })
   .strict()
@@ -133,7 +129,7 @@ const at = z
   );
 
 const checked = {
-  value: z.number(),
+  value: z.number().positive(),
   unit: unitText,
   tolerance: z
     .number()

@@ -14,13 +14,18 @@ creatinine_molar_mass <- 113.12
 # creatinine concentration in molar units through creatinine's molar mass.
 input_in <- function(input, name, unit) {
   if (is.null(input)) stop(sprintf("The patient has no %s.", name), call. = FALSE)
-  from <- input$unit
-  parts <- strsplit(from, "/", fixed = TRUE)[[1]]
-  if (name == "serumCreatinine" && parts[[1]] %in% names(unit_scales$amount)) {
-    grams_per_litre <- convert_unit(input$value, from, "mol/L") * creatinine_molar_mass
+  if (name == "serumCreatinine") return(creatinine_in(input, unit))
+  convert_unit(input$value, input$unit, unit)
+}
+
+# A creatinine concentration in `unit`, from mass or molar units.
+creatinine_in <- function(quantity, unit) {
+  from <- quantity$unit
+  if (strsplit(from, "/", fixed = TRUE)[[1]][[1]] %in% names(unit_scales$amount)) {
+    grams_per_litre <- convert_unit(quantity$value, from, "mol/L") * creatinine_molar_mass
     return(convert_unit(grams_per_litre, "g/L", unit))
   }
-  convert_unit(input$value, from, unit)
+  convert_unit(quantity$value, from, unit)
 }
 
 # Ideal body weight, kg (Devine 1974).
@@ -53,7 +58,7 @@ cockcroft_gault <- function(derivation, inputs) {
   age <- input_in(inputs$age, "age", "y")
   creatinine <- input_in(inputs$serumCreatinine, "serumCreatinine", "mg/dL")
   floor <- derivation$creatinineFloor
-  if (!is.null(floor)) creatinine <- max(creatinine, convert_unit(floor$value, floor$unit, "mg/dL"))
+  if (!is.null(floor)) creatinine <- max(creatinine, creatinine_in(floor, "mg/dL"))
   clearance <- (140 - age) * formula_weight(derivation$weight, inputs) / (72 * creatinine)
   if (identical(inputs$sex, "female")) clearance <- clearance * 0.85
   cap <- derivation$maximum
@@ -153,7 +158,8 @@ convert_auc <- function(value, units, to) {
 #'
 #' @param params list(code, units, covariates (definitions by name), checks =
 #'   list of list(kind, name | metric + regimen, at = list(inputs |
-#'   covariates), value, unit, aucUnit, tolerance)).
+#'   covariates), value, unit, modelUnit (for a covariate or parameter: the
+#'   unit the Model computes it in), aucUnit, tolerance)).
 #' @noRd
 reproduce_published_model <- function(params) {
   require_fitting()
@@ -161,12 +167,13 @@ reproduce_published_model <- function(params) {
   model <- published_model(params$code, names(definitions))
   lapply(params$checks, function(check) {
     covariates <- if (!is.null(check$at$covariates)) check$at$covariates else covariate_values(definitions, check$at$inputs)
+    # A covariate or parameter is in the Model's unit (`modelUnit`), converted to the paper's.
     computed <- switch(check$kind,
-      covariate = covariates[[check$name]],
+      covariate = convert_unit(covariates[[check$name]], check$modelUnit, check$unit),
       parameter = {
         solved <- solve_typical(model, rxode2::et(0), covariates)
         if (!check$name %in% names(solved)) stop(sprintf("The Published Model computes no %s.", check$name), call. = FALSE)
-        solved[[check$name]][[1]]
+        convert_unit(solved[[check$name]][[1]], check$modelUnit, check$unit)
       },
       exposure = steady_state_exposure(model, check, covariates, params$units)
     )

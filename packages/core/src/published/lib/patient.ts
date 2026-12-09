@@ -27,7 +27,8 @@ export const treatmentTime = z
   .strict();
 export type TreatmentTime = z.output<typeof treatmentTime>;
 
-const inputValue = z.union([
+/** One input's value: a quantity with its unit, a code or yes-or-no. */
+export const inputValue = z.union([
   z.object({ value: z.number().nonnegative(), unit: z.string().trim().min(1) }).strict(),
   z.string(),
   z.boolean(),

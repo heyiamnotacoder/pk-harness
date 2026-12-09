@@ -12,13 +12,22 @@ import { z } from "zod";
 import {
   describeCovariate,
   describeRange,
-  LIBRARY_FOLDER,
+  describeReproduction,
   loadLibrary,
+  reproductionUnit,
+  source,
+  withDefaults,
+  type CovariateDefinition,
   type LibraryDrug,
   type PublishedModel,
   type Reproduction,
 } from "../../published/index.ts";
-import { describeRegimen, describeTarget, parseAucUnit } from "../../regimen/index.ts";
+import {
+  describeQuantity as show,
+  describeTarget,
+  parseAucUnit,
+  type Quantity,
+} from "../../regimen/index.ts";
 import { defineTool, type ToolContext } from "../../tool/index.ts";
 import { parseUnit } from "../../units/index.ts";
 
@@ -54,7 +63,7 @@ const reproductionResult = z.object({
 const modelOutput = z.object({
   id: z.string(),
   title: z.string(),
-  source: z.record(z.string(), z.unknown()),
+  source: source.extend({ locations: z.record(z.string(), z.string()) }),
   population: z.object({
     description: z.string(),
     excluded: z.array(z.string()),
@@ -80,18 +89,12 @@ const output = z.object({
       drug: z.string(),
       name: z.string(),
       route: z.string(),
-      targets: z.array(
-        z.object({
-          description: z.string(),
-          source: z.record(z.string(), z.unknown()),
-          note: z.string().optional(),
-        }),
-      ),
+      targets: z.array(z.object({ description: z.string(), source, note: z.string().optional() })),
       regimens: z.object({
         intervals: z.array(z.string()),
         doses: z.string(),
         infusion: z.string(),
-        source: z.record(z.string(), z.unknown()),
+        source,
       }),
       models: z.array(modelOutput),
       reproduced: z.boolean(),
@@ -102,49 +105,31 @@ const output = z.object({
 /** The output of the published-models Tool. */
 export type PublishedModelsOutput = z.output<typeof output>;
 
-const show = (q: { value: number; unit: string }) => `${String(q.value)} ${q.unit}`;
+/** A quantity with its unit as R takes it: a canonical symbol. */
+const canonical = (q: Quantity): Quantity => ({ value: q.value, unit: parseUnit(q.unit).symbol });
 
-function describeReproduction(check: Reproduction): string {
+/** A check as R takes it: the patient with documented defaults, and units in canonical symbols. */
+function engineCheck(model: PublishedModel, check: Reproduction): unknown {
+  const patient = check.at.inputs;
   const at =
-    check.at.covariates !== undefined
-      ? Object.entries(check.at.covariates)
-          .map(([name, value]) => `${name} ${String(value)}`)
-          .join(", ")
-      : Object.entries(check.at.inputs ?? {})
-          .map(([name, value]) =>
-            typeof value === "object" && value !== null && "value" in value
-              ? `${name} ${show(value as { value: number; unit: string })}`
-              : `${name} ${String(value)}`,
-          )
-          .join(", ");
-  switch (check.kind) {
-    case "covariate":
-      return `${check.name} for ${at}`;
-    case "parameter":
-      return `typical ${check.name} for ${at}`;
-    case "exposure": {
-      const metric = { auc24: "AUC over 24 hours", cmax: "peak", cmin: "trough" }[check.metric];
-      const regimen = describeRegimen({ name: "r", ...check.regimen });
-      return `${metric} at steady state on ${regimen}, for ${at}`;
-    }
+    patient === undefined
+      ? check.at
+      : {
+          inputs: Object.fromEntries(
+            Object.entries(withDefaults(model, patient)).map(([name, value]) => [
+              name,
+              typeof value === "object" ? canonical(value) : value,
+            ]),
+          ),
+        };
+  if (check.kind !== "exposure") {
+    return {
+      ...check,
+      at,
+      unit: parseUnit(check.unit).symbol,
+      modelUnit: reproductionUnit(model, check),
+    };
   }
-}
-
-/** A check as R takes it: patient inputs and units in canonical symbols. */
-function engineCheck(check: Reproduction): unknown {
-  const inputs =
-    check.at.inputs === undefined
-      ? undefined
-      : Object.fromEntries(
-          Object.entries(check.at.inputs).map(([name, value]) => [
-            name,
-            typeof value === "object" && value !== null && "unit" in value
-              ? { ...(value as object), unit: parseUnit((value as { unit: string }).unit).symbol }
-              : value,
-          ]),
-        );
-  const at = inputs === undefined ? check.at : { inputs };
-  if (check.kind !== "exposure") return { ...check, at };
   const units =
     check.metric === "auc24"
       ? (() => {
@@ -152,34 +137,41 @@ function engineCheck(check: Reproduction): unknown {
           return { aucUnit: { concentration: auc.concentration.symbol, time: auc.time.symbol } };
         })()
       : { unit: parseUnit(check.unit, { expect: ["concentration"] }).symbol };
-  const symbol = (q: { value: number; unit: string }) => ({
-    value: q.value,
-    unit: parseUnit(q.unit).symbol,
-  });
   return {
     ...check,
     ...units,
     at,
     regimen: {
-      dose: symbol(check.regimen.dose),
-      interval: symbol(check.regimen.interval),
+      dose: canonical(check.regimen.dose),
+      interval: canonical(check.regimen.interval),
       ...(check.regimen.infusionDuration === undefined
         ? {}
-        : { infusionDuration: symbol(check.regimen.infusionDuration) }),
+        : { infusionDuration: canonical(check.regimen.infusionDuration) }),
     },
   };
 }
 
-/** Covariate definitions with their units in canonical symbols, for R. */
-function engineCovariates(model: PublishedModel): unknown {
-  return Object.fromEntries(
-    Object.entries(model.covariates).map(([name, definition]) => [
-      name,
-      definition.unit === undefined
-        ? definition
-        : { ...definition, unit: parseUnit(definition.unit).symbol },
-    ]),
-  );
+/** A covariate definition with its units, and its formula's, in canonical symbols, for R. */
+function engineCovariate(definition: CovariateDefinition): unknown {
+  if (!("derived" in definition)) {
+    return definition.unit === undefined
+      ? definition
+      : { ...definition, unit: parseUnit(definition.unit).symbol };
+  }
+  const derived = definition.derived;
+  return {
+    unit: parseUnit(definition.unit).symbol,
+    derived:
+      derived.formula !== "cockcroft-gault"
+        ? derived
+        : {
+            ...derived,
+            ...(derived.creatinineFloor === undefined
+              ? {}
+              : { creatinineFloor: canonical(derived.creatinineFloor) }),
+            ...(derived.maximum === undefined ? {} : { maximum: canonical(derived.maximum) }),
+          },
+  };
 }
 
 const engineResults = z.array(
@@ -194,19 +186,20 @@ async function reproduceModel(model: PublishedModel, r: ToolContext["r"]) {
       concentration: parseUnit(model.units.concentration).symbol,
       amount: parseUnit(model.units.amount).symbol,
     },
-    covariates: engineCovariates(model),
-    checks: model.reproduces.map(engineCheck),
+    covariates: Object.fromEntries(
+      Object.entries(model.covariates).map(([name, d]) => [name, engineCovariate(d)]),
+    ),
+    checks: model.reproduces.map((check) => engineCheck(model, check)),
   });
   return engineResults.parse(raw);
 }
 
 async function describeModel(model: PublishedModel, context: ToolContext, reproduce: boolean) {
   const results = reproduce ? await reproduceModel(model, context.r) : undefined;
-  const { locations, ...source } = model.source;
   return {
     id: model.id,
     title: model.title,
-    source: { ...source, locations },
+    source: model.source,
     population: {
       description: model.population.description,
       excluded: model.population.excluded,
@@ -269,7 +262,7 @@ export const publishedModels = defineTool({
   input,
   output,
   async execute(input, context) {
-    const library = await loadLibrary(context.library ?? LIBRARY_FOLDER);
+    const library = await loadLibrary(context.library);
     const drugs = library.drugs.map((d) => ({
       drug: d.drug,
       name: d.name,
