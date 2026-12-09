@@ -186,39 +186,76 @@ describe.runIf(inject("rAvailable"))("refusing a Custom Model before nlmixr2 see
   });
 
   test("a model that passes the check names the Dataset columns it uses", async () => {
-    const { stdout } = await promisify(execFile)("Rscript", [
-      "--no-echo",
-      "-e",
-      `cat(jsonlite::toJSON(pkharness:::check_custom_model(list(code = ${JSON.stringify(TRANSIT_MODEL)}, columns = list("WT", "HT"))), auto_unbox = TRUE, null = "null"))`,
-    ]);
-    expect(JSON.parse(stdout)).toEqual({ refused: null, columns: ["WT"] });
+    expect(await checkInR(TRANSIT_MODEL, ["WT", "HT"])).toEqual({
+      refused: null,
+      columns: ["WT"],
+    });
   });
 
-  test("allows a property of linCmt()'s compartments, as a fitted Model with an absorption lag has", async () => {
-    // fit-model writes alag(depot) <- tlag beside cp <- linCmt(), and
-    // diagnose-model rebuilds that model.R through this check.
-    const code = [
-      "function() {",
-      "  ini({ tka <- 0.4; tcl <- 1; tv <- 3.4; ttlag <- -1.6; eta.cl ~ 0.1; add.sd <- 0.5 })",
-      "  model({",
-      "    ka <- exp(tka)",
-      "    cl <- exp(tcl + eta.cl)",
-      "    v <- exp(tv)",
-      "    tlag <- exp(ttlag)",
-      "    alag(depot) <- tlag",
-      "    cp <- linCmt()",
-      "    cp ~ add(add.sd)",
-      "  })",
-      "}",
-    ].join("\n");
-    const { stdout } = await promisify(execFile)("Rscript", [
-      "--no-echo",
-      "-e",
-      `cat(jsonlite::toJSON(pkharness:::check_custom_model(list(code = ${JSON.stringify(code)}, columns = list())), auto_unbox = TRUE, null = "null"))`,
-    ]);
-    expect(JSON.parse(stdout)).toEqual({ refused: null, columns: [] });
+  describe("properties of the compartments linCmt() solves", () => {
+    // fit-model writes alag(<dose compartment>) <- tlag beside cp <- linCmt()
+    // for an absorption lag, and diagnose-model rebuilds that model.R through
+    // this check.
+    const linCmtModel = (absorbed: boolean, lag: string) =>
+      [
+        "function() {",
+        `  ini({ ${absorbed ? "tka <- 0.4; " : ""}tcl <- 1; tv <- 3.4; ttlag <- -1.6; eta.cl ~ 0.1; add.sd <- 0.5 })`,
+        "  model({",
+        ...(absorbed ? ["    ka <- exp(tka)"] : []),
+        "    cl <- exp(tcl + eta.cl)",
+        "    v <- exp(tv)",
+        "    tlag <- exp(ttlag)",
+        `    ${lag} <- tlag`,
+        "    cp <- linCmt()",
+        "    cp ~ add(add.sd)",
+        "  })",
+        "}",
+      ].join("\n");
+
+    test.each([
+      ["depot, with first-order absorption", linCmtModel(true, "alag(depot)")],
+      ["central, without absorption", linCmtModel(false, "alag(central)")],
+    ])(
+      "allows a lag on %s, and doses still enter rxode2's default compartment",
+      async (_, code) => {
+        expect(await checkInR(code, [])).toEqual({ refused: null, columns: [] });
+        const inspected = await rJson(
+          `list(dose = pkharness:::inspect_custom_model(${JSON.stringify(code)}, character(0))$doseCompartment)`,
+        );
+        expect(inspected).toEqual({ dose: null });
+      },
+    );
+
+    test("refuses depot when linCmt() has none, and a bare compartment name", async () => {
+      expect((await checkInR(linCmtModel(false, "alag(depot)"), [])).refused).toContain(
+        "- line 7: On the left of <- in model() is a variable, d/dt(state), state(0) or a property such as alag(state).",
+      );
+      expect((await checkInR(linCmtModel(true, "depot(0)"), [])).refused).toContain(
+        "- line 8: On the left of <- in model() is a variable",
+      );
+    });
   });
 });
+
+/** The result of the Custom Model check in R, as JSON. */
+async function checkInR(
+  code: string,
+  columns: readonly string[],
+): Promise<Record<string, unknown>> {
+  const list = `list(${columns.map((c) => JSON.stringify(c)).join(", ")})`;
+  return rJson(
+    `pkharness:::check_custom_model(list(code = ${JSON.stringify(code)}, columns = ${list}))`,
+  );
+}
+
+async function rJson(expression: string): Promise<Record<string, unknown>> {
+  const { stdout } = await promisify(execFile)("Rscript", [
+    "--no-echo",
+    "-e",
+    `cat(jsonlite::toJSON(${expression}, auto_unbox = TRUE, null = "null"))`,
+  ]);
+  return JSON.parse(stdout) as Record<string, unknown>;
+}
 
 describe.runIf(inject("fitAvailable"))(
   "fitting a Custom Model",

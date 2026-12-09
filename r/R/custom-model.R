@@ -33,6 +33,10 @@ custom_language <- list(
   solutions = c("linCmt", "transit"),
   # Properties of a compartment, assigned as property(state) <- value.
   properties = c("alag", "lag", "f", "F", "rate", "dur"),
+  # The compartments linCmt() solves without d/dt(), whose properties (such
+  # as alag(depot), which fit-model writes for an absorption lag) a model may
+  # set: depot only when the model defines ka, as linCmt() has one only then.
+  linCmt_compartments = c("depot", "central"),
   # nlmixr2's residual-error functions, used on the right of ~ in model().
   residual = c("add", "prop", "propT", "pow", "powT", "lnorm", "logitNorm", "probitNorm", "boxCox", "yeoJohnson", "combined1", "combined2"),
   # Fixing an initial value, in ini().
@@ -165,8 +169,9 @@ custom_blocks <- function(exprs) {
   list(refusals = refusals, blocks = blocks, body = body)
 }
 
-# The names a model may use: parameters and random effects from ini(), and
-# the states (in the order they are defined) and variables of model().
+# The names a model may use: parameters and random effects from ini(), the
+# states (in the order they are defined) and variables of model(), and the
+# compartments linCmt() solves, which only a property may name.
 custom_names <- function(blocks) {
   thetas <- character(0)
   etas <- character(0)
@@ -188,10 +193,12 @@ custom_names <- function(blocks) {
     }
   }
   for (statement in as.list(blocks$model)[-1L]) gather(statement)
-  # linCmt() solves its compartments without d/dt(): depot (with first-order
-  # absorption) and central, whose properties such as alag(depot) a Model may set.
-  if ("linCmt" %in% all.names(blocks$model)) states <- c(states, "depot", "central")
-  list(thetas = unique(thetas), etas = unique(etas), states = unique(states), variables = unique(variables))
+  solved <- character(0)
+  if ("linCmt" %in% all.names(blocks$model)) {
+    solved <- custom_language$linCmt_compartments
+    if (!"ka" %in% c(thetas, variables)) solved <- setdiff(solved, "depot")
+  }
+  list(thetas = unique(thetas), etas = unique(etas), states = unique(states), variables = unique(variables), solved = solved)
 }
 
 # Check every statement of the ini() and model() blocks.
@@ -318,7 +325,7 @@ check_custom_blocks <- function(blocks, columns, tokens) {
     if (is.call(target) && is.name(target[[1]]) && length(target) == 2L && is.null(names(target))) {
       head <- as.character(target[[1]])
       argument <- target[[2]]
-      if (head %in% custom_language$properties && is.name(argument) && as.character(argument) %in% states) {
+      if (head %in% custom_language$properties && is.name(argument) && as.character(argument) %in% c(states, names$solved)) {
         properties <<- c(properties, head)
         return(TRUE)
       }
