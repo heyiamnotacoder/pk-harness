@@ -59,6 +59,7 @@ export const model = {
   },
   defaults: {},
   units: { time: "h", concentration: "mg/L", amount: "mg" },
+  parameters: { cl: { unit: "L/h", description: "clearance" } },
   model: [
     "function() {",
     "  ini({",

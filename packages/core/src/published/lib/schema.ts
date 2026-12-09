@@ -175,6 +175,22 @@ export const publishedModelFile = z
     covariates: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_.]*$/), covariateDefinition),
     defaults: z.partialRecord(inputName, documentedDefault).default({}),
     units: modelUnits,
+    parameters: z
+      .record(
+        z.string().regex(/^[A-Za-z][A-Za-z0-9_.]*$/),
+        z
+          .object({
+            unit: unitText.describe(
+              "A volume, flow, rate constant or time unit; R converts the Model's value to it.",
+            ),
+            description: text.describe("What it is, such as clearance."),
+          })
+          .strict(),
+      )
+      .refine((parameters) => Object.keys(parameters).length > 0, {
+        error: "Name at least one of the Model text's parameters, such as cl.",
+      })
+      .describe("The Model text's PK parameters a patient's estimates are reported for."),
     model: z
       .array(z.string())
       .min(1)
