@@ -71,6 +71,9 @@ const quantity = z
   })
   .strict();
 
+/** The highest CV% a Specification takes as an initial value. */
+const MAX_CV = 1000;
+
 const parameter = z
   .object({
     initial: quantity
@@ -87,7 +90,7 @@ const parameter = z
         cv: z
           .number()
           .positive()
-          .max(1000)
+          .max(MAX_CV)
           .optional()
           .describe("Initial between-subject variability as CV%. Default: 30."),
       })
@@ -365,5 +368,108 @@ export function withCovariateEffects(
   return modelSpecification.parse({
     ...spec,
     covariates: [...(spec.covariates ?? []), ...effects],
+  });
+}
+
+/** What a fit estimated, as `withInitialEstimates` reads it, each value in its own unit. */
+export interface ModelEstimates {
+  readonly parameters: readonly {
+    readonly name: ModelParameter;
+    /** In `unit`. */
+    readonly estimate: number | null;
+    readonly unit: string;
+    readonly fixed: boolean;
+    readonly variability: { readonly cv: number | null } | null;
+  }[];
+  readonly covariateEffects: readonly {
+    readonly parameter: ModelParameter;
+    readonly column: string;
+    readonly form: string;
+    readonly reference: number;
+    /** The category, for a categorical effect. */
+    readonly level: number | null;
+    readonly estimate: number | null;
+    readonly fixed: boolean;
+  }[];
+  readonly residualError: {
+    readonly additive?: { readonly estimate: number; readonly unit: string } | undefined;
+    readonly proportional?: { readonly estimate: number } | undefined;
+  };
+}
+
+const positive = (x: number | null | undefined): x is number =>
+  x !== null && x !== undefined && Number.isFinite(x) && x > 0;
+
+/**
+ * The Specification started where a fit of a Model like it ended: each
+ * estimated typical value, CV%, covariate θ (the same effect: parameter,
+ * column, form and, when given as a number, reference) and residual error SD the fit has an estimate
+ * for becomes its initial value. Fixed values stay, and so does whatever the
+ * fit did not estimate, such as an effect it did not have. Two things cannot
+ * start at the fit's estimates, as a Specification holds no initial value for
+ * them: a categorical effect with more than one category besides the
+ * reference (one initial θ serves them all), and the correlation of
+ * correlated random effects. A CV% above the Specification's limit starts at
+ * the limit.
+ */
+export function withInitialEstimates(
+  spec: ModelSpecification,
+  estimates: ModelEstimates,
+): ModelSpecification {
+  const parameters = Object.fromEntries(
+    Object.entries(spec.parameters).map(([name, p]) => {
+      const fitted = estimates.parameters.find((e) => e.name === name);
+      if (fitted === undefined || p.fixed === true) return [name, p];
+      const cv = fitted.variability?.cv;
+      return [
+        name,
+        {
+          ...p,
+          ...(positive(fitted.estimate)
+            ? { initial: { value: fitted.estimate, unit: fitted.unit } }
+            : {}),
+          ...(p.variability !== undefined && positive(cv)
+            ? {
+                variability: {
+                  ...p.variability,
+                  cv: Math.min(MAX_CV, cv),
+                },
+              }
+            : {}),
+        },
+      ];
+    }),
+  );
+  const covariates = spec.covariates?.map((effect) => {
+    if (effect.fixed === true) return effect;
+    const fitted = estimates.covariateEffects.filter(
+      (e) =>
+        e.parameter === effect.parameter &&
+        e.column === effect.column &&
+        e.form === effect.form &&
+        // A median reference is computed in R, so any number is its value.
+        (typeof effect.reference !== "number" || e.reference === effect.reference) &&
+        !e.fixed,
+    );
+    const estimate = fitted.length === 1 ? fitted[0]?.estimate : null;
+    return estimate === null || estimate === undefined || !Number.isFinite(estimate)
+      ? effect
+      : { ...effect, initial: estimate };
+  });
+  const { additive, proportional } = estimates.residualError;
+  const residual = spec.residualError;
+  return modelSpecification.parse({
+    ...spec,
+    parameters,
+    ...(covariates === undefined ? {} : { covariates }),
+    residualError: {
+      ...residual,
+      ...(residual.additive !== undefined && positive(additive?.estimate)
+        ? { additive: { value: additive.estimate, unit: additive.unit } }
+        : {}),
+      ...(residual.proportional !== undefined && positive(proportional?.estimate)
+        ? { proportional: proportional.estimate }
+        : {}),
+    },
   });
 }

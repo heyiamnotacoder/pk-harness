@@ -3,14 +3,21 @@
  * input and output: which Models each step fits, how a step's tests choose
  * the effect to add or remove, and the Models fitted so far. A Model of the
  * search is the base Model's Specification as fitted plus a set of the
- * listed effects, so it depends only on that set: a set fitted earlier is
- * reused. Fitting and testing are passed in, so that the procedure only
- * orchestrates: R fits and computes every statistic and p-value.
+ * listed effects, so a set fitted earlier is reused, with the start it was
+ * fitted from. Each Model the search fits starts where the Model its step
+ * started from ended, and an effect it adds at the effect's own initial
+ * value (`withInitialEstimates`): started from the base Model's initial
+ * values instead, FOCEi could end a Model that adds an effect above the
+ * Model without it (#90). Fitting and testing are passed in, so that the
+ * procedure only orchestrates: R fits and computes every statistic and
+ * p-value.
  */
 import {
   covariateNesting,
   withCovariateEffects,
+  withInitialEstimates,
   type CovariateEffect,
+  type ModelEstimates,
   type ModelSpecification,
 } from "../../model/index.ts";
 
@@ -21,6 +28,8 @@ export type Direction = "forward" | "backward";
 export interface SearchFit {
   /** The Specification as fitted, which nesting compares. */
   readonly specification: ModelSpecification;
+  /** Where the fit ended, which the Models of the next step start from. */
+  readonly estimates: ModelEstimates;
   readonly estimatedParameters: number;
   readonly objectiveFunction: number | null;
 }
@@ -35,6 +44,9 @@ export interface SearchModel {
   readonly fit: SearchFit | null;
   readonly error: string | null;
 }
+
+/** A Model of the search that fitted, as every step starts from. */
+type FittedSearchModel = SearchModel & { readonly fit: SearchFit };
 
 /** One Model a step asks to fit. */
 export interface FitRequest {
@@ -174,15 +186,20 @@ export async function searchCovariates(
   const models = new Map<string, SearchModel>([[keyOf([]), base]]);
   const steps: Step[] = [];
 
-  const specificationOf = (set: readonly number[]) => {
+  /** The base Model with this set of effects, started where `from` ended. */
+  const specificationOf = (set: readonly number[], from: SearchFit) => {
     const added = [...set].sort((a, b) => a - b).map((i) => effects[i] as CovariateEffect);
     return {
-      ...withCovariateEffects(base.fit.specification, added),
+      ...withInitialEstimates(withCovariateEffects(base.fit.specification, added), from.estimates),
       label: labelOf(settings.baseLabel, added),
     };
   };
 
-  const runStep = async (direction: Direction, number: number, current: SearchModel) => {
+  const runStep = async (
+    direction: Direction,
+    number: number,
+    current: FittedSearchModel,
+  ): Promise<FittedSearchModel | null> => {
     // In list order, so that ties go to the effect listed first.
     const testing = effects
       .map((_, i) => i)
@@ -202,7 +219,7 @@ export async function searchCovariates(
         {
           name: `${prefix}${String(number)}-${slugs[effect] ?? "effect"}`,
           effects: set,
-          specification: specificationOf(set),
+          specification: specificationOf(set, current.fit),
           basedOn: current.name,
         },
       ];
@@ -253,10 +270,12 @@ export async function searchCovariates(
     const chosen = choose(tests, direction, level);
     const next = pairs.find((pair) => pair.effect === chosen)?.model ?? current;
     steps.push({ direction, number, from: current.name, tests, chosen, result: next.name });
-    return chosen === null ? null : next;
+    if (chosen === null) return null;
+    if (next.fit === null) throw new Error("The search chose a Model that did not fit.");
+    return { ...next, fit: next.fit };
   };
 
-  let current: SearchModel = base;
+  let current: FittedSearchModel = base;
   for (const direction of ["forward", "backward"] as const) {
     for (let number = 1; ; number++) {
       const next = await runStep(direction, number, current);
