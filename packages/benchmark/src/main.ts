@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// `pnpm benchmark:agent`, `pnpm benchmark:response-time`, `pnpm benchmark:poppk` and
-// `pnpm benchmark:dosing`: the benchmarks
+// `pnpm benchmark:agent`, `pnpm benchmark:response-time`, `pnpm benchmark:poppk`,
+// `pnpm benchmark:dosing`, `pnpm benchmark:nca` and `pnpm benchmark:validation`: the benchmarks
 // from the command line, named by the first argument.
 import {
   benchmarkCli,
   dosingCli,
+  ncaCli,
   popPkCli,
   responseTimeCli,
+  validationCli,
   type BenchmarkIo,
 } from "./commands/index.ts";
 
@@ -30,7 +32,15 @@ switch (benchmark) {
   case "dosing":
     process.exitCode = await dosingCli(args, io);
     break;
+  case "nca":
+    process.exitCode = await ncaCli(args, io);
+    break;
+  case "validation":
+    process.exitCode = await validationCli(args, io);
+    break;
   default:
-    process.stderr.write("Usage: main.ts agent|response-time|poppk|dosing [options]\n");
+    process.stderr.write(
+      "Usage: main.ts agent|response-time|poppk|dosing|nca|validation [options]\n",
+    );
     process.exitCode = 2;
 }

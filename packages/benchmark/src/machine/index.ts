@@ -8,3 +8,4 @@ export {
   rVersionsSchema,
   type Environment,
 } from "./lib/environment.ts";
+export { describeSetup, runHeading, type RecordedVersions } from "./lib/describe.ts";

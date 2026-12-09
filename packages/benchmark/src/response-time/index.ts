@@ -16,4 +16,4 @@ export {
   type Measurement,
   type ResponseTimeResults,
 } from "./lib/results.ts";
-export { responseTimeMarkdown } from "./lib/summary.ts";
+export { responseTimeMarkdown, responseTimeRows, type ResponseTimeRow } from "./lib/summary.ts";

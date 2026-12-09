@@ -1,0 +1,6515 @@
+{
+  "format": 1,
+  "startedAt": "2026-12-09T19:28:43.696Z",
+  "finishedAt": "2026-12-09T19:28:46.720Z",
+  "cases": {
+    "version": "1.0.0",
+    "file": "benchmarks/nca/cases.json",
+    "sources": {
+      "winnonlin": {
+        "citation": "Phoenix WinNonlin 6.4 NCA results published with the NonCompart R package: Kim H, Han S, Cho YS, Yoon SK, Bae KS. Development of R packages: 'NonCompart' and 'ncar' for noncompartmental analysis (NCA). Transl Clin Pharmacol 26(1):10-15, 2018. doi:10.12793/tcp.2018.26.1.10.",
+        "where": "NonCompart 0.8.5 on CRAN, inst/OQ/Final_Parameters_Pivoted_*.csv (GPL-3), copied unchanged to ../reference/winnonlin-*.csv by ../reference/extract-winnonlin.R."
+      },
+      "noncompart-analytic": {
+        "citation": "NonCompart 0.8.5's closed-form reference for its BLQ fixture (.oqFixtureBLQ in R/OQNCA.R), whose terminal phase is exactly 16 * 2^(-t/8).",
+        "where": "inst/OQ/Reference_Analytic_BLQ_Extravascular_Linear.csv (GPL-3), copied unchanged to ../reference/noncompart-blq-extravascular-linear.csv by ../reference/extract-noncompart-analytic.R."
+      }
+    },
+    "tolerance": {
+      "relative": 0.000001,
+      "reason": "WinNonlin's tables print about ten significant digits, and the analytic reference is exact, so a correct calculation agrees to rounding; one part in a million is far below any difference that matters for a PK parameter and far above double-precision and print rounding. Cmax, Tmax and the points λz is fitted on are compared for equality: they are chosen, not computed."
+    }
+  },
+  "results": [
+    {
+      "id": "theophylline-linear",
+      "description": "Theophylline (R's datasets::Theoph), 12 subjects, single oral dose, linear trapezoidal AUC: WinNonlin's extravascular analysis.",
+      "dataset": "benchmarks/datasets/theophylline.csv",
+      "reference": "benchmarks/reference/winnonlin-theophylline-linear.csv",
+      "source": "winnonlin",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.952463917,
+      "summary": "Single-dose NCA (extravascular, linear) for 12 subjects, 3 flagged",
+      "comparisons": [
+        {
+          "subject": 1,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 10.5,
+          "actual": 10.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.12,
+          "actual": 1.12,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.05,
+          "actual": 9.05,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.37,
+          "actual": 24.37,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.999999459,
+          "actual": 0.999999459349958,
+          "difference": 3.4995825185621326e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.048456997,
+          "actual": 0.0484569969657748,
+          "difference": 7.063004557155863e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 14.30437757,
+          "actual": 14.304377571097,
+          "difference": 7.668979785694101e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 148.92305,
+          "actual": 148.92305,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 216.611933,
+          "actual": 216.611933038226,
+          "difference": 1.764722974523168e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 31.24891694,
+          "actual": 31.2489169404535,
+          "difference": 1.4512514121879999e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 1.477296267,
+          "actual": 1.4772962666998044,
+          "difference": 2.0320612244466618e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 30.48674823,
+          "actual": 30.48674823458873,
+          "difference": 1.5051559904644352e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 8.33,
+          "actual": 8.33,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.92,
+          "actual": 1.92,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 4,
+          "actual": 4,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 7.03,
+          "actual": 7.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.3,
+          "actual": 24.3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.995793082,
+          "actual": 0.995793082425956,
+          "difference": 4.277554693725618e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.104086444,
+          "actual": 0.104086443688432,
+          "difference": 2.993358036395144e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 6.659341563,
+          "actual": 6.65934156262252,
+          "difference": 5.668432317122337e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 91.5268,
+          "actual": 91.5268,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 100.1734591,
+          "actual": 100.173459143183,
+          "difference": 4.310821805422703e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 8.631686693,
+          "actual": 8.63168669340252,
+          "difference": 4.663270591376386e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.194458919,
+          "actual": 3.1944589189298846,
+          "difference": 2.1949090836433756e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 30.69044158,
+          "actual": 30.690441576542238,
+          "difference": 1.1266582281025879e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 8.2,
+          "actual": 8.2,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.02,
+          "actual": 1.02,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.17,
+          "actual": 24.17,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.998649924,
+          "actual": 0.998649923698427,
+          "difference": 3.019806856795998e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.102444314,
+          "actual": 0.102444314109434,
+          "difference": 1.0682291603387486e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 6.766087377,
+          "actual": 6.76608737718237,
+          "difference": 2.6953622224179328e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 99.2865,
+          "actual": 99.2865,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 109.5359707,
+          "actual": 109.535970740547,
+          "difference": 3.7017070529610415e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 9.357173421,
+          "actual": 9.35717342097971,
+          "difference": 2.1685313783893223e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 2.921414745,
+          "actual": 2.9214147447323144,
+          "difference": 9.162869799171965e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 28.51709995,
+          "actual": 28.5170999496524,
+          "difference": 1.2189090298217405e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 8.6,
+          "actual": 8.6,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.07,
+          "actual": 1.07,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.02,
+          "actual": 9.02,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.65,
+          "actual": 24.65,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.997848274,
+          "actual": 0.997848274051385,
+          "difference": 5.149581223832275e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.099287021,
+          "actual": 0.0992870205306231,
+          "difference": 4.727474887778412e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 6.981246661,
+          "actual": 6.98124666099894,
+          "difference": 1.5190482224990524e-13,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 106.7963,
+          "actual": 106.7963,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 118.3788814,
+          "actual": 118.378881427603,
+          "difference": 2.331751031346247e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 9.78433086,
+          "actual": 9.78433086030321,
+          "difference": 3.0989334474622165e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 2.70318486,
+          "actual": 2.7031848598409303,
+          "difference": 5.884527125674398e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 27.22596413,
+          "actual": 27.225964133017577,
+          "difference": 1.1083447801450325e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 11.4,
+          "actual": 11.4,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1,
+          "actual": 1,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 4,
+          "actual": 4,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 7.02,
+          "actual": 7.02,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.35,
+          "actual": 24.35,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.997970777,
+          "actual": 0.997970776874128,
+          "difference": 1.2612792118469714e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.086618884,
+          "actual": 0.08661888398182,
+          "difference": 2.0988493886334988e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 8.002264041,
+          "actual": 8.00226404100781,
+          "difference": 9.760538995994997e-13,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 121.2944,
+          "actual": 121.2944,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 139.4197778,
+          "actual": 139.419777837118,
+          "difference": 2.662320521332982e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 13.00057863,
+          "actual": 13.0005786254328,
+          "difference": 3.513074365033998e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 2.295226724,
+          "actual": 2.2952267243880584,
+          "difference": 1.6907195711236422e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 26.49799465,
+          "actual": 26.497994650563623,
+          "difference": 2.1270432790542672e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 6.44,
+          "actual": 6.44,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.15,
+          "actual": 1.15,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 7,
+          "actual": 7,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 2.03,
+          "actual": 2.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 23.85,
+          "actual": 23.85,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.997889605,
+          "actual": 0.99788960458362,
+          "difference": 4.172606262962956e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.08779574,
+          "actual": 0.0877957400561703,
+          "difference": 6.397839407557313e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 7.894997868,
+          "actual": 7.89499786796582,
+          "difference": 4.329294408533958e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 73.77555,
+          "actual": 73.77555,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 84.25441833,
+          "actual": 84.2544183301878,
+          "difference": 2.229089698067941e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 12.43717367,
+          "actual": 12.4371736674055,
+          "difference": 2.086085378552233e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.798020405,
+          "actual": 3.7980204046503503,
+          "difference": 9.206102266124032e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 43.2597345,
+          "actual": 43.2597344953234,
+          "difference": 1.0810515816351864e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 7.09,
+          "actual": 7.09,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 3.48,
+          "actual": 3.48,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 4,
+          "actual": 4,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 6.98,
+          "actual": 6.98,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.22,
+          "actual": 24.22,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.998005251,
+          "actual": 0.998005251479131,
+          "difference": 4.800886134132189e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.088336496,
+          "actual": 0.0883364961379133,
+          "difference": 1.5612268090813285e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 7.846668261,
+          "actual": 7.84666826130149,
+          "difference": 3.842272645943941e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 90.7534,
+          "actual": 90.7534,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 103.7718018,
+          "actual": 103.771801796293,
+          "difference": 3.572262275630497e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 12.54522093,
+          "actual": 12.5452209279821,
+          "difference": 1.6084999604662514e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.08368935,
+          "actual": 3.083689349715358,
+          "difference": 9.230569469582485e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 34.90844084,
+          "actual": 34.90844084308046,
+          "difference": 8.824414915725769e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 7.56,
+          "actual": 7.56,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 2.02,
+          "actual": 2.02,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 6,
+          "actual": 6,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 3.53,
+          "actual": 3.53,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.12,
+          "actual": 24.12,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.988765489,
+          "actual": 0.988765489283318,
+          "difference": 2.865370280701576e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.08145054,
+          "actual": 0.0814505399453018,
+          "difference": 6.715511560667843e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 8.510037883,
+          "actual": 8.51003788342507,
+          "difference": 4.9949220322478334e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 88.55995,
+          "actual": 88.55995,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 103.9066868,
+          "actual": 103.906686815243,
+          "difference": 1.466989639787248e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 14.76972973,
+          "actual": 14.7697297311878,
+          "difference": 8.042124684941302e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.079686301,
+          "actual": 3.0796863013156512,
+          "difference": 1.0249454976708585e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 37.81050811,
+          "actual": 37.810508111840875,
+          "difference": 4.868683897216391e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 9.03,
+          "actual": 9.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.63,
+          "actual": 0.63,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 8.8,
+          "actual": 8.8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.43,
+          "actual": 24.43,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.99888733,
+          "actual": 0.998887329645677,
+          "difference": 3.5471769911468925e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.082458634,
+          "actual": 0.0824586341803179,
+          "difference": 2.1867679678127166e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 8.405998807,
+          "actual": 8.40599880716182,
+          "difference": 1.9250630735765775e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 86.32615,
+          "actual": 86.32615,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 99.90871793,
+          "actual": 99.9087179279482,
+          "difference": 2.053666254558348e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 13.59497771,
+          "actual": 13.5949777052926,
+          "difference": 3.46260272866066e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.202923695,
+          "actual": 3.202923695115137,
+          "difference": 3.5947541697831903e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 38.84279344,
+          "actual": 38.842793443693076,
+          "difference": 9.507746389371297e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 10.21,
+          "actual": 10.21,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 3.55,
+          "actual": 3.55,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.38,
+          "actual": 9.38,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 23.7,
+          "actual": 23.7,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.999017368,
+          "actual": 0.999017367722909,
+          "difference": 2.7736345197942405e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.074959824,
+          "actual": 0.0749598237757766,
+          "difference": 2.9912475495577814e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 9.246915823,
+          "actual": 9.24691582297899,
+          "difference": 2.272189895377418e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 138.3681,
+          "actual": 138.3681,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 170.6520606,
+          "actual": 170.652060635217,
+          "difference": 2.0636726548088597e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 18.91800223,
+          "actual": 18.9180022292417,
+          "difference": 4.008342444468232e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 1.87516048,
+          "actual": 1.8751604803883684,
+          "difference": 2.0711211261862535e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 25.01554014,
+          "actual": 25.015540137840322,
+          "difference": 8.633340993989149e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.98,
+          "actual": 0.98,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.03,
+          "actual": 9.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.08,
+          "actual": 24.08,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.999996512,
+          "actual": 0.999996511918946,
+          "difference": 8.105422405363985e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.09545856,
+          "actual": 0.0954585598642771,
+          "difference": 1.42179906400297e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 7.261236515,
+          "actual": 7.2612365150434,
+          "difference": 5.976936601716921e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 80.0936,
+          "actual": 80.0936,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 89.10274492,
+          "actual": 89.1027449234385,
+          "difference": 3.859013357766831e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 10.11096227,
+          "actual": 10.1109622730249,
+          "difference": 2.9917028283391925e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.591359618,
+          "actual": 3.591359618325563,
+          "difference": 9.06517772202423e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 37.6221852,
+          "actual": 37.62218520195312,
+          "difference": 5.1914200379903724e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 9.75,
+          "actual": 9.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 3.52,
+          "actual": 3.52,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.03,
+          "actual": 9.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.15,
+          "actual": 24.15,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.998793603,
+          "actual": 0.9987936032918,
+          "difference": 2.9215248046050246e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.110259489,
+          "actual": 0.110259489451627,
+          "difference": 4.096037481969611e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 6.286508164,
+          "actual": 6.28650816367189,
+          "difference": 5.219272369773392e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 119.9775,
+          "actual": 119.9775,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 130.5888316,
+          "actual": 130.588831558118,
+          "difference": 3.207165814244708e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 8.125757334,
+          "actual": 8.12575733430564,
+          "difference": 3.7613719586276675e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 2.450439262,
+          "actual": 2.450439261780099,
+          "difference": 8.973941518126273e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 22.22429356,
+          "actual": 22.224293563912802,
+          "difference": 1.760597031291646e-10,
+          "exact": false,
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "theophylline-log",
+      "description": "Theophylline (R's datasets::Theoph), 12 subjects, single oral dose, linear-up/log-down AUC: WinNonlin's extravascular analysis.",
+      "dataset": "benchmarks/datasets/theophylline.csv",
+      "reference": "benchmarks/reference/winnonlin-theophylline-log.csv",
+      "source": "winnonlin",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.3710302019999999,
+      "summary": "Single-dose NCA (extravascular, linear-up-log-down) for 12 subjects, 3 flagged",
+      "comparisons": [
+        {
+          "subject": 1,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 10.5,
+          "actual": 10.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.12,
+          "actual": 1.12,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.05,
+          "actual": 9.05,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.37,
+          "actual": 24.37,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.999999459,
+          "actual": 0.999999459349958,
+          "difference": 3.4995825185621326e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.048456997,
+          "actual": 0.0484569969657748,
+          "difference": 7.063004557155863e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 14.30437757,
+          "actual": 14.304377571097,
+          "difference": 7.668979785694101e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 147.2347485,
+          "actual": 147.234748537004,
+          "difference": 2.5132663621955446e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 214.9236316,
+          "actual": 214.92363157523,
+          "difference": 1.1525025309342209e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 31.49438828,
+          "actual": 31.4943882820688,
+          "difference": 6.568795685732216e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 1.488900954,
+          "actual": 1.4889009535835493,
+          "difference": 2.7970339505956766e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 30.72623247,
+          "actual": 30.726232470310993,
+          "difference": 1.0121445823362914e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 8.33,
+          "actual": 8.33,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.92,
+          "actual": 1.92,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 4,
+          "actual": 4,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 7.03,
+          "actual": 7.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.3,
+          "actual": 24.3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.995793082,
+          "actual": 0.995793082425956,
+          "difference": 4.277554693725618e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.104086444,
+          "actual": 0.104086443688432,
+          "difference": 2.993358036395144e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 6.659341563,
+          "actual": 6.65934156262252,
+          "difference": 5.668432317122337e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 88.73127549,
+          "actual": 88.7312754883266,
+          "difference": 1.8859181137063713e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 97.37793463,
+          "actual": 97.3779346315098,
+          "difference": 1.5504578560265224e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 8.879485045,
+          "actual": 8.87948504546043,
+          "difference": 5.185342285494496e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.286165405,
+          "actual": 3.2861654050367752,
+          "difference": 1.1190863190187982e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 31.57150238,
+          "actual": 31.57150238385927,
+          "difference": 1.222390429909227e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 8.2,
+          "actual": 8.2,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.02,
+          "actual": 1.02,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.17,
+          "actual": 24.17,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.998649924,
+          "actual": 0.998649923698427,
+          "difference": 3.019806856795998e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.102444314,
+          "actual": 0.102444314109434,
+          "difference": 1.0682291603387486e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 6.766087377,
+          "actual": 6.76608737718237,
+          "difference": 2.6953622224179328e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 95.87819779,
+          "actual": 95.8781977933782,
+          "difference": 3.5234333360093296e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 106.1276685,
+          "actual": 106.127668533925,
+          "difference": 3.1966220974140347e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 9.657680115,
+          "actual": 9.65768011503069,
+          "difference": 3.177793916227482e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.015236313,
+          "actual": 3.0152363132118434,
+          "difference": 7.025765468935751e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 29.43292987,
+          "actual": 29.43292987437926,
+          "difference": 1.4878775714627133e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 8.6,
+          "actual": 8.6,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.07,
+          "actual": 1.07,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.02,
+          "actual": 9.02,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.65,
+          "actual": 24.65,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.997848274,
+          "actual": 0.997848274051385,
+          "difference": 5.149581223832275e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.099287021,
+          "actual": 0.0992870205306231,
+          "difference": 4.727474887778412e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 6.981246661,
+          "actual": 6.98124666099894,
+          "difference": 1.5190482224990524e-13,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 102.6336232,
+          "actual": 102.633623210553,
+          "difference": 1.0282200504409089e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 114.2162046,
+          "actual": 114.216204638156,
+          "difference": 3.3406820805679465e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 10.14092656,
+          "actual": 10.1409265561722,
+          "difference": 3.7746060740134416e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 2.801704023,
+          "actual": 2.8017040227678778,
+          "difference": 8.285040798692488e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 28.21823042,
+          "actual": 28.21823041717474,
+          "difference": 1.0012180012276299e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 11.4,
+          "actual": 11.4,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1,
+          "actual": 1,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 4,
+          "actual": 4,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 7.02,
+          "actual": 7.02,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.35,
+          "actual": 24.35,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.997970777,
+          "actual": 0.997970776874128,
+          "difference": 1.2612792118469714e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.086618884,
+          "actual": 0.08661888398182,
+          "difference": 2.0988493886334988e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 8.002264041,
+          "actual": 8.00226404100781,
+          "difference": 9.760538995994997e-13,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 118.1793538,
+          "actual": 118.179353752805,
+          "difference": 3.993506493897055e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 136.3047316,
+          "actual": 136.304731589923,
+          "difference": 7.392995258044316e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 13.29768793,
+          "actual": 13.2976879274074,
+          "difference": 1.949662171483989e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 2.34768079,
+          "actual": 2.3476807904418853,
+          "difference": 1.8822200913505653e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 27.10356775,
+          "actual": 27.103567750129667,
+          "difference": 4.784128238942295e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 6.44,
+          "actual": 6.44,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 1.15,
+          "actual": 1.15,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 7,
+          "actual": 7,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 2.03,
+          "actual": 2.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 23.85,
+          "actual": 23.85,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.997889605,
+          "actual": 0.99788960458362,
+          "difference": 4.172606262962956e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.08779574,
+          "actual": 0.0877957400561703,
+          "difference": 6.397839407557313e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 7.894997868,
+          "actual": 7.89499786796582,
+          "difference": 4.329294408533958e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 71.69701499,
+          "actual": 71.6970149943727,
+          "difference": 6.098851126971264e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 82.17588332,
+          "actual": 82.1758833245604,
+          "difference": 5.5495666154227536e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 12.75175624,
+          "actual": 12.7517562406973,
+          "difference": 5.468266350128814e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.894086526,
+          "actual": 3.89408652580142,
+          "difference": 5.099533921968727e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 44.35393475,
+          "actual": 44.3539347502515,
+          "difference": 5.6702207535778426e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 7.09,
+          "actual": 7.09,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 3.48,
+          "actual": 3.48,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 4,
+          "actual": 4,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 6.98,
+          "actual": 6.98,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.22,
+          "actual": 24.22,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.998005251,
+          "actual": 0.998005251479131,
+          "difference": 4.800886134132189e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.088336496,
+          "actual": 0.0883364961379133,
+          "difference": 1.5612268090813285e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 7.846668261,
+          "actual": 7.84666826130149,
+          "difference": 3.842272645943941e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 87.96922744,
+          "actual": 87.969227435756,
+          "difference": 4.8244151164293804e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 100.9876292,
+          "actual": 100.987629232049,
+          "difference": 3.173557189987968e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 12.89108567,
+          "actual": 12.8910856659274,
+          "difference": 3.15923742905959e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.168704944,
+          "actual": 3.1687049436986636,
+          "difference": 9.509761703283098e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 7,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 35.87084707,
+          "actual": 35.870847070406754,
+          "difference": 1.1339297014428417e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 7.56,
+          "actual": 7.56,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 2.02,
+          "actual": 2.02,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 6,
+          "actual": 6,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 3.53,
+          "actual": 3.53,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.12,
+          "actual": 24.12,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.988765489,
+          "actual": 0.988765489283318,
+          "difference": 2.865370280701576e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.08145054,
+          "actual": 0.0814505399453018,
+          "difference": 6.715511560667843e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 8.510037883,
+          "actual": 8.51003788342507,
+          "difference": 4.9949220322478334e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 86.80656348,
+          "actual": 86.8065634778741,
+          "difference": 2.448993413343863e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 102.1533003,
+          "actual": 102.153300293117,
+          "difference": 6.737911589136059e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 15.02324132,
+          "actual": 15.0232413159511,
+          "difference": 2.695090756910303e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.132546859,
+          "actual": 3.132546859296723,
+          "difference": 9.472263429679399e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 8,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 38.45949777,
+          "actual": 38.459497768834765,
+          "difference": 3.0297671857187734e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 9.03,
+          "actual": 9.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.63,
+          "actual": 0.63,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 8.8,
+          "actual": 8.8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.43,
+          "actual": 24.43,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.99888733,
+          "actual": 0.998887329645677,
+          "difference": 3.5471769911468925e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.082458634,
+          "actual": 0.0824586341803179,
+          "difference": 2.1867679678127166e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 8.405998807,
+          "actual": 8.40599880716182,
+          "difference": 1.9250630735765775e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 83.93743601,
+          "actual": 83.937436011302,
+          "difference": 1.5511535387519965e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 97.52000394,
+          "actual": 97.5200039392502,
+          "difference": 7.688608348957868e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 13.92798132,
+          "actual": 13.9279813159251,
+          "difference": 2.925693482402513e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.281378046,
+          "actual": 3.2813780462862012,
+          "difference": 8.721984510213004e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 9,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 39.79423233,
+          "actual": 39.7942323312147,
+          "difference": 3.0524554875646766e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 10.21,
+          "actual": 10.21,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 3.55,
+          "actual": 3.55,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.38,
+          "actual": 9.38,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 23.7,
+          "actual": 23.7,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.999017368,
+          "actual": 0.999017367722909,
+          "difference": 2.7736345197942405e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.074959824,
+          "actual": 0.0749598237757766,
+          "difference": 2.9912475495577814e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 9.246915823,
+          "actual": 9.24691582297899,
+          "difference": 2.272189895377418e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 135.5760701,
+          "actual": 135.576070097047,
+          "difference": 2.1781245079908658e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 167.8600307,
+          "actual": 167.860030732265,
+          "difference": 1.9221358479539183e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 19.23266694,
+          "actual": 19.2326669394634,
+          "difference": 2.790054420013929e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 1.906350181,
+          "actual": 1.90635018118397,
+          "difference": 9.650375477616482e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 10,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 25.43162571,
+          "actual": 25.43162570507556,
+          "difference": 1.9363440633412214e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.98,
+          "actual": 0.98,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.03,
+          "actual": 9.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.08,
+          "actual": 24.08,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.999996512,
+          "actual": 0.999996511918946,
+          "difference": 8.105422405363985e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.09545856,
+          "actual": 0.0954585598642771,
+          "difference": 1.42179906400297e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 7.261236515,
+          "actual": 7.2612365150434,
+          "difference": 5.976936601716921e-12,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 77.89347233,
+          "actual": 77.8934723324729,
+          "difference": 3.1747228738106466e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 86.90261726,
+          "actual": 86.9026172559114,
+          "difference": 4.704812281865178e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 10.36694315,
+          "actual": 10.3669431461521,
+          "difference": 3.7117031484297054e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 3.682282653,
+          "actual": 3.6822826527498287,
+          "difference": 6.793922756480337e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 11,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 38.57467217,
+          "actual": 38.57467217172863,
+          "difference": 4.481255670096456e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 9.75,
+          "actual": 9.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 3.52,
+          "actual": 3.52,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 9.03,
+          "actual": 9.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24.15,
+          "actual": 24.15,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.998793603,
+          "actual": 0.9987936032918,
+          "difference": 2.9215248046050246e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.110259489,
+          "actual": 0.110259489451627,
+          "difference": 4.096037481969611e-9,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 6.286508164,
+          "actual": 6.28650816367189,
+          "difference": 5.219272369773392e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 115.2202082,
+          "actual": 115.220208163302,
+          "difference": 3.1850313502297535e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 125.8315397,
+          "actual": 125.83153972142,
+          "difference": 1.7022764842930129e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 8.432966474,
+          "actual": 8.43296647375559,
+          "difference": 2.8982768358379204e-11,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 2.543082606,
+          "actual": 2.543082606383524,
+          "difference": 1.508106258194828e-10,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 12,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 23.06452369,
+          "actual": 23.064523688904213,
+          "difference": 4.750968906517185e-11,
+          "exact": false,
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "indomethacin-iv-bolus-linear",
+      "description": "Indomethacin (R's datasets::Indometh), 6 subjects, 25 mg IV bolus, linear trapezoidal AUC: WinNonlin's IV bolus analysis.",
+      "dataset": "benchmarks/datasets/indomethacin.csv",
+      "reference": "benchmarks/reference/winnonlin-indomethacin-linear.csv",
+      "source": "winnonlin",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.3097619529999999,
+      "summary": "Single-dose NCA (iv-bolus, linear) for 6 subjects, 5 flagged",
+      "comparisons": [
+        {
+          "subject": 1,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 1.5,
+          "actual": 1.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 5,
+          "actual": 5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.994133454852416,
+          "actual": 0.994133454852432,
+          "difference": 1.60815547214188e-14,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.158320482400297,
+          "actual": 0.158320482400297,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 4.37812701206527,
+          "actual": 4.37812701206527,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.04045212765957,
+          "actual": 2.04045212765957,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.356267234094,
+          "actual": 2.356267234094,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 13.4031956080678,
+          "actual": 13.4031956080678,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 10.6100019718742,
+          "actual": 10.6100019718742,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 67.0159780403391,
+          "actual": 67.0159780403392,
+          "difference": 1.4843621762340943e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.03,
+          "actual": 2.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.75,
+          "actual": 0.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.940193270356619,
+          "actual": 0.94019327035662,
+          "difference": 1.0627609808179546e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.302280019819912,
+          "actual": 0.302280019819912,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 2.29306317027801,
+          "actual": 2.293063170278,
+          "difference": 4.26066003908513e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 3.24851993865031,
+          "actual": 3.24851993865031,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.51317520778672,
+          "actual": 3.51317520778672,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 7.53322147298048,
+          "actual": 7.53322147298047,
+          "difference": 1.296916950038367e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 7.11606980050102,
+          "actual": 7.11606980050102,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 23.541317103064,
+          "actual": 23.541317103064,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.72,
+          "actual": 2.72,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 10,
+          "actual": 10,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.5,
+          "actual": 0.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.860304308417396,
+          "actual": 0.860304308417396,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.421892648718165,
+          "actual": 0.421892648718165,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.64294680807057,
+          "actual": 1.64294680807056,
+          "difference": 6.081759417007991e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 3.5544211409396,
+          "actual": 3.5544211409396,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.74404283793542,
+          "actual": 3.74404283793542,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 5.064624129685,
+          "actual": 5.06462412968499,
+          "difference": 1.929059761698255e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 6.67727402760856,
+          "actual": 6.67727402760856,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 15.8269504052657,
+          "actual": 15.826950405265599,
+          "difference": 6.3974636460683636e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 1.85,
+          "actual": 1.85,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 11,
+          "actual": 11,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.858694280378276,
+          "actual": 0.858694280378276,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.45544545661871,
+          "actual": 0.45544545661871,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.52191040768299,
+          "actual": 1.52191040768299,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.78527877697842,
+          "actual": 2.78527877697842,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.93897445882733,
+          "actual": 2.93897445882733,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 5.22956847710184,
+          "actual": 5.22956847710184,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 8.5063685820445,
+          "actual": 8.5063685820445,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 18.6770302753637,
+          "actual": 18.6770302753637,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.05,
+          "actual": 2.05,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 1,
+          "actual": 1,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.85445159249932,
+          "actual": 0.854451592499318,
+          "difference": 2.3388117733853626e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.252747784168332,
+          "actual": 0.252747784168332,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 2.74244612209262,
+          "actual": 2.74244612209262,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.45885817307692,
+          "actual": 2.45885817307692,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.69624897829181,
+          "actual": 2.69624897829181,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 8.80448382646355,
+          "actual": 8.80448382646357,
+          "difference": 2.4210711829275976e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 9.27214074118575,
+          "actual": 9.27214074118575,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 36.6853492769314,
+          "actual": 36.6853492769315,
+          "difference": 2.7115997248789136e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.31,
+          "actual": 2.31,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.75,
+          "actual": 0.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.890232924145633,
+          "actual": 0.890232924145633,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.353520521401733,
+          "actual": 0.353520521401733,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.9606985693831,
+          "actual": 1.9606985693831,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 3.335703125,
+          "actual": 3.335703125,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.59028523424544,
+          "actual": 3.59028523424544,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 7.09086026973962,
+          "actual": 7.09086026973962,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 6.96323505484772,
+          "actual": 6.96323505484772,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 19.6968340826101,
+          "actual": 19.6968340826101,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "indomethacin-iv-bolus-log",
+      "description": "Indomethacin (R's datasets::Indometh), 6 subjects, 25 mg IV bolus, linear-up/log-down AUC: WinNonlin's IV bolus analysis.",
+      "dataset": "benchmarks/datasets/indomethacin.csv",
+      "reference": "benchmarks/reference/winnonlin-indomethacin-log.csv",
+      "source": "winnonlin",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.30931264999999986,
+      "summary": "Single-dose NCA (iv-bolus, linear-up-log-down) for 6 subjects, 5 flagged",
+      "comparisons": [
+        {
+          "subject": 1,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 1.5,
+          "actual": 1.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 5,
+          "actual": 5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.994133454852416,
+          "actual": 0.994133454852432,
+          "difference": 1.60815547214188e-14,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.158320482400297,
+          "actual": 0.158320482400297,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 4.37812701206527,
+          "actual": 4.37812701206527,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.00989843640473,
+          "actual": 2.00989843640473,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.32571354283916,
+          "actual": 2.32571354283916,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 13.5792779556545,
+          "actual": 13.5792779556545,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 10.7493891829347,
+          "actual": 10.7493891829347,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 67.8963897782725,
+          "actual": 67.8963897782725,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.03,
+          "actual": 2.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.75,
+          "actual": 0.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.940193270356619,
+          "actual": 0.94019327035662,
+          "difference": 1.0627609808179546e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.302280019819912,
+          "actual": 0.302280019819912,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 2.29306317027801,
+          "actual": 2.293063170278,
+          "difference": 4.26066003908513e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 3.20288778130665,
+          "actual": 3.20288778130665,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.46754305044307,
+          "actual": 3.46754305044307,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 7.63235712683076,
+          "actual": 7.63235712683076,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 7.20971582365952,
+          "actual": 7.20971582365952,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 23.8511160213461,
+          "actual": 23.8511160213461,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.72,
+          "actual": 2.72,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 10,
+          "actual": 10,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.5,
+          "actual": 0.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.860304308417396,
+          "actual": 0.860304308417396,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.421892648718165,
+          "actual": 0.421892648718165,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.64294680807057,
+          "actual": 1.64294680807056,
+          "difference": 6.081759417007991e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 3.47439707309252,
+          "actual": 3.47439707309252,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.66401877008834,
+          "actual": 3.66401877008834,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 5.17523814407885,
+          "actual": 5.17523814407883,
+          "difference": 3.9472779965643326e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 6.8231091511022,
+          "actual": 6.82310915110221,
+          "difference": 1.5620651524649573e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 16.1726192002464,
+          "actual": 16.1726192002464,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 1.85,
+          "actual": 1.85,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 11,
+          "actual": 11,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.858694280378276,
+          "actual": 0.858694280378276,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.45544545661871,
+          "actual": 0.45544545661871,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.52191040768299,
+          "actual": 1.52191040768299,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.74838323133947,
+          "actual": 2.74838323133947,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.90207891318838,
+          "actual": 2.90207891318838,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 5.29605453354299,
+          "actual": 5.296054533543,
+          "difference": 1.844762465118614e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 8.61451419752526,
+          "actual": 8.61451419752526,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 18.9144804769393,
+          "actual": 18.9144804769393,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.05,
+          "actual": 2.05,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 1,
+          "actual": 1,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.85445159249932,
+          "actual": 0.854451592499318,
+          "difference": 2.3388117733853626e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.252747784168332,
+          "actual": 0.252747784168332,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 2.74244612209262,
+          "actual": 2.74244612209262,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.39837364783428,
+          "actual": 2.39837364783428,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.63576445304917,
+          "actual": 2.63576445304917,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 9.00652578952066,
+          "actual": 9.00652578952066,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 9.48491431815119,
+          "actual": 9.48491431815119,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 37.5271907896694,
+          "actual": 37.5271907896694,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.31,
+          "actual": 2.31,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.75,
+          "actual": 0.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.890232924145633,
+          "actual": 0.890232924145633,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.353520521401733,
+          "actual": 0.353520521401733,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.9606985693831,
+          "actual": 1.9606985693831,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 3.29082661570518,
+          "actual": 3.29082661570518,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.54540872495062,
+          "actual": 3.54540872495061,
+          "difference": 2.880923644901816e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 7.18061383032739,
+          "actual": 7.18061383032739,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 7.05137318133842,
+          "actual": 7.05137318133842,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 19.9461495286872,
+          "actual": 19.9461495286872,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "indomethacin-iv-infusion-linear",
+      "description": "The same indomethacin data analysed as a 15-minute infusion, linear trapezoidal AUC, as NonCompart's validation did in WinNonlin.",
+      "dataset": "benchmarks/datasets/indomethacin.csv",
+      "reference": "benchmarks/reference/winnonlin-indomethacin-infusion-linear.csv",
+      "source": "winnonlin",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.2636449809999999,
+      "summary": "Single-dose NCA (iv-infusion over 0.25 h, linear) for 6 subjects, 5 flagged",
+      "comparisons": [
+        {
+          "subject": 1,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 1.5,
+          "actual": 1.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 5,
+          "actual": 5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.994133454852416,
+          "actual": 0.994133454852432,
+          "difference": 1.60815547214188e-14,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.158320482400297,
+          "actual": 0.158320482400297,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 4.37812701206527,
+          "actual": 4.37812701206527,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 1.74125,
+          "actual": 1.74125,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.05706510643443,
+          "actual": 2.05706510643443,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 15.3527034922993,
+          "actual": 15.3527034922993,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 12.1532371152478,
+          "actual": 12.1532371152478,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 76.7635174614965,
+          "actual": 76.7635174614965,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.03,
+          "actual": 2.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.75,
+          "actual": 0.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.940193270356619,
+          "actual": 0.94019327035662,
+          "difference": 1.0627609808179546e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.302280019819912,
+          "actual": 0.302280019819912,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 2.29306317027801,
+          "actual": 2.293063170278,
+          "difference": 4.26066003908513e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.9325,
+          "actual": 2.9325,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.19715526913642,
+          "actual": 3.19715526913642,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 8.27783597785359,
+          "actual": 8.27783597785358,
+          "difference": 1.0729596745772031e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 7.81945132328614,
+          "actual": 7.81945132328614,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 25.8682374307925,
+          "actual": 25.8682374307925,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.72,
+          "actual": 2.72,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 10,
+          "actual": 10,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.5,
+          "actual": 0.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.860304308417396,
+          "actual": 0.860304308417396,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.421892648718165,
+          "actual": 0.421892648718165,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.64294680807057,
+          "actual": 1.64294680807056,
+          "difference": 6.081759417007991e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.93375,
+          "actual": 2.93375,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.12337169699582,
+          "actual": 3.12337169699582,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 6.07105767072827,
+          "actual": 6.07105767072826,
+          "difference": 1.6092686227982076e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 8.00417062882588,
+          "actual": 8.00417062882588,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 18.9720552210258,
+          "actual": 18.9720552210258,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 1.85,
+          "actual": 1.85,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 10,
+          "actual": 10,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.5,
+          "actual": 0.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.850507676587819,
+          "actual": 0.850507676587819,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.429076150334429,
+          "actual": 0.429076150334429,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.61544094217238,
+          "actual": 1.61544094217237,
+          "difference": 6.185312604612806e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.4775,
+          "actual": 2.4775,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.64064120452848,
+          "actual": 2.64064120452848,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 6.17809054288414,
+          "actual": 6.17809054288414,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 9.46739752342239,
+          "actual": 9.46739752342239,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 22.0646090817291,
+          "actual": 22.0646090817291,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.05,
+          "actual": 2.05,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 1,
+          "actual": 1,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.85445159249932,
+          "actual": 0.854451592499318,
+          "difference": 2.3388117733853626e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.252747784168332,
+          "actual": 0.252747784168332,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 2.74244612209262,
+          "actual": 2.74244612209262,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 1.95375,
+          "actual": 1.95375,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.19114080521489,
+          "actual": 2.19114080521489,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 10.83411913328,
+          "actual": 10.83411913328,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 11.409581684801,
+          "actual": 11.409581684801,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 45.1421630553332,
+          "actual": 45.14216305533329,
+          "difference": 2.0462146560320874e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.31,
+          "actual": 2.31,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.75,
+          "actual": 0.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.890232924145633,
+          "actual": 0.890232924145633,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.353520521401733,
+          "actual": 0.353520521401733,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.9606985693831,
+          "actual": 1.9606985693831,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.8725,
+          "actual": 2.8725,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.12708210924544,
+          "actual": 3.12708210924544,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 8.14120321601879,
+          "actual": 8.14120321601879,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 7.99467334934562,
+          "actual": 7.994673349345621,
+          "difference": 1.1109627384248593e-16,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 22.61445337783,
+          "actual": 22.61445337783,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "indomethacin-iv-infusion-log",
+      "description": "The same indomethacin data analysed as a 15-minute infusion, linear-up/log-down AUC, as NonCompart's validation did in WinNonlin.",
+      "dataset": "benchmarks/datasets/indomethacin.csv",
+      "reference": "benchmarks/reference/winnonlin-indomethacin-infusion-log.csv",
+      "source": "winnonlin",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.3064416259999998,
+      "summary": "Single-dose NCA (iv-infusion over 0.25 h, linear-up-log-down) for 6 subjects, 5 flagged",
+      "comparisons": [
+        {
+          "subject": 1,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 1.5,
+          "actual": 1.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 5,
+          "actual": 5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.994133454852416,
+          "actual": 0.994133454852432,
+          "difference": 1.60815547214188e-14,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.158320482400297,
+          "actual": 0.158320482400297,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 4.37812701206527,
+          "actual": 4.37812701206527,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 1.71936528998192,
+          "actual": 1.71936528998192,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.03518039641635,
+          "actual": 2.03518039641635,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 15.5177942451948,
+          "actual": 15.5177942451948,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 12.283923353439,
+          "actual": 12.283923353439,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 77.588971225974,
+          "actual": 77.588971225974,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.03,
+          "actual": 2.03,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.75,
+          "actual": 0.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.940193270356619,
+          "actual": 0.94019327035662,
+          "difference": 1.0627609808179546e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.302280019819912,
+          "actual": 0.302280019819912,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 2.29306317027801,
+          "actual": 2.293063170278,
+          "difference": 4.26066003908513e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.88914359955292,
+          "actual": 2.88914359955292,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.15379886868934,
+          "actual": 3.15379886868934,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 8.39163434814732,
+          "actual": 8.39163434814733,
+          "difference": 1.0584093429859877e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 7.92694811587321,
+          "actual": 7.926948115873211,
+          "difference": 1.1204544380978153e-16,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 2,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 26.2238573379604,
+          "actual": 26.2238573379604,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.72,
+          "actual": 2.72,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 10,
+          "actual": 10,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.5,
+          "actual": 0.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.860304308417396,
+          "actual": 0.860304308417396,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.421892648718165,
+          "actual": 0.421892648718165,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.64294680807057,
+          "actual": 1.64294680807056,
+          "difference": 6.081759417007991e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.88171133863639,
+          "actual": 2.88171133863639,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.07133303563221,
+          "actual": 3.07133303563221,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 6.17392170747736,
+          "actual": 6.17392170747736,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 8.13978806920688,
+          "actual": 8.13978806920688,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 3,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 19.2935053358668,
+          "actual": 19.2935053358668,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 1.85,
+          "actual": 1.85,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 10,
+          "actual": 10,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.5,
+          "actual": 0.5,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.850507676587819,
+          "actual": 0.850507676587819,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.429076150334429,
+          "actual": 0.429076150334429,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.61544094217238,
+          "actual": 1.61544094217237,
+          "difference": 6.185312604612806e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.44424586240157,
+          "actual": 2.44424586240157,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.60738706693004,
+          "actual": 2.60738706693004,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 6.25688477931124,
+          "actual": 6.25688477931126,
+          "difference": 3.264900085846173e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 9.58814297926054,
+          "actual": 9.58814297926054,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 4,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 22.3460170689687,
+          "actual": 22.3460170689687,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.05,
+          "actual": 2.05,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 1,
+          "actual": 1,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.85445159249932,
+          "actual": 0.854451592499318,
+          "difference": 2.3388117733853626e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.252747784168332,
+          "actual": 0.252747784168332,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 2.74244612209262,
+          "actual": 2.74244612209262,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 1.92119843061813,
+          "actual": 1.92119843061813,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 2.15858923583303,
+          "actual": 2.15858923583302,
+          "difference": 4.731818197272578e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 10.997497869171,
+          "actual": 10.997497869171,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 11.5816384076205,
+          "actual": 11.5816384076205,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 5,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 45.8229077882125,
+          "actual": 45.8229077882126,
+          "difference": 2.3259416634278296e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 2.31,
+          "actual": 2.31,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 0.25,
+          "actual": 0.25,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 9,
+          "actual": 9,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 0.75,
+          "actual": 0.75,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 8,
+          "actual": 8,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 0.890232924145633,
+          "actual": 0.890232924145633,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.353520521401733,
+          "actual": 0.353520521401733,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 1.9606985693831,
+          "actual": 1.9606985693831,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 2.84131382780238,
+          "actual": 2.84131382780238,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 3.09589593704782,
+          "actual": 3.09589593704782,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_%Extrap_obs",
+          "reference": 8.22321274429534,
+          "actual": 8.22321274429534,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "CL",
+          "column": "Cl_obs",
+          "reference": 8.07520682489072,
+          "actual": 8.07520682489072,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 6,
+          "parameter": "Vz",
+          "column": "Vz_obs",
+          "reference": 22.8422576230426,
+          "actual": 22.842257623042595,
+          "difference": 1.5553251072768866e-16,
+          "exact": false,
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "blq-all-zero",
+      "description": "NonCompart's analytic BLQ fixture: one subject, 100 mg extravascular, a BLQ sample at the dose time, one embedded in the terminal phase and two trailing, linear trapezoidal AUC, every BLQ sample counted as 0 (NonCompart's handling, pk-harness's all-zero rule).",
+      "dataset": "benchmarks/datasets/blq-extravascular.csv",
+      "reference": "benchmarks/reference/noncompart-blq-extravascular-linear.csv",
+      "source": "noncompart-analytic",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.11981911899999978,
+      "summary": "Single-dose NCA (extravascular, linear, BLQ all-zero) for 1 subjects, 0 flagged",
+      "comparisons": [
+        {
+          "subject": 1,
+          "parameter": "Cmax",
+          "column": "Cmax",
+          "reference": 12,
+          "actual": 12,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Tmax",
+          "column": "Tmax",
+          "reference": 2,
+          "actual": 2,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz points",
+          "column": "No_points_lambda_z",
+          "reference": 3,
+          "actual": 3,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz first time",
+          "column": "Lambda_z_lower",
+          "reference": 4,
+          "actual": 4,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz last time",
+          "column": "Lambda_z_upper",
+          "reference": 24,
+          "actual": 24,
+          "difference": 0,
+          "exact": true,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Adjusted R²",
+          "column": "Rsq_adjusted",
+          "reference": 1,
+          "actual": 1,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "λz",
+          "column": "Lambda_z",
+          "reference": 0.0866433975699931,
+          "actual": 0.0866433975699931,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Half-life",
+          "column": "HL_Lambda_z",
+          "reference": 8,
+          "actual": 8.00000000000001,
+          "difference": 1.3322676295501878e-15,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUClast",
+          "column": "AUClast",
+          "reference": 96.9411254969543,
+          "actual": 96.9411254969543,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUCinf",
+          "column": "AUCINF_obs",
+          "reference": 120.024246151178,
+          "actual": 120.024246151178,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "AUC %extrapolated",
+          "column": "AUC_.Extrap_obs",
+          "reference": 19.2320480189885,
+          "actual": 19.2320480189885,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "CL",
+          "column": "Cl_F_obs",
+          "reference": 0.833164991297209,
+          "actual": 0.833164991297209,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        },
+        {
+          "subject": 1,
+          "parameter": "Vz",
+          "column": "Vz_F_obs",
+          "reference": 9.61602400949424,
+          "actual": 9.61602400949424,
+          "difference": 0,
+          "exact": false,
+          "within": true
+        }
+      ]
+    }
+  ],
+  "versions": {
+    "pkh": "0.1.0",
+    "commit": "065e1006b3f1-dirty",
+    "nca": "0.6.0",
+    "r": {
+      "version": "4.6.2",
+      "packages": {
+        "pkharness": "0.15.1",
+        "PKNCA": "0.12.1",
+        "jsonlite": "2.0.0",
+        "nlmixr2est": "7.2.1",
+        "rxode2": "5.1.8"
+      }
+    }
+  },
+  "environment": {
+    "os": {
+      "platform": "linux",
+      "release": "6.18.44-fc-v1422",
+      "version": "#1 SMP PREEMPT_DYNAMIC @0"
+    },
+    "machine": {
+      "arch": "x64",
+      "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "cpus": 4,
+      "memoryGiB": 16
+    },
+    "node": "v22.23.5"
+  }
+}

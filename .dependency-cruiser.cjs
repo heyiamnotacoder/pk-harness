@@ -68,6 +68,8 @@ const MODULE_LAYERS = {
     "response-time": ["machine", "files"],
     poppk: ["machine", "files"],
     dosing: ["machine", "files"],
+    nca: ["machine", "files"],
+    validation: ["nca", "poppk", "results", "dosing", "response-time", "machine"],
     commands: [
       "tasks",
       "results",
@@ -77,6 +79,8 @@ const MODULE_LAYERS = {
       "response-time",
       "poppk",
       "dosing",
+      "nca",
+      "validation",
     ],
   },
 };

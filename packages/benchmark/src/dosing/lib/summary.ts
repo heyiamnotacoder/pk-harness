@@ -3,23 +3,11 @@
 // it is within, the patient as the Model saw them and its warnings, how each
 // expected value follows from its paper; then the sources and every
 // tolerance with its reason.
+import { describeSetup, runHeading } from "../../machine/index.ts";
 import { agrees, type Comparison, type Measure } from "./judge.ts";
 import { caseAgrees, type DosingCaseResult, type DosingResults } from "./results.ts";
 
 export function dosingMarkdown(results: DosingResults): string {
-  const { os, machine, node } = results.environment;
-  const { versions } = results;
-  const software = [
-    `pk-harness ${versions.pkh}${versions.commit === null ? "" : ` (${versions.commit})`}`,
-    `individualize-dose ${versions.individualizeDose}`,
-    ...(versions.r === null
-      ? []
-      : [
-          `R ${versions.r.version}`,
-          ...Object.entries(versions.r.packages).map(([name, version]) => `${name} ${version}`),
-        ]),
-    `Node ${node}`,
-  ];
   const disagree = results.results.filter((r) => !caseAgrees(r));
   const explained = results.results
     .flatMap((r) => r.comparisons)
@@ -29,9 +17,9 @@ export function dosingMarkdown(results: DosingResults): string {
     "",
     "Written by `pnpm benchmark:dosing` from the newest results file in this folder; do not edit by hand. Each case is a source paper's worked example or dosing statement written as an `individualize-dose` input and run through core's Tool runner, then each check is judged: an exposure against the paper's, within a named tolerance; a dose in, below or above the Dosing Range as the paper says; or a Dosing Range against the doses the paper's numbers imply, which it must hold when clearly inside them and must not hold when clearly outside, by the tolerance. Where the case explains why pk-harness differs from the paper (a figure that is not at steady state, say), the check agrees only while it is outside its tolerance, and the explanation is printed under the table. The cases are `../cases.json`; `../README.md` says how they were chosen.",
     "",
-    `## ${results.startedAt.slice(0, 16).replace("T", " ")} UTC: ${os.platform} ${os.release} ${machine.arch}`,
+    `## ${runHeading(results.startedAt, results.environment)}`,
     "",
-    `Cases version ${results.cases.version}; library ${results.library.slice(0, 12)}. ${machine.cpu}, ${String(machine.cpus)} CPUs, ${String(machine.memoryGiB)} GiB. ${software.join(", ")}.`,
+    `Cases version ${results.cases.version}; library ${results.library.slice(0, 12)}. ${describeSetup(results.environment, results.versions, [`individualize-dose ${results.versions.individualizeDose}`])}`,
     "",
     disagree.length === 0
       ? `Every check agrees with its paper: ${explained.length === 0 ? "every one within its tolerance." : `within its tolerance, or outside it for the reason the case gives (${String(explained.length)}, marked "no, explained").`}`
