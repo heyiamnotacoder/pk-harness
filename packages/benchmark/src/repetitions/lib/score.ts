@@ -11,8 +11,8 @@ import {
 import type { FinalModel, FittedSpecification } from "./final-model.ts";
 
 /**
- * The required expected calls the Agent did not make, matching by name in
- * order; other calls may come between.
+ * The required expected calls the Agent did not make, matching by name, or
+ * by one of the call's alternatives, in order; other calls may come between.
  */
 export function missingCalls(
   expected: readonly ExpectedCall[],
@@ -20,8 +20,10 @@ export function missingCalls(
 ): string[] {
   const missing: string[] = [];
   let next = 0;
-  for (const { name } of expected.filter((call) => call.required)) {
-    const found = made.findIndex((call, index) => index >= next && call.name === name);
+  for (const { name, alternatives } of expected.filter((call) => call.required)) {
+    const found = made.findIndex(
+      (call, index) => index >= next && (call.name === name || alternatives.includes(call.name)),
+    );
     if (found === -1) missing.push(name);
     else next = found + 1;
   }
