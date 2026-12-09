@@ -2,9 +2,9 @@
 
 Written by `pnpm benchmark:dosing` from the newest results file in this folder; do not edit by hand. Each case is a source paper's worked example or dosing statement written as an `individualize-dose` input and run through core's Tool runner, then each check is judged: an exposure against the paper's, within a named tolerance; a dose in, below or above the Dosing Range as the paper says; or a Dosing Range against the doses the paper's numbers imply, which it must hold when clearly inside them and must not hold when clearly outside, by the tolerance. Where the case explains why pk-harness differs from the paper (a figure that is not at steady state, say), the check agrees only while it is outside its tolerance, and the explanation is printed under the table. The cases are `../cases.json`; `../README.md` says how they were chosen.
 
-## 2026-12-09 14:20 UTC: linux 6.18.44-fc-v1422 x64
+## 2026-12-09 14:25 UTC: linux 6.18.44-fc-v1422 x64
 
-Cases version 1.0.0; library 6a1296133b5d. Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (fc2dbbf50594), individualize-dose 0.1.0, R 4.3.3, pkharness 0.14.0, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
+Cases version 1.0.0; library 6a1296133b5d. Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (46f12ec19d81), individualize-dose 0.1.0, R 4.3.3, pkharness 0.14.0, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
 
 Every check agrees with its paper: within its tolerance, or outside it for the reason the case gives (3, marked "no, explained").
 
@@ -12,7 +12,7 @@ Every check agrees with its paper: within its tolerance, or outside it for the r
 
 Buelga et al.'s typical patient: a man of 65 kg, 50 years old, with a creatinine clearance of 90 mL/min (Figure 2), who 'would require a mean dosage of 45 mg/kg/day ... to attain an area under the curve of 500 mg/liter · h', given 'every 6, 8, or 12 h' (Discussion). The serum creatinine 0.9028 mg/dL gives 90 mL/min by Cockcroft and Gault: (140 − 50) × 65 / (72 × 0.9028). Judged against the library's vancomycin target, AUC24 400 to 600 mg·h/L (Rybak et al. 2020). vancomycin, `buelga-2005`.
 
-A priori; 2.7 s. Covariates: CLCR 5.4 L/h, WT 65 kg. Parameters: cl 5.832 L/h, v 63.7 L.
+A priori; 2.8 s. Covariates: CLCR 5.4 L/h, WT 65 kg. Parameters: cl 5.832 L/h, v 63.7 L.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -30,19 +30,19 @@ A priori; 2.7 s. Covariates: CLCR 5.4 L/h, WT 65 kg. Parameters: cl 5.832 L/h, v
 
 Purwonugroho et al.'s simulated 50-year-old patient with a creatinine clearance of 60 mL/min given 1 g every 12 hours, judged against the trough of 15 to 20 mg/L the paper cites for complicated infections (Discussion, last paragraph; Figure 6). The paper gives age and creatinine clearance only; here a 60 kg man (near the modelling group's mean weight of 57.64 kg) with the serum creatinine that gives that clearance by Cockcroft and Gault: (140 − 50) × 60 / (72 × 1.25) = 60 mL/min. vancomycin, `purwonugroho-2012`.
 
-A priori; 0.7 s. Covariates: CRCL 60 mL/min, AGE 50 y. Parameters: cl 2.64 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
+A priori; 0.9 s. Covariates: CRCL 60 mL/min, AGE 50 y. Parameters: cl 2.64 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
 | 1000 mg every 12 h | in the Dosing Range | above the Dosing Range | – | – | no, explained | purwonugroho-2012, Discussion, last paragraph |
 
-- 1000 mg every 12 h: 'If the patient had complicated infection, the dose of 1 g/12 hours seems to be suitable for the patients with CLCr of 60 mL/min and 80 mL/min.' Explained difference: The paper judged the dose from Figure 6, which shows the fifth dose of 1 g every 12 h from no drug (day 3), not steady state as its caption says: after the fifth 1-h infusion the transcribed Model gives troughs of 19.3, 13.9 and 10.4 mg/L at 60, 80 and 100 mL/min and peaks of 48.4, 43.3 and 39.8 mg/L, matching the figure's troughs of about 19.3, 13.6 and 10.3 mg/L and peaks of about 48, 43.5 and 40 mg/L (figures.R; lines taken as dotted 60, dashed 80 and solid 100 mL/min, as clearance lowers the curve). A Dosing Range is judged at steady state, where the trough at 60 mL/min is about 22.8 mg/L, above 20 mg/L, so the range lies below 1 g.
+- 1000 mg every 12 h: 'If the patient had complicated infection, the dose of 1 g/12 hours seems to be suitable for the patients with CLCr of 60 mL/min and 80 mL/min.' Explained difference: The paper judged the dose from Figure 6, which shows the fifth dose of 1 g every 12 h from no drug (day 3), not steady state as its caption says: after the fifth 1-h infusion the transcribed Model gives troughs of 19.3, 13.9 and 10.4 mg/L at 60, 80 and 100 mL/min and peaks of 48.4, 43.3 and 39.8 mg/L, matching the figure's troughs of about 19.3, 13.6 and 10.3 mg/L and peaks of about 48, 43.5 and 40 mg/L (figures.R; lines taken as dotted 60, dashed 80 and solid 100 mL/min, as clearance lowers the curve). A Dosing Range is judged at steady state, where the trough at 60 mL/min is about 22.8 mg/L, above 20 mg/L, so the range lies below 1 g. pk-harness should give above the Dosing Range, and does.
 
 ### purwonugroho-crcl-80
 
 Purwonugroho et al.'s simulated 50-year-old patient with a creatinine clearance of 80 mL/min given 1 g every 12 hours, judged against the trough of 15 to 20 mg/L the paper cites for complicated infections (Discussion, last paragraph; Figure 6). The paper gives age and creatinine clearance only; here a 60 kg man (near the modelling group's mean weight of 57.64 kg) with the serum creatinine that gives that clearance by Cockcroft and Gault: (140 − 50) × 60 / (72 × 0.9375) = 80 mL/min. vancomycin, `purwonugroho-2012`.
 
-A priori; 0.5 s. Covariates: CRCL 80 mL/min, AGE 50 y. Parameters: cl 3.52 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
+A priori; 0.7 s. Covariates: CRCL 80 mL/min, AGE 50 y. Parameters: cl 3.52 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -54,11 +54,11 @@ A priori; 0.5 s. Covariates: CRCL 80 mL/min, AGE 50 y. Parameters: cl 3.52 L/h, 
 
 Purwonugroho et al.'s simulated 50-year-old patient with a creatinine clearance of 100 mL/min given 1 g every 12 hours, judged against the trough of 15 to 20 mg/L the paper cites for complicated infections (Discussion, last paragraph; Figure 6). The paper gives age and creatinine clearance only; here a 60 kg man (near the modelling group's mean weight of 57.64 kg) with the serum creatinine that gives that clearance by Cockcroft and Gault: (140 − 50) × 60 / (72 × 0.75) = 100 mL/min. vancomycin, `purwonugroho-2012`.
 
-A priori; 0.6 s. Covariates: CRCL 100 mL/min, AGE 50 y. Parameters: cl 4.4 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
+A priori; 0.7 s. Covariates: CRCL 100 mL/min, AGE 50 y. Parameters: cl 4.4 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
 
 Warnings:
 
-- CRCL 100 mL/min is above the source population's 94.7 mL/min (mean <c2><b1> 2 SD; reported 35.07 <c2><b1> 29.83 mL/min (Cockcroft-Gault)): the Dosing Range is extrapolated.
+- CRCL 100 mL/min is above the source population's 94.7 mL/min (mean ± 2 SD; reported 35.07 ± 29.83 mL/min (Cockcroft-Gault)): the Dosing Range is extrapolated.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -70,7 +70,7 @@ Warnings:
 
 Rosario et al.'s simulated patient, 50 years old, 70 kg, 1.70 m, albumin 40 g/L, with a creatinine clearance of 105 mL/min, dosed by the once-daily nomogram they evaluated (Nicolau et al. 1995: 7 mg/kg, every 24 h at this clearance) (Methods, Dosage guidelines; Figure 2a). Judged against the paper's own targets: a peak above 7 mg/L (Discussion, citing Moore et al. 1987) and a trough below 2 mg/L (Methods). The paper does not give sex; a man is taken, and the serum creatinine 0.8333 mg/dL gives 105 mL/min by Cockcroft and Gault: (140 − 50) × 70 / (72 × 0.8333). 7 mg/kg is 490 mg; the library's gentamicin grid has 480 mg, so the paper's concentrations are scaled by 480/490. gentamicin, `rosario-1998`.
 
-A priori; 0.7 s. Covariates: CLCR 105 mL/min, BSA 1.81 m2, ALB 40 g/L. Parameters: cl 4.853 L/h, v1 14.59 L, q 1.3 L/h, v2 9.79 L.
+A priori; 0.8 s. Covariates: CLCR 105 mL/min, BSA 1.81 m2, ALB 40 g/L. Parameters: cl 4.853 L/h, v1 14.59 L, q 1.3 L/h, v2 9.79 L.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -78,7 +78,7 @@ A priori; 0.7 s. Covariates: CLCR 105 mL/min, BSA 1.81 m2, ALB 40 g/L. Parameter
 | trough of 480 mg every 24 h | 0.3 mg/L | 0.3723 mg/L | 0.07 | figure-low-trough: 0.3 | yes | rosario-1998, Figure 2a (median of 1000 simulated patients) |
 | 480 mg every 24 h | in the Dosing Range | in the Dosing Range | – | – | yes | rosario-1998, Discussion, last two paragraphs |
 
-- peak of 480 mg every 24 h: Read off the figure: a median peak of about 28 mg/L after 490 mg, so 28 × 480/490 = 27.4 mg/L after 480 mg. Only clearance and intercompartmental clearance vary between patients in this Model, so the median peak is close to the typical patient's. Explained difference: Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L.
+- peak of 480 mg every 24 h: Read off the figure: a median peak of about 28 mg/L after 490 mg, so 28 × 480/490 = 27.4 mg/L after 480 mg. Only clearance and intercompartmental clearance vary between patients in this Model, so the median peak is close to the typical patient's. Explained difference: Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L. pk-harness should give 30 mg/L, and does.
 - trough of 480 mg every 24 h: Read off the figure at the end of the interval: a median of about 0.3 mg/L.
 - 480 mg every 24 h: 'Very high peaks and low troughs should be obtained in patients with both normal and impaired renal function (Figure 2 panels a and b)'; the once-daily approach 'should generally achieve satisfactory concentrations'.
 
@@ -86,11 +86,11 @@ A priori; 0.7 s. Covariates: CLCR 105 mL/min, BSA 1.81 m2, ALB 40 g/L. Parameter
 
 Rosario et al.'s simulated patient, 50 years old, 70 kg, 1.70 m, albumin 40 g/L, with a creatinine clearance of 25 mL/min, dosed by the once-daily nomogram they evaluated (Nicolau et al. 1995: 7 mg/kg, every 48 h at this clearance) (Methods, Dosage guidelines; Figure 2b). Judged against the paper's own targets: a peak above 7 mg/L (Discussion, citing Moore et al. 1987) and a trough below 2 mg/L (Methods). The paper does not give sex; a man is taken, and the serum creatinine 3.5 mg/dL gives 25 mL/min by Cockcroft and Gault: (140 − 50) × 70 / (72 × 3.5). 7 mg/kg is 490 mg; the library's gentamicin grid has 480 mg, so the paper's concentrations are scaled by 480/490. The paper warns that its Model may overestimate clearance below 30 mL/min, and the creatinine is above the population's, so this patient is reported as outside it. gentamicin, `rosario-1998`.
 
-A priori; 0.9 s. Covariates: CLCR 25 mL/min, BSA 1.81 m2, ALB 40 g/L. Parameters: cl 1.826 L/h, v1 14.59 L, q 1.3 L/h, v2 9.79 L.
+A priori; 0.8 s. Covariates: CLCR 25 mL/min, BSA 1.81 m2, ALB 40 g/L. Parameters: cl 1.826 L/h, v1 14.59 L, q 1.3 L/h, v2 9.79 L.
 
 Warnings:
 
-- serumCreatinine 309.4 umol/L is above the source population's 292 umol/L (range; reported median 71 (26<e2><80><93>258) <c2><b5>mol/L and 74 (38<e2><80><93>292) <c2><b5>mol/L): the Dosing Range is extrapolated.
+- serumCreatinine 309.4 umol/L is above the source population's 292 umol/L (range; reported median 71 (26–258) µmol/L and 74 (38–292) µmol/L): the Dosing Range is extrapolated.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -98,7 +98,7 @@ Warnings:
 | trough of 480 mg every 48 h | 0.7 mg/L | 0.737 mg/L | 0.04 | figure-low-trough: 0.3 | yes | rosario-1998, Figure 2b (median of 1000 simulated patients) |
 | 480 mg every 48 h | in the Dosing Range | in the Dosing Range | – | – | yes | rosario-1998, Discussion, last two paragraphs |
 
-- peak of 480 mg every 48 h: Read off the figure: a median peak of about 30 mg/L after 490 mg, so 30 × 480/490 = 29.4 mg/L after 480 mg. Only clearance and intercompartmental clearance vary between patients in this Model, so the median peak is close to the typical patient's. Explained difference: Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L.
+- peak of 480 mg every 48 h: Read off the figure: a median peak of about 30 mg/L after 490 mg, so 30 × 480/490 = 29.4 mg/L after 480 mg. Only clearance and intercompartmental clearance vary between patients in this Model, so the median peak is close to the typical patient's. Explained difference: Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L. pk-harness should give 31.9 mg/L, and does.
 - trough of 480 mg every 48 h: Read off the figure at the end of the interval: a median of about 0.7 mg/L.
 - 480 mg every 48 h: 'Very high peaks and low troughs should be obtained in patients with both normal and impaired renal function (Figure 2 panels a and b)'; the once-daily approach 'should generally achieve satisfactory concentrations'.
 
