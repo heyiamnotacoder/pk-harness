@@ -18,14 +18,19 @@ input_in <- function(input, name, unit) {
   convert_unit(input$value, input$unit, unit)
 }
 
-# A creatinine concentration in `unit`, from mass or molar units.
+# Whether a concentration unit counts moles, such as umol/L.
+is_molar <- function(unit) strsplit(unit, "/", fixed = TRUE)[[1]][[1]] %in% names(unit_scales$amount)
+
+# A creatinine concentration in `unit`, from and to mass or molar units.
 creatinine_in <- function(quantity, unit) {
   from <- quantity$unit
-  if (strsplit(from, "/", fixed = TRUE)[[1]][[1]] %in% names(unit_scales$amount)) {
+  if (is_molar(from) == is_molar(unit)) return(convert_unit(quantity$value, from, unit))
+  if (is_molar(from)) {
     grams_per_litre <- convert_unit(quantity$value, from, "mol/L") * creatinine_molar_mass
     return(convert_unit(grams_per_litre, "g/L", unit))
   }
-  convert_unit(quantity$value, from, unit)
+  moles_per_litre <- convert_unit(quantity$value, from, "g/L") / creatinine_molar_mass
+  convert_unit(moles_per_litre, "mol/L", unit)
 }
 
 # Ideal body weight, kg (Devine 1974).
@@ -41,6 +46,13 @@ lean_body_weight <- function(inputs) {
   metres <- input_in(inputs$height, "height", "cm") / 100
   bmi <- weight / metres^2
   if (identical(inputs$sex, "female")) 9270 * weight / (8780 + 244 * bmi) else 9270 * weight / (6680 + 216 * bmi)
+}
+
+# Body surface area, m² (Du Bois and Du Bois 1916).
+body_surface_area <- function(inputs) {
+  weight <- input_in(inputs$weight, "weight", "kg")
+  height <- input_in(inputs$height, "height", "cm")
+  0.007184 * weight^0.425 * height^0.725
 }
 
 formula_weight <- function(kind, inputs) {
@@ -72,6 +84,7 @@ derived_value <- function(derivation, inputs) {
     "cockcroft-gault" = list(value = cockcroft_gault(derivation, inputs), unit = "mL/min"),
     "ideal-body-weight" = list(value = ideal_body_weight(inputs), unit = "kg"),
     "lean-body-weight" = list(value = lean_body_weight(inputs), unit = "kg"),
+    "body-surface-area" = list(value = body_surface_area(inputs), unit = "m2"),
     stop(sprintf("Unknown formula '%s'.", derivation$formula), call. = FALSE)
   )
 }
@@ -94,35 +107,28 @@ covariate_values <- function(definitions, inputs) {
   stats::setNames(values, names(definitions))
 }
 
-# The Model built from its checked text, with each η at zero: typical values.
+# The Model built from its checked text (ADR-0007), with its typical
+# parameters: θ, and each η at zero.
 published_model <- function(code, covariates) {
-  inspected <- inspect_custom_model(code, covariates)
-  if (length(inspected$refusals) > 0L) {
-    stop(paste("The Published Model's text did not pass the Custom Model check:", custom_refusal_message(inspected$refusals)), call. = FALSE)
-  }
-  unused <- setdiff(covariates, inspected$columns)
+  model <- checked_model(code, covariates, NULL, "The Published Model's text", "the Published Model")
+  unused <- setdiff(covariates, model$columns)
   if (length(unused) > 0L) {
     stop(sprintf("The Published Model's text does not use its covariate %s.", paste(unused, collapse = ", ")), call. = FALSE)
   }
-  ui <- tryCatch(
-    suppressMessages(rxode2::rxode2(custom_model_function(inspected$body))),
-    error = function(e) stop(sprintf("rxode2 could not build the Published Model: %s", without_numbers(conditionMessage(e))), call. = FALSE)
-  )
-  etas <- rownames(ui$omega) %||% character(0)
-  list(
-    ui = ui,
-    solver = suppressMessages(ui$simulationModel),
-    prediction = unique(ui$predDf$var),
-    params = c(ui$theta, stats::setNames(rep(0, length(etas)), etas))
-  )
+  etas <- rownames(model$ui$omega) %||% character(0)
+  model$params <- c(model$ui$theta, stats::setNames(rep(0, length(etas)), etas))
+  model
 }
 
-solve_typical <- function(model, events, covariates) {
-  frame <- as.data.frame(c(list(id = 1L), covariates))
+# A Published Model solved for one or more sets of parameters (a named
+# vector, or a data frame with a row per set), with the patient's covariates,
+# on one thread.
+solve_patient <- function(model, events, values, covariates) {
+  frame <- if (is.data.frame(values)) values else as.data.frame(as.list(values))
+  for (name in names(covariates)) frame[[name]] <- covariates[[name]]
   tryCatch(
     suppressWarnings(suppressMessages(rxode2::rxSolve(
-      model$solver, events, params = model$params, iCov = frame,
-      cores = 1L, returnType = "data.frame", addDosing = FALSE
+      model$solver, events, params = frame, cores = 1L, returnType = "data.frame", addDosing = FALSE
     ))),
     error = function(e) stop(sprintf("rxode2 could not solve the Published Model: %s", without_numbers(conditionMessage(e))), call. = FALSE)
   )
@@ -138,7 +144,7 @@ steady_state_exposure <- function(model, check, covariates, units) {
   times <- seq(0, interval, length.out = 2001L)
   events <- rxode2::et(amt = dose, ii = interval, ss = 1, dur = if (infusion > 0) infusion else NULL, cmt = 1)
   events <- rxode2::et(events, times)
-  solved <- solve_typical(model, events, covariates)
+  solved <- solve_patient(model, events, model$params, covariates)
   conc <- solved[[model$prediction[[1]]]]
   if (identical(check$metric, "auc24")) {
     auc <- sum(diff(times) * (utils::head(conc, -1L) + utils::tail(conc, -1L)) / 2)
@@ -171,7 +177,7 @@ reproduce_published_model <- function(params) {
     computed <- switch(check$kind,
       covariate = convert_unit(covariates[[check$name]], check$modelUnit, check$unit),
       parameter = {
-        solved <- solve_typical(model, rxode2::et(0), covariates)
+        solved <- solve_patient(model, rxode2::et(0), model$params, covariates)
         if (!check$name %in% names(solved)) stop(sprintf("The Published Model computes no %s.", check$name), call. = FALSE)
         convert_unit(solved[[check$name]][[1]], check$modelUnit, check$unit)
       },

@@ -18,11 +18,13 @@ convert_quantity <- function(values, from, to) {
   stop(sprintf("Cannot convert %s to %s.", from, to))
 }
 
-# Size of each canonical time, volume and length unit, in hours, litres and metres.
+# Size of each canonical time, volume, length and area unit, in hours, litres,
+# metres and square metres.
 unit_sizes <- list(
   time = c(s = 1 / 3600, min = 1 / 60, h = 1, d = 24, wk = 168, y = 8766),
   volume = c(uL = 1e-6, mL = 1e-3, dL = 0.1, L = 1),
   length = c(mm = 1e-3, cm = 1e-2, m = 1),
+  area = c(m2 = 1),
   mass = unit_scales$mass,
   amount = unit_scales$amount
 )

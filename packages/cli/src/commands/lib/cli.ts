@@ -19,6 +19,7 @@ import { doctor } from "./doctor.ts";
 import { parseFitOptions } from "./fit-options.ts";
 import { parseLibraryOptions } from "./library-options.ts";
 import { parseSimulateOptions } from "./simulate-options.ts";
+import { parseDoseOptions } from "./dose-options.ts";
 import { importDataset } from "./import.ts";
 import { parseImportOptions } from "./import-options.ts";
 import type { CliIo } from "./io.ts";
@@ -130,6 +131,16 @@ Commands:
                          Published Model's source, population, the patient inputs it asks
                          for, its covariates and the paper's results it reproduces.
       --reproduce          Compute those results in R and compare them with the papers'.
+  dose <file.json>       Not for clinical use. One patient's Dosing Range from a Published Model:
+                         for each of the drug's practical intervals, the doses on its dose step
+                         whose steady-state exposure meets every target, a priori or, with
+                         measured levels, Bayesian. The file gives the drug, models (one
+                         Published Model id, see \`pkh library <drug>\`) and the patient's
+                         inputs with units, doses and levels at a day and clock time, and
+                         optionally targets with their sources, intervals and uncertainty, as
+                         the individualize-dose Tool takes them.
+      --seed <n>           The random seed for uncertainty samples (default 1), recorded.
+      --time-limit <min>   Stop after this many minutes (default 10).
   report <run>           Build the report of an nca or simulate-regimen Run, such as
                          \`pkh report 0002\`, in Markdown and as one self-contained HTML file
                          with its plots, under reports/. Every number in it is filled in from
@@ -221,6 +232,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return await runTool("fit-model", await parseFitOptions(rest, io.cwd), io);
       case "simulate":
         return await runTool("simulate-regimen", await parseSimulateOptions(rest, io.cwd), io);
+      case "dose":
+        return await runTool("individualize-dose", await parseDoseOptions(rest, io.cwd), io);
       case "library":
         return await runTool("published-models", parseLibraryOptions(rest), io);
       case "report":

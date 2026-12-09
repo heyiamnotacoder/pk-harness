@@ -16,6 +16,8 @@ engine_methods <- list(
   simulate_regimen = function(params) simulate_regimen(params),
   simulation_plots = function(params) simulation_plots(params),
   reproduce_published_model = function(params) reproduce_published_model(params),
+  individualize_dose = function(params) individualize_dose(params),
+  patient_extrapolation = function(params) patient_extrapolation(params),
   # The standalone R script that reproduces earlier calls (script.R).
   script = function(params) standalone_script(params)
 )

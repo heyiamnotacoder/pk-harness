@@ -55,6 +55,7 @@ const man = {
   weight: { value: 65, unit: "kg" },
   height: { value: 175, unit: "cm" },
   serumCreatinine: { value: 79.56, unit: "umol/L" }, // 0.9 mg/dL
+  albumin: { value: 3.4, unit: "g/dL" },
 };
 const woman = {
   age: { value: 80, unit: "y" },
@@ -62,6 +63,7 @@ const woman = {
   weight: { value: 50, unit: "kg" },
   height: { value: 160, unit: "cm" },
   serumCreatinine: { value: 0.6, unit: "mg/dL" },
+  albumin: { value: 40, unit: "g/L" },
 };
 const older = {
   ...man,
@@ -89,7 +91,8 @@ const check = (kind: string, name: string, inputs: object, value: number, unit: 
 
 // Hand-computed: Cockcroft-Gault (140 − age) × weight / (72 × SCr mg/dL), × 0.85 for women;
 // Devine 50 or 45.5 + 2.3 × (inches − 60); Janmahasatian 9270 × W / (6680 + 216 BMI) for men,
-// / (8780 + 244 BMI) for women. A result in another unit than the Model's is converted.
+// / (8780 + 244 BMI) for women; Du Bois 0.007184 × W^0.425 × H(cm)^0.725 m². A result in
+// another unit than the Model's is converted.
 const model = (id: string, text: readonly string[], reproduces: readonly object[]) => ({
   format: 1,
   id,
@@ -134,11 +137,17 @@ const model = (id: string, text: readonly string[], reproduces: readonly object[
     LBW: { derived: { formula: "lean-body-weight" }, unit: "kg" },
     SEX: { input: "sex", values: { female: 1, male: 0 } },
     WT: { input: "weight", unit: "kg" },
+    BSA: { derived: { formula: "body-surface-area" }, unit: "m2" },
+    ALB: { input: "albumin", unit: "g/L" },
   },
   defaults: {
     height: { value: { value: 170, unit: "cm" }, words: "170 cm when unknown", location: "here" },
   },
   units: { time: "h", concentration: "mg/L", amount: "mg" },
+  parameters: {
+    cl: { unit: "L/h", description: "clearance" },
+    v: { unit: "L", description: "volume" },
+  },
   model: text,
   reproduces,
 });
@@ -152,7 +161,7 @@ const oneCompartment = [
   "    add.sd <- fix(1)",
   "  })",
   "  model({",
-  "    cl <- tcl * CLCRI * 1000 / 60 * exp(eta.cl) + 0 * (CLCR + CLCRL + IBW + LBW + SEX)",
+  "    cl <- tcl * CLCRI * 1000 / 60 * exp(eta.cl) + 0 * (CLCR + CLCRL + IBW + LBW + SEX + BSA + ALB)",
   "    v <- tv * WT",
   "    cp <- linCmt()",
   "    cp ~ add(add.sd)",
@@ -175,6 +184,10 @@ const everyFormula = model("every-formula", oneCompartment, [
   check("covariate", "LBW", woman, 34.21769, "kg"),
   { ...check("covariate", "IBW", noHeight, 65.93701, "kg"), note: "the documented default height" },
   check("covariate", "SEX", woman, 1, "1"),
+  check("covariate", "BSA", man, 1.790841, "m2"),
+  check("covariate", "BSA", woman, 1.501121, "m2"),
+  check("covariate", "ALB", man, 34, "g/L"),
+  check("covariate", "ALB", woman, 4, "g/dL"),
   check("parameter", "cl", man, 5.87205, "L/h"),
   check("parameter", "cl", man, 97.8675, "mL/min"),
   {
@@ -254,9 +267,14 @@ describe("published-models", () => {
       "weight",
       "height",
       "serumCreatinine",
+      "albumin",
     ]);
-    expect(output?.models[0]?.covariates).toContain(
-      "CLCR: Cockcroft-Gault with total body weight, serum creatinine raised to 1 mg/dL when lower, capped at 150 mL/min, in mL/min",
+    expect(output?.models[0]?.covariates).toEqual(
+      expect.arrayContaining([
+        "CLCR: Cockcroft-Gault with total body weight, serum creatinine raised to 1 mg/dL when lower, capped at 150 mL/min, in mL/min",
+        "BSA: body surface area (Du Bois), in m2",
+        "ALB: albumin in g/L",
+      ]),
     );
     expect(output?.models[0]?.reproduces[0]?.computed).toBeUndefined();
     expect(described.versions.r).toBeNull();
@@ -283,7 +301,7 @@ describe("published-models", () => {
         passed: false,
         computed: expect.closeTo(45.5, 6) as number,
       });
-      expect(done.summary).toBe("Testmycin: 1 of 17 paper results not reproduced");
+      expect(done.summary).toBe("Testmycin: 1 of 21 paper results not reproduced");
     },
   );
 
@@ -316,20 +334,46 @@ describe("the library shipped with pk-harness", () => {
   test("reads, every file passing its checks", async () => {
     const done = await run(runner, project, {});
     expect(done.status, done.error?.message).toBe("succeeded");
-    expect((done.output as PublishedModelsOutput).drugs.map((d) => d.drug)).toContain("vancomycin");
+    expect((done.output as PublishedModelsOutput).drugs).toEqual(
+      expect.arrayContaining([
+        { drug: "gentamicin", name: "Gentamicin", models: ["matthews-2004", "rosario-1998"] },
+        expect.objectContaining({ drug: "vancomycin" }),
+      ]),
+    );
+  });
+
+  test("describes gentamicin's targets and the inputs its Models need", async () => {
+    const done = await run(runner, project, { drug: "gentamicin" });
+    expect(done.status, done.error?.message).toBe("succeeded");
+    const gentamicin = (done.output as PublishedModelsOutput).drug;
+    expect(gentamicin?.targets.map((t) => t.description)).toEqual([
+      expect.stringMatching(/AUC over the last 24 hours between 70 mg\*h\/L and 100 mg\*h\/L/),
+      expect.stringMatching(/Cmax over the last dosing interval at least 10 mg\/L/),
+    ]);
+    expect(Object.fromEntries(gentamicin?.models.map((m) => [m.id, m.inputs]) ?? [])).toEqual({
+      "matthews-2004": ["age", "sex", "weight", "serumCreatinine"],
+      "rosario-1998": ["age", "sex", "weight", "height", "serumCreatinine", "albumin"],
+    });
   });
 
   test.runIf(inject("fitAvailable"))(
-    "reproduces every vancomycin paper result within its tolerance (D17)",
-    { timeout: 120_000 },
+    "reproduces every paper result of every drug within its tolerance (D17)",
+    { timeout: 240_000 },
     async () => {
-      const done = await run(runner, project, { drug: "vancomycin", reproduce: true });
-      expect(done.status, done.error?.message).toBe("succeeded");
-      const results = (done.output as PublishedModelsOutput).drug?.models.flatMap((m) =>
-        m.reproduces.map((r) => ({ model: m.id, check: r.description, passed: r.passed })),
-      );
-      expect(results?.length).toBeGreaterThan(0);
-      expect(results?.filter((r) => r.passed !== true)).toEqual([]);
+      const listed = await run(runner, project, {});
+      const drugs = (listed.output as PublishedModelsOutput).drugs.map((d) => d.drug);
+      const results = [];
+      for (const drug of drugs) {
+        const done = await run(runner, project, { drug, reproduce: true });
+        expect(done.status, done.error?.message).toBe("succeeded");
+        results.push(
+          ...((done.output as PublishedModelsOutput).drug?.models.flatMap((m) =>
+            m.reproduces.map((r) => ({ model: m.id, check: r.description, passed: r.passed })),
+          ) ?? []),
+        );
+      }
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.filter((r) => r.passed !== true)).toEqual([]);
     },
   );
 });

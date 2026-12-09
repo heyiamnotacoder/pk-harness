@@ -12,8 +12,9 @@ import {
   type WrittenDimension,
 } from "../../units/index.ts";
 import { FORMULAS } from "./formulas.ts";
-import { INPUT_NAMES, INPUTS, isInputName, type InputName } from "./inputs.ts";
+import { INPUT_NAMES, INPUTS, quantityUnitProblem, isInputName, type InputName } from "./inputs.ts";
 import { patientInputs, type PatientInputs } from "./patient.ts";
+import { unitError } from "./unit-check.ts";
 import type { CovariateDefinition, PublishedModelFile, Reproduction } from "./schema.ts";
 
 export interface PublishedModel extends PublishedModelFile {
@@ -35,17 +36,6 @@ function neededInputs(file: PublishedModelFile): readonly InputName[] {
   return INPUT_NAMES.filter((name) => needed.has(name));
 }
 
-/** The message of a UnitError `read` throws, or null when it throws none. */
-function unitError(read: () => unknown): string | null {
-  try {
-    read();
-    return null;
-  } catch (error) {
-    if (error instanceof UnitError) return error.message;
-    throw error;
-  }
-}
-
 function unitProblem(unit: string, dimensions: readonly WrittenDimension[]): string | null {
   return unitError(() => parseUnit(unit, { expect: dimensions }));
 }
@@ -64,8 +54,12 @@ function modelUnitsProblem(units: PublishedModelFile["units"]): string | null {
   });
 }
 
-/** A parameter's unit in the Model, by the dimension of the unit the paper gives it in. */
-function parameterUnit(units: PublishedModelFile["units"], written: string): string {
+/**
+ * A parameter's unit in the Model, by the dimension of the unit the paper
+ * gives it in, as R takes it. Throws UnitError for a unit that is not a
+ * volume, flow, rate constant or time.
+ */
+export function parameterUnit(units: PublishedModelFile["units"], written: string): string {
   const pk = pkParameterUnits({
     time: parseUnit(units.time),
     concentration: parseUnit(units.concentration),
@@ -137,7 +131,7 @@ function covariateProblems(name: string, definition: CovariateDefinition): strin
       return [`covariate ${name}: ${definition.input} is a quantity; give a unit, not values.`];
     if (definition.unit === undefined)
       return [`covariate ${name}: give the unit the Model uses ${definition.input} in.`];
-    const problem = unitProblem(definition.unit, input.dimensions);
+    const problem = quantityUnitProblem(definition.input, input, definition.unit);
     return problem === null ? [] : [`covariate ${name}: ${problem}`];
   }
   const expected = input.kind === "code" ? input.values : ["false", "true"];
@@ -187,6 +181,13 @@ export function modelProblems(file: PublishedModelFile): string[] {
       problems.push(`default for ${name}: the Model does not use ${name}.`);
     const problem = defaultProblem(name as InputName, documented.value);
     if (problem !== null) problems.push(problem);
+  }
+  for (const [name, parameter] of Object.entries(file.parameters)) {
+    if (!used.has(name)) problems.push(`parameter ${name} is not a name in the Model text.`);
+    if (units === null) {
+      const problem = unitError(() => parameterUnit(file.units, parameter.unit));
+      if (problem !== null) problems.push(`parameter ${name}: ${problem}`);
+    }
   }
   file.reproduces.forEach((check, index) => {
     const where = `reproduces[${String(index)}]`;

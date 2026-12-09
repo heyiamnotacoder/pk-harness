@@ -35,6 +35,8 @@ describe("the library", () => {
           CLCR: { derived: { formula: "cockcroft-gault", weight: "total" }, unit: "mg" },
           WT: { input: "weight", unit: "mL" },
           SEX: { input: "sex", values: { male: 1 } },
+          ALB: { input: "albumin", unit: "umol/L" },
+          BSA: { derived: { formula: "body-surface-area" }, unit: "kg" },
         },
         defaults: { dialysis: { value: false, words: "assumed", location: "p. 2" } },
       },
@@ -49,6 +51,8 @@ describe("the library", () => {
       /smith-2001.json: covariate WT: "mL" is a volume unit; expected a mass unit/,
       /smith-2001.json: covariate SEX: give the number the Model uses for each of female, male/,
       /smith-2001.json: covariate SEX is not used by the Model text/,
+      /smith-2001.json: covariate ALB: "umol\/L" is a molar concentration; give albumin in a mass concentration unit, such as g\/L/,
+      /smith-2001.json: covariate BSA: "kg" is a mass unit; expected an area unit/,
       /smith-2001.json: default for dialysis: the Model does not use dialysis/,
       /smith-2001.json: id is "smith-2002" but the file is smith-2001.json/,
     ];
@@ -86,7 +90,7 @@ describe("the library", () => {
     );
   });
 
-  test("refuses results in units the Model cannot compute them in", async () => {
+  test("refuses results and parameters in units the Model cannot compute them in", async () => {
     const at = { covariates: { CLCR: 6, WT: 70 } };
     const problems = await problemsOf({
       "testmycin/drug.json": drug,
@@ -96,6 +100,10 @@ describe("the library", () => {
           { ...model.reproduces[0], unit: "mg/L" },
           { ...model.reproduces[0], kind: "covariate", name: "CLCR", at, unit: "kg" },
         ],
+        parameters: {
+          cl: { unit: "mg", description: "clearance" },
+          ke: { unit: "1/h", description: "elimination rate constant" },
+        },
       },
       "testmycin/zero-2003.json": {
         ...model,
@@ -114,6 +122,8 @@ describe("the library", () => {
       expect.arrayContaining([
         expect.stringMatching(/reproduces\[0\]: .*"mg\/L" is a concentration unit/),
         expect.stringMatching(/reproduces\[1\]: .*"kg" is a mass unit/),
+        expect.stringMatching(/smith-2001.json: parameter cl: .*"mg" is a mass unit/),
+        expect.stringMatching(/smith-2001.json: parameter ke is not a name in the Model text/),
         expect.stringMatching(/zero-2003.json \(reproduces\.0\.value\)/),
         expect.stringMatching(
           /jones-2002.json: units: the amount is in g but concentrations are in mg\/L/,
@@ -164,6 +174,19 @@ describe("a patient", () => {
     expect(messages).toMatch(/"mrn" is not a patient input/);
     expect(messages).toMatch(/HH:MM/);
     expect(result.error?.issues.some((i) => i.code === "unrecognized_keys")).toBe(true);
+  });
+
+  test("takes albumin in mass concentration units, refusing a molar albumin", () => {
+    expect(
+      patient.safeParse({ inputs: { ...inputs, albumin: { value: 3.4, unit: "g/dL" } } }).success,
+    ).toBe(true);
+    const molar = patient.safeParse({
+      inputs: { ...inputs, albumin: { value: 500, unit: "umol/L" } },
+    });
+    expect(molar.success).toBe(false);
+    expect(molar.error?.issues.map((i) => i.message).join("\n")).toMatch(
+      /albumin: "umol\/L" is a molar concentration; give albumin in a mass concentration unit, such as g\/L/,
+    );
   });
 
   test("names a missing input, or uses and reports the paper's documented default", () => {
