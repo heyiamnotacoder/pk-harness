@@ -1,0 +1,696 @@
+{
+  "format": 1,
+  "startedAt": "2026-12-09T14:20:22.389Z",
+  "finishedAt": "2026-12-09T14:20:29.625Z",
+  "cases": {
+    "version": "1.0.0",
+    "file": "benchmarks/dosing/cases.json",
+    "sources": {
+      "buelga-2005": {
+        "citation": "Buelga DS, del Mar Fernandez de Gatta M, Herrera EV, Dominguez-Gil A, García MJ. Population pharmacokinetic analysis of vancomycin in patients with hematological malignancies. Antimicrob Agents Chemother 2005;49(12):4934–4941.",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1315926/"
+      },
+      "purwonugroho-2012": {
+        "citation": "Purwonugroho TA, Chulavatnatol S, Preechagoon Y, Chindavijak B, Malathum K, Bunuparadah P. Population pharmacokinetics of vancomycin in Thai patients. ScientificWorldJournal 2012;2012:762649.",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3322481/"
+      },
+      "rosario-1998": {
+        "citation": "Rosario MC, Thomson AH, Jodrell DI, Sharp CA, Elliott HL. Population pharmacokinetics of gentamicin in patients with cancer. Br J Clin Pharmacol 1998;46(3):229–236.",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1873687/"
+      },
+      "matthews-2004": {
+        "citation": "Matthews I, Kirkpatrick C, Holford N. Quantitative justification for target concentration intervention – parameter variability and predictive performance using population pharmacokinetic models for aminoglycosides. Br J Clin Pharmacol 2004;58(1):8–19.",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1884546/"
+      }
+    },
+    "tolerances": {
+      "rounded-dose": {
+        "relative": 0.02,
+        "reason": "Buelga et al. give the dose rounded to a whole mg/kg a day (45 mg/kg/day: ±1.1%) and Matthews et al. their clearance to 0.01 L/h, from bootstrap averages that differ from the Model's own estimates by up to 0.4% (4.70 against 4.68 L/h); at steady state AUC is dose over clearance, whatever the Model's compartments and infusion times, so nothing else moves it."
+      },
+      "figure-peak": {
+        "absolute": 1.5,
+        "reason": "Read off a printed figure about 17 pixels per mg/L where the median line and the interquartile lines overlap at the peak, to about 1.5 mg/L."
+      },
+      "figure-low-trough": {
+        "absolute": 0.3,
+        "reason": "A trough under 1 mg/L read off a printed figure about 16 pixels per mg/L, where the lines meet the axis, to about 0.3 mg/L; the infusion time changes these troughs by under 0.02 mg/L (figures.R)."
+      }
+    }
+  },
+  "library": "6a1296133b5dc6f4cf10d455095015652e1540a5ddf21b96bd8f6acd052a2aef",
+  "results": [
+    {
+      "id": "buelga-typical-patient",
+      "description": "Buelga et al.'s typical patient: a man of 65 kg, 50 years old, with a creatinine clearance of 90 mL/min (Figure 2), who 'would require a mean dosage of 45 mg/kg/day ... to attain an area under the curve of 500 mg/liter · h', given 'every 6, 8, or 12 h' (Discussion). The serum creatinine 0.9028 mg/dL gives 90 mL/min by Cockcroft and Gault: (140 − 50) × 65 / (72 × 0.9028). Judged against the library's vancomycin target, AUC24 400 to 600 mg·h/L (Rybak et al. 2020).",
+      "drug": "vancomycin",
+      "model": "buelga-2005",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 2.72727836,
+      "patient": {
+        "approach": "a-priori",
+        "covariates": [
+          {
+            "name": "CLCR",
+            "value": 5.39986708019495,
+            "unit": "L/h"
+          },
+          {
+            "name": "WT",
+            "value": 65,
+            "unit": "kg"
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cl",
+            "unit": "L/h",
+            "typical": 5.83185644661055
+          },
+          {
+            "name": "v",
+            "unit": "L",
+            "typical": 63.7
+          }
+        ],
+        "warnings": []
+      },
+      "comparisons": [
+        {
+          "kind": "exposure",
+          "source": "buelga-2005",
+          "location": "Discussion: 45 mg/kg/day to attain an AUC of 500 mg·h/L",
+          "note": "45 mg/kg/day for 65 kg is 2925 mg a day for an AUC of 500 mg·h/L; 1000 mg every 8 h is 3000 mg a day, so 500 × 3000 / 2925 = 512.8 mg·h/L, AUC being proportional to the daily dose in this linear Model.",
+          "explained": null,
+          "expectedValue": 512.8,
+          "actualValue": 514.416007318252,
+          "unit": "h*mg/L",
+          "tolerance": "rounded-dose",
+          "measure": "relative",
+          "difference": 0.003151340324204484,
+          "allowed": 0.02,
+          "rule": null,
+          "check": "auc24 of 1000 mg every 8 h",
+          "expected": "512.8 h*mg/L",
+          "actual": "514.4 h*mg/L",
+          "within": true
+        },
+        {
+          "kind": "range",
+          "source": "buelga-2005",
+          "location": "Discussion: 45 mg/kg/day to attain an AUC of 500 mg·h/L",
+          "note": "AUC24 400 and 600 mg·h/L take 400/500 and 600/500 of 2925 mg a day: 2340 and 3510 mg, or 780 and 1170 mg every 8 h.",
+          "explained": null,
+          "expectedValue": null,
+          "actualValue": null,
+          "unit": null,
+          "tolerance": "rounded-dose",
+          "measure": "relative",
+          "difference": null,
+          "allowed": 0.02,
+          "rule": "Must hold 1000 mg; may also hold none.",
+          "check": "Dosing Range every 8 h",
+          "expected": "from 780 mg to 1170 mg",
+          "actual": "1000 mg",
+          "within": true
+        },
+        {
+          "kind": "range",
+          "source": "buelga-2005",
+          "location": "Discussion: 45 mg/kg/day to attain an AUC of 500 mg·h/L",
+          "note": "2340 and 3510 mg a day, or 1170 and 1755 mg every 12 h.",
+          "explained": null,
+          "expectedValue": null,
+          "actualValue": null,
+          "unit": null,
+          "tolerance": "rounded-dose",
+          "measure": "relative",
+          "difference": null,
+          "allowed": 0.02,
+          "rule": "Must hold 1250, 1500 mg; may also hold 1750 mg.",
+          "check": "Dosing Range every 12 h",
+          "expected": "from 1170 mg to 1755 mg",
+          "actual": "1250–1500 mg",
+          "within": true
+        },
+        {
+          "kind": "range",
+          "source": "buelga-2005",
+          "location": "Discussion: 45 mg/kg/day to attain an AUC of 500 mg·h/L",
+          "note": "2340 and 3510 mg a day; the library's largest dose is 3000 mg. The paper names intervals of 6 to 12 h; 24 h checks the daily dose at the library's longest interval, AUC24 being the daily dose over clearance at any interval.",
+          "explained": null,
+          "expectedValue": null,
+          "actualValue": null,
+          "unit": null,
+          "tolerance": "rounded-dose",
+          "measure": "relative",
+          "difference": null,
+          "allowed": 0.02,
+          "rule": "Must hold 2500, 2750, 3000 mg; may also hold none.",
+          "check": "Dosing Range every 24 h",
+          "expected": "from 2340 mg to 3510 mg",
+          "actual": "2500–3000 mg",
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "purwonugroho-crcl-60",
+      "description": "Purwonugroho et al.'s simulated 50-year-old patient with a creatinine clearance of 60 mL/min given 1 g every 12 hours, judged against the trough of 15 to 20 mg/L the paper cites for complicated infections (Discussion, last paragraph; Figure 6). The paper gives age and creatinine clearance only; here a 60 kg man (near the modelling group's mean weight of 57.64 kg) with the serum creatinine that gives that clearance by Cockcroft and Gault: (140 − 50) × 60 / (72 × 1.25) = 60 mL/min.",
+      "drug": "vancomycin",
+      "model": "purwonugroho-2012",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.6946577849999999,
+      "patient": {
+        "approach": "a-priori",
+        "covariates": [
+          {
+            "name": "CRCL",
+            "value": 60,
+            "unit": "mL/min"
+          },
+          {
+            "name": "AGE",
+            "value": 50,
+            "unit": "y"
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cl",
+            "unit": "L/h",
+            "typical": 2.64
+          },
+          {
+            "name": "vc",
+            "unit": "L",
+            "typical": 27.1
+          },
+          {
+            "name": "q",
+            "unit": "L/h",
+            "typical": 6.95
+          },
+          {
+            "name": "vp",
+            "unit": "L",
+            "typical": 44.2
+          }
+        ],
+        "warnings": []
+      },
+      "comparisons": [
+        {
+          "kind": "status",
+          "source": "purwonugroho-2012",
+          "location": "Discussion, last paragraph",
+          "note": "'If the patient had complicated infection, the dose of 1 g/12 hours seems to be suitable for the patients with CLCr of 60 mL/min and 80 mL/min.'",
+          "explained": "The paper judged the dose from Figure 6, which shows the fifth dose of 1 g every 12 h from no drug (day 3), not steady state as its caption says: after the fifth 1-h infusion the transcribed Model gives troughs of 19.3, 13.9 and 10.4 mg/L at 60, 80 and 100 mL/min and peaks of 48.4, 43.3 and 39.8 mg/L, matching the figure's troughs of about 19.3, 13.6 and 10.3 mg/L and peaks of about 48, 43.5 and 40 mg/L (figures.R; lines taken as dotted 60, dashed 80 and solid 100 mL/min, as clearance lowers the curve). A Dosing Range is judged at steady state, where the trough at 60 mL/min is about 22.8 mg/L, above 20 mg/L, so the range lies below 1 g.",
+          "expectedValue": null,
+          "actualValue": null,
+          "unit": null,
+          "tolerance": null,
+          "measure": null,
+          "difference": null,
+          "allowed": null,
+          "rule": null,
+          "check": "1000 mg every 12 h",
+          "expected": "in the Dosing Range",
+          "actual": "above the Dosing Range",
+          "within": false
+        }
+      ]
+    },
+    {
+      "id": "purwonugroho-crcl-80",
+      "description": "Purwonugroho et al.'s simulated 50-year-old patient with a creatinine clearance of 80 mL/min given 1 g every 12 hours, judged against the trough of 15 to 20 mg/L the paper cites for complicated infections (Discussion, last paragraph; Figure 6). The paper gives age and creatinine clearance only; here a 60 kg man (near the modelling group's mean weight of 57.64 kg) with the serum creatinine that gives that clearance by Cockcroft and Gault: (140 − 50) × 60 / (72 × 0.9375) = 80 mL/min.",
+      "drug": "vancomycin",
+      "model": "purwonugroho-2012",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.49135646400000044,
+      "patient": {
+        "approach": "a-priori",
+        "covariates": [
+          {
+            "name": "CRCL",
+            "value": 80,
+            "unit": "mL/min"
+          },
+          {
+            "name": "AGE",
+            "value": 50,
+            "unit": "y"
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cl",
+            "unit": "L/h",
+            "typical": 3.52
+          },
+          {
+            "name": "vc",
+            "unit": "L",
+            "typical": 27.1
+          },
+          {
+            "name": "q",
+            "unit": "L/h",
+            "typical": 6.95
+          },
+          {
+            "name": "vp",
+            "unit": "L",
+            "typical": 44.2
+          }
+        ],
+        "warnings": []
+      },
+      "comparisons": [
+        {
+          "kind": "status",
+          "source": "purwonugroho-2012",
+          "location": "Discussion, last paragraph",
+          "note": "'If the patient had complicated infection, the dose of 1 g/12 hours seems to be suitable for the patients with CLCr of 60 mL/min and 80 mL/min.' At steady state the trough is about 15.4 mg/L, just inside; the paper's Figure 6 shows the fifth dose, whose trough is about 13.6 mg/L (see purwonugroho-crcl-60).",
+          "explained": null,
+          "expectedValue": null,
+          "actualValue": null,
+          "unit": null,
+          "tolerance": null,
+          "measure": null,
+          "difference": null,
+          "allowed": null,
+          "rule": null,
+          "check": "1000 mg every 12 h",
+          "expected": "in the Dosing Range",
+          "actual": "in the Dosing Range",
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "purwonugroho-crcl-100",
+      "description": "Purwonugroho et al.'s simulated 50-year-old patient with a creatinine clearance of 100 mL/min given 1 g every 12 hours, judged against the trough of 15 to 20 mg/L the paper cites for complicated infections (Discussion, last paragraph; Figure 6). The paper gives age and creatinine clearance only; here a 60 kg man (near the modelling group's mean weight of 57.64 kg) with the serum creatinine that gives that clearance by Cockcroft and Gault: (140 − 50) × 60 / (72 × 0.75) = 100 mL/min.",
+      "drug": "vancomycin",
+      "model": "purwonugroho-2012",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.601558782,
+      "patient": {
+        "approach": "a-priori",
+        "covariates": [
+          {
+            "name": "CRCL",
+            "value": 100,
+            "unit": "mL/min"
+          },
+          {
+            "name": "AGE",
+            "value": 50,
+            "unit": "y"
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cl",
+            "unit": "L/h",
+            "typical": 4.4
+          },
+          {
+            "name": "vc",
+            "unit": "L",
+            "typical": 27.1
+          },
+          {
+            "name": "q",
+            "unit": "L/h",
+            "typical": 6.95
+          },
+          {
+            "name": "vp",
+            "unit": "L",
+            "typical": 44.2
+          }
+        ],
+        "warnings": [
+          "CRCL 100 mL/min is above the source population's 94.7 mL/min (mean <c2><b1> 2 SD; reported 35.07 <c2><b1> 29.83 mL/min (Cockcroft-Gault)): the Dosing Range is extrapolated."
+        ]
+      },
+      "comparisons": [
+        {
+          "kind": "status",
+          "source": "purwonugroho-2012",
+          "location": "Discussion, last paragraph",
+          "note": "'In similar circumstances, more aggressive dose might be needed for the patients with CLCr of 100 mL/min.' The modelling group's creatinine clearance reached 94.7 mL/min (mean + 2 SD), so this patient is reported as outside the population.",
+          "explained": null,
+          "expectedValue": null,
+          "actualValue": null,
+          "unit": null,
+          "tolerance": null,
+          "measure": null,
+          "difference": null,
+          "allowed": null,
+          "rule": null,
+          "check": "1000 mg every 12 h",
+          "expected": "below the Dosing Range",
+          "actual": "below the Dosing Range",
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "rosario-crcl-105",
+      "description": "Rosario et al.'s simulated patient, 50 years old, 70 kg, 1.70 m, albumin 40 g/L, with a creatinine clearance of 105 mL/min, dosed by the once-daily nomogram they evaluated (Nicolau et al. 1995: 7 mg/kg, every 24 h at this clearance) (Methods, Dosage guidelines; Figure 2a). Judged against the paper's own targets: a peak above 7 mg/L (Discussion, citing Moore et al. 1987) and a trough below 2 mg/L (Methods). The paper does not give sex; a man is taken, and the serum creatinine 0.8333 mg/dL gives 105 mL/min by Cockcroft and Gault: (140 − 50) × 70 / (72 × 0.8333). 7 mg/kg is 490 mg; the library's gentamicin grid has 480 mg, so the paper's concentrations are scaled by 480/490.",
+      "drug": "gentamicin",
+      "model": "rosario-1998",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.7477216360000002,
+      "patient": {
+        "approach": "a-priori",
+        "covariates": [
+          {
+            "name": "CLCR",
+            "value": 105.004200168007,
+            "unit": "mL/min"
+          },
+          {
+            "name": "BSA",
+            "value": 1.80970780175325,
+            "unit": "m2"
+          },
+          {
+            "name": "ALB",
+            "value": 40,
+            "unit": "g/L"
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cl",
+            "unit": "L/h",
+            "typical": 4.85335893435737
+          },
+          {
+            "name": "v1",
+            "unit": "L",
+            "typical": 14.5906622216809
+          },
+          {
+            "name": "q",
+            "unit": "L/h",
+            "typical": 1.3
+          },
+          {
+            "name": "v2",
+            "unit": "L",
+            "typical": 9.79
+          }
+        ],
+        "warnings": []
+      },
+      "comparisons": [
+        {
+          "kind": "exposure",
+          "source": "rosario-1998",
+          "location": "Figure 2a (median of 1000 simulated patients)",
+          "note": "Read off the figure: a median peak of about 28 mg/L after 490 mg, so 28 × 480/490 = 27.4 mg/L after 480 mg. Only clearance and intercompartmental clearance vary between patients in this Model, so the median peak is close to the typical patient's.",
+          "explained": "Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L.",
+          "expectedValue": 27.4,
+          "actualValue": 30.0298088718897,
+          "unit": "mg/L",
+          "tolerance": "figure-peak",
+          "measure": "absolute",
+          "difference": 2.6298088718897006,
+          "allowed": 1.5,
+          "rule": null,
+          "check": "peak of 480 mg every 24 h",
+          "expected": "27.4 mg/L",
+          "actual": "30.03 mg/L",
+          "within": false
+        },
+        {
+          "kind": "exposure",
+          "source": "rosario-1998",
+          "location": "Figure 2a (median of 1000 simulated patients)",
+          "note": "Read off the figure at the end of the interval: a median of about 0.3 mg/L.",
+          "explained": null,
+          "expectedValue": 0.3,
+          "actualValue": 0.372345570649555,
+          "unit": "mg/L",
+          "tolerance": "figure-low-trough",
+          "measure": "absolute",
+          "difference": 0.07234557064955499,
+          "allowed": 0.3,
+          "rule": null,
+          "check": "trough of 480 mg every 24 h",
+          "expected": "0.3 mg/L",
+          "actual": "0.3723 mg/L",
+          "within": true
+        },
+        {
+          "kind": "status",
+          "source": "rosario-1998",
+          "location": "Discussion, last two paragraphs",
+          "note": "'Very high peaks and low troughs should be obtained in patients with both normal and impaired renal function (Figure 2 panels a and b)'; the once-daily approach 'should generally achieve satisfactory concentrations'.",
+          "explained": null,
+          "expectedValue": null,
+          "actualValue": null,
+          "unit": null,
+          "tolerance": null,
+          "measure": null,
+          "difference": null,
+          "allowed": null,
+          "rule": null,
+          "check": "480 mg every 24 h",
+          "expected": "in the Dosing Range",
+          "actual": "in the Dosing Range",
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "rosario-crcl-25",
+      "description": "Rosario et al.'s simulated patient, 50 years old, 70 kg, 1.70 m, albumin 40 g/L, with a creatinine clearance of 25 mL/min, dosed by the once-daily nomogram they evaluated (Nicolau et al. 1995: 7 mg/kg, every 48 h at this clearance) (Methods, Dosage guidelines; Figure 2b). Judged against the paper's own targets: a peak above 7 mg/L (Discussion, citing Moore et al. 1987) and a trough below 2 mg/L (Methods). The paper does not give sex; a man is taken, and the serum creatinine 3.5 mg/dL gives 25 mL/min by Cockcroft and Gault: (140 − 50) × 70 / (72 × 3.5). 7 mg/kg is 490 mg; the library's gentamicin grid has 480 mg, so the paper's concentrations are scaled by 480/490. The paper warns that its Model may overestimate clearance below 30 mL/min, and the creatinine is above the population's, so this patient is reported as outside it.",
+      "drug": "gentamicin",
+      "model": "rosario-1998",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.8537818289999995,
+      "patient": {
+        "approach": "a-priori",
+        "covariates": [
+          {
+            "name": "CLCR",
+            "value": 25,
+            "unit": "mL/min"
+          },
+          {
+            "name": "BSA",
+            "value": 1.80970780175325,
+            "unit": "m2"
+          },
+          {
+            "name": "ALB",
+            "value": 40,
+            "unit": "g/L"
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cl",
+            "unit": "L/h",
+            "typical": 1.826
+          },
+          {
+            "name": "v1",
+            "unit": "L",
+            "typical": 14.5906622216809
+          },
+          {
+            "name": "q",
+            "unit": "L/h",
+            "typical": 1.3
+          },
+          {
+            "name": "v2",
+            "unit": "L",
+            "typical": 9.79
+          }
+        ],
+        "warnings": [
+          "serumCreatinine 309.4 umol/L is above the source population's 292 umol/L (range; reported median 71 (26<e2><80><93>258) <c2><b5>mol/L and 74 (38<e2><80><93>292) <c2><b5>mol/L): the Dosing Range is extrapolated."
+        ]
+      },
+      "comparisons": [
+        {
+          "kind": "exposure",
+          "source": "rosario-1998",
+          "location": "Figure 2b (median of 1000 simulated patients)",
+          "note": "Read off the figure: a median peak of about 30 mg/L after 490 mg, so 30 × 480/490 = 29.4 mg/L after 480 mg. Only clearance and intercompartmental clearance vary between patients in this Model, so the median peak is close to the typical patient's.",
+          "explained": "Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L.",
+          "expectedValue": 29.4,
+          "actualValue": 31.9282598725067,
+          "unit": "mg/L",
+          "tolerance": "figure-peak",
+          "measure": "absolute",
+          "difference": 2.528259872506702,
+          "allowed": 1.5,
+          "rule": null,
+          "check": "peak of 480 mg every 48 h",
+          "expected": "29.4 mg/L",
+          "actual": "31.93 mg/L",
+          "within": false
+        },
+        {
+          "kind": "exposure",
+          "source": "rosario-1998",
+          "location": "Figure 2b (median of 1000 simulated patients)",
+          "note": "Read off the figure at the end of the interval: a median of about 0.7 mg/L.",
+          "explained": null,
+          "expectedValue": 0.7,
+          "actualValue": 0.737015227779575,
+          "unit": "mg/L",
+          "tolerance": "figure-low-trough",
+          "measure": "absolute",
+          "difference": 0.037015227779575,
+          "allowed": 0.3,
+          "rule": null,
+          "check": "trough of 480 mg every 48 h",
+          "expected": "0.7 mg/L",
+          "actual": "0.737 mg/L",
+          "within": true
+        },
+        {
+          "kind": "status",
+          "source": "rosario-1998",
+          "location": "Discussion, last two paragraphs",
+          "note": "'Very high peaks and low troughs should be obtained in patients with both normal and impaired renal function (Figure 2 panels a and b)'; the once-daily approach 'should generally achieve satisfactory concentrations'.",
+          "explained": null,
+          "expectedValue": null,
+          "actualValue": null,
+          "unit": null,
+          "tolerance": null,
+          "measure": null,
+          "difference": null,
+          "allowed": null,
+          "rule": null,
+          "check": "480 mg every 48 h",
+          "expected": "in the Dosing Range",
+          "actual": "in the Dosing Range",
+          "within": true
+        }
+      ]
+    },
+    {
+      "id": "matthews-standard-patient",
+      "description": "Matthews et al.'s standard patient: a man of 70 kg, 40 years old, with the serum creatinine at which renal function is 1 (0.086 mmol/L), whose clearance is 4.70 L/h (Table 5), dosed once daily to their target concentration intervention goals: an initial concentration above 10 mg/L and an AUC over 24 h of 70 to 100 mg·h/L (Methods), the library's gentamicin targets. The paper gives no worked dosing example or table; the doses here follow from its standard patient's clearance and its goals, as its Introduction does (an average steady-state concentration of 3 mg/L is an AUC of 72 mg·h/L over 24 h).",
+      "drug": "gentamicin",
+      "model": "matthews-2004",
+      "status": "succeeded",
+      "error": null,
+      "seconds": 0.8981914360000001,
+      "patient": {
+        "approach": "a-priori",
+        "covariates": [
+          {
+            "name": "AGE",
+            "value": 40,
+            "unit": "y"
+          },
+          {
+            "name": "WT",
+            "value": 70,
+            "unit": "kg"
+          },
+          {
+            "name": "SCR",
+            "value": 0.086,
+            "unit": "mmol/L"
+          },
+          {
+            "name": "FEMALE",
+            "value": 0,
+            "unit": null
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cl",
+            "unit": "L/h",
+            "typical": 4.68
+          },
+          {
+            "name": "v1",
+            "unit": "L",
+            "typical": 19.5
+          },
+          {
+            "name": "q",
+            "unit": "L/h",
+            "typical": 1.02
+          },
+          {
+            "name": "v2",
+            "unit": "L",
+            "typical": 11.3
+          }
+        ],
+        "warnings": []
+      },
+      "comparisons": [
+        {
+          "kind": "range",
+          "source": "matthews-2004",
+          "location": "Table 5 (CL 4.70 L/h per 70 kg) and Methods (AUC24 70 to 100 mg·h/L)",
+          "note": "At steady state the daily dose is AUC24 × CL: 70 × 4.70 = 329 mg and 100 × 4.70 = 470 mg every 24 h. Every such dose infused over 0.5 h peaks far above 10 mg/L (V1 19.5 L).",
+          "explained": null,
+          "expectedValue": null,
+          "actualValue": null,
+          "unit": null,
+          "tolerance": "rounded-dose",
+          "measure": "relative",
+          "difference": null,
+          "allowed": 0.02,
+          "rule": "Must hold 360, 400, 440 mg; may also hold none.",
+          "check": "Dosing Range every 24 h",
+          "expected": "from 329 mg to 470 mg",
+          "actual": "360–440 mg",
+          "within": true
+        }
+      ]
+    }
+  ],
+  "versions": {
+    "pkh": "0.0.0",
+    "commit": "fc2dbbf50594",
+    "individualizeDose": "0.1.0",
+    "r": {
+      "version": "4.3.3",
+      "packages": {
+        "pkharness": "0.14.0",
+        "PKNCA": "0.12.1",
+        "jsonlite": "2.0.0",
+        "nlmixr2est": "7.2.1",
+        "rxode2": "5.1.8"
+      }
+    }
+  },
+  "environment": {
+    "os": {
+      "platform": "linux",
+      "release": "6.18.44-fc-v1422",
+      "version": "#1 SMP PREEMPT_DYNAMIC @0"
+    },
+    "machine": {
+      "arch": "x64",
+      "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "cpus": 4,
+      "memoryGiB": 16
+    },
+    "node": "v22.23.5"
+  }
+}
