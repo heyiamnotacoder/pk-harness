@@ -67,7 +67,7 @@ test("every broken reference is listed, not only the first", async () => {
               interval: h(8),
               dose: mg(1000),
               target: "auc24",
-              value: 500,
+              expected: { value: 500, unit: "h*mg/L" },
               tolerance: "unknown",
               ...origin,
             },

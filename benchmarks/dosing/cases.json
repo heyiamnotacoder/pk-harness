@@ -69,7 +69,10 @@
             "unit": "mg"
           },
           "target": "auc24",
-          "value": 512.8,
+          "expected": {
+            "value": 512.8,
+            "unit": "h*mg/L"
+          },
           "tolerance": "rounded-dose",
           "source": "buelga-2005",
           "location": "Discussion: 45 mg/kg/day to attain an AUC of 500 mg·h/L",
@@ -201,7 +204,10 @@
           "source": "purwonugroho-2012",
           "location": "Discussion, last paragraph",
           "note": "'If the patient had complicated infection, the dose of 1 g/12 hours seems to be suitable for the patients with CLCr of 60 mL/min and 80 mL/min.'",
-          "explained": "The paper judged the dose from Figure 6, which shows the fifth dose of 1 g every 12 h from no drug (day 3), not steady state as its caption says: after the fifth 1-h infusion the transcribed Model gives troughs of 19.3, 13.9 and 10.4 mg/L at 60, 80 and 100 mL/min and peaks of 48.4, 43.3 and 39.8 mg/L, matching the figure's troughs of about 19.3, 13.6 and 10.3 mg/L and peaks of about 48, 43.5 and 40 mg/L (figures.R; lines taken as dotted 60, dashed 80 and solid 100 mL/min, as clearance lowers the curve). A Dosing Range is judged at steady state, where the trough at 60 mL/min is about 22.8 mg/L, above 20 mg/L, so the range lies below 1 g."
+          "explained": {
+            "reason": "The paper judged the dose from Figure 6, which shows the fifth dose of 1 g every 12 h from no drug (day 3), not steady state as its caption says: after the fifth 1-h infusion the transcribed Model gives troughs of 19.3, 13.9 and 10.4 mg/L at 60, 80 and 100 mL/min and peaks of 48.4, 43.3 and 39.8 mg/L, matching the figure's troughs of about 19.3, 13.6 and 10.3 mg/L and peaks of about 48, 43.5 and 40 mg/L (figures.R; lines taken as dotted 60, dashed 80 and solid 100 mL/min, as clearance lowers the curve). A Dosing Range is judged at steady state, where the trough at 60 mL/min is about 22.8 mg/L, above 20 mg/L, so the range lies below 1 g.",
+            "placement": "above"
+          }
         }
       ]
     },
@@ -429,12 +435,18 @@
             "unit": "mg"
           },
           "target": "peak",
-          "value": 27.4,
+          "expected": {
+            "value": 27.4,
+            "unit": "mg/L"
+          },
           "tolerance": "figure-peak",
           "source": "rosario-1998",
           "location": "Figure 2a (median of 1000 simulated patients)",
           "note": "Read off the figure: a median peak of about 28 mg/L after 490 mg, so 28 × 480/490 = 27.4 mg/L after 480 mg. Only clearance and intercompartmental clearance vary between patients in this Model, so the median peak is close to the typical patient's.",
-          "explained": "Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L."
+          "explained": {
+            "reason": "Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L.",
+            "value": 30.0
+          }
         },
         {
           "kind": "exposure",
@@ -447,7 +459,10 @@
             "unit": "mg"
           },
           "target": "trough",
-          "value": 0.3,
+          "expected": {
+            "value": 0.3,
+            "unit": "mg/L"
+          },
           "tolerance": "figure-low-trough",
           "source": "rosario-1998",
           "location": "Figure 2a (median of 1000 simulated patients)",
@@ -554,12 +569,18 @@
             "unit": "mg"
           },
           "target": "peak",
-          "value": 29.4,
+          "expected": {
+            "value": 29.4,
+            "unit": "mg/L"
+          },
           "tolerance": "figure-peak",
           "source": "rosario-1998",
           "location": "Figure 2b (median of 1000 simulated patients)",
           "note": "Read off the figure: a median peak of about 30 mg/L after 490 mg, so 30 × 480/490 = 29.4 mg/L after 480 mg. Only clearance and intercompartmental clearance vary between patients in this Model, so the median peak is close to the typical patient's.",
-          "explained": "Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L."
+          "explained": {
+            "reason": "Rosario et al. do not state the infusion time they simulated, and the figure's median peaks match 1-h infusions: at steady state the transcribed Model peaks at 27.2 mg/L after 480 mg over 1 h at 105 mL/min and 30.4 mg/L at 25 mL/min, against the figure's 27.4 and 29.4 mg/L scaled to 480 mg (figures.R). The library's gentamicin rule infuses over 30 minutes, which raises the peaks to about 30.0 and 31.9 mg/L.",
+            "value": 31.9
+          }
         },
         {
           "kind": "exposure",
@@ -572,7 +593,10 @@
             "unit": "mg"
           },
           "target": "trough",
-          "value": 0.7,
+          "expected": {
+            "value": 0.7,
+            "unit": "mg/L"
+          },
           "tolerance": "figure-low-trough",
           "source": "rosario-1998",
           "location": "Figure 2b (median of 1000 simulated patients)",

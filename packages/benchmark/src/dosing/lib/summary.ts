@@ -101,7 +101,8 @@ function caseSection(result: DosingCaseResult): string[] {
 /** Within, or not, and whether the case expected that. */
 function withinWords(c: Comparison): string {
   if (c.explained === null) return c.within ? "yes" : "**no**";
-  return agrees(c) ? "no, explained" : "**yes, though a difference is explained**";
+  if (agrees(c)) return "no, explained";
+  return c.within ? "**yes, though a difference is explained**" : "**no, and not as explained**";
 }
 
 function notes(comparisons: readonly Comparison[]): string[] {
@@ -109,7 +110,9 @@ function notes(comparisons: readonly Comparison[]): string[] {
     const text = [
       c.rule,
       c.note,
-      c.explained === null ? null : `Explained difference: ${c.explained}`,
+      c.explained === null
+        ? null
+        : `Explained difference: ${c.explained.reason} pk-harness should give ${c.explained.expected}${c.explained.holds ? ", and does." : ", and does not."}`,
     ]
       .filter((t) => t !== null)
       .join(" ");

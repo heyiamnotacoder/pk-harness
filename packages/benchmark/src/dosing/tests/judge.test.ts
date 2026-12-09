@@ -15,6 +15,7 @@ import {
 
 const mg = (value: number) => ({ value, unit: "mg" });
 const h = (value: number) => ({ value, unit: "h" });
+const auc = (value: number) => ({ value, unit: "h*mg/L" });
 
 /** A dose with its AUC, judged against 400–600 mg·h/L. */
 const dose = (value: number, auc: number) => ({
@@ -23,7 +24,7 @@ const dose = (value: number, auc: number) => ({
     {
       target: "auc24",
       value: auc,
-      unit: "mg*h/L",
+      unit: "h*mg/L",
       status: auc < 400 ? ("below" as const) : auc > 600 ? ("above" as const) : ("met" as const),
     },
   ],
@@ -48,7 +49,7 @@ function judge(...checks: DosingCheck[]) {
   const c: DosingCase = {
     id: "case",
     description: "",
-    input: { drug: "vancomycin", models: ["paper-2005"] },
+    input: { drug: "vancomycin", models: ["paper-2005"] as [string] },
     checks,
   };
   return judgeCase(c, tolerances, result, grid);
@@ -63,7 +64,7 @@ test("an exposure is read from the dose it names and judged by its tolerance", (
       interval: h(12),
       dose: mg(1250),
       target: "auc24",
-      value: 495,
+      expected: auc(495),
       tolerance: "two-percent",
       ...origin,
     },
@@ -72,7 +73,7 @@ test("an exposure is read from the dose it names and judged by its tolerance", (
       interval: h(12),
       dose: mg(1250),
       target: "auc24",
-      value: 480,
+      expected: auc(480),
       tolerance: "two-percent",
       ...origin,
     },
@@ -81,7 +82,7 @@ test("an exposure is read from the dose it names and judged by its tolerance", (
       interval: h(24),
       dose: mg(1500),
       target: "auc24",
-      value: 300.5,
+      expected: auc(300.5),
       tolerance: "one-mg-per-l",
       ...origin,
     },
@@ -90,7 +91,7 @@ test("an exposure is read from the dose it names and judged by its tolerance", (
     check: "auc24 of 1250 mg every 12 h",
     expectedValue: 495,
     actualValue: 500,
-    unit: "mg*h/L",
+    unit: "h*mg/L",
     measure: "relative",
     within: true,
   });
@@ -106,7 +107,7 @@ test("an exposure the output does not report is not within, and says why", () =>
     interval: h(12),
     dose: mg(2000),
     target: "auc24",
-    value: 800,
+    expected: auc(800),
     tolerance: "two-percent",
     ...origin,
   });
@@ -185,42 +186,112 @@ test("a range without an upper limit runs to the grid's largest dose, and an emp
   });
 });
 
-test("a difference the case explains agrees when outside its tolerance, and is flagged once within", () => {
-  const explained = "The paper's figure shows the fifth dose, not steady state.";
-  const [outside, within] = judge(
+test("an exposure in another unit than the Tool's is not judged, and says the Tool's unit", () => {
+  const [other] = judge({
+    kind: "exposure",
+    interval: h(12),
+    dose: mg(1250),
+    target: "auc24",
+    expected: { value: 500, unit: "mg*h/L" },
+    tolerance: "two-percent",
+    ...origin,
+  });
+  expect(other).toMatchObject({ actual: null, within: false });
+  expect(other?.note).toMatch(/in h\*mg\/L/);
+  expect(other && agrees(other)).toBe(false);
+});
+
+test("a dose between the Dosing Range's doses but not one of them is not judged, and says so", () => {
+  const [between] = judge({
+    kind: "status",
+    interval: h(12),
+    dose: mg(1100),
+    expected: "in-range",
+    ...origin,
+  });
+  expect(between).toMatchObject({ actual: null });
+  expect(between?.note).toMatch(/between the Dosing Range's doses/);
+});
+
+test("an explained difference agrees only when pk-harness gives what the explanation says", () => {
+  const reason = "The paper's figure shows the fifth dose, not steady state.";
+  const [explained, wrongValue, stale, placed, misplaced] = judge(
     {
       kind: "exposure",
       interval: h(12),
       dose: mg(1250),
       target: "auc24",
-      value: 450,
+      expected: auc(450),
       tolerance: "two-percent",
-      explained,
+      explained: { reason, value: 498 },
+      ...origin,
+    },
+    {
+      kind: "exposure",
+      interval: h(12),
+      dose: mg(1250),
+      target: "auc24",
+      expected: auc(450),
+      tolerance: "two-percent",
+      explained: { reason, value: 600 },
+      ...origin,
+    },
+    {
+      kind: "exposure",
+      interval: h(12),
+      dose: mg(1250),
+      target: "auc24",
+      expected: auc(500),
+      tolerance: "two-percent",
+      explained: { reason, value: 500 },
       ...origin,
     },
     {
       kind: "status",
       interval: h(12),
-      dose: mg(1000),
+      dose: mg(1750),
       expected: "in-range",
-      explained,
+      explained: { reason, placement: "above" },
+      ...origin,
+    },
+    {
+      kind: "status",
+      interval: h(12),
+      dose: mg(750),
+      expected: "in-range",
+      explained: { reason, placement: "above" },
       ...origin,
     },
   );
-  expect(outside).toMatchObject({ within: false, explained });
-  expect(outside && agrees(outside)).toBe(true);
-  // Within after all: the explanation is stale, so the check no longer agrees.
-  expect(within).toMatchObject({ within: true, explained });
-  expect(within && agrees(within)).toBe(false);
-  // Nothing to judge never agrees, explained or not.
+  expect(explained).toMatchObject({
+    within: false,
+    explained: { reason, expected: "498 h*mg/L", holds: true },
+  });
+  expect(explained && agrees(explained)).toBe(true);
+  // Outside the paper's tolerance, but not where the explanation says.
+  expect(wrongValue).toMatchObject({ within: false, explained: { holds: false } });
+  expect(wrongValue && agrees(wrongValue)).toBe(false);
+  // Within the paper's tolerance after all: the explanation is stale.
+  expect(stale).toMatchObject({ within: true });
+  expect(stale && agrees(stale)).toBe(false);
+  expect(placed).toMatchObject({
+    within: false,
+    explained: { expected: "above the Dosing Range", holds: true },
+  });
+  expect(placed && agrees(placed)).toBe(true);
+  // Below rather than above: outside the paper, and the explanation does not hold.
+  expect(misplaced && agrees(misplaced)).toBe(false);
+});
+
+test("nothing to judge never agrees, explained or not", () => {
   const [unread] = judge({
     kind: "exposure",
     interval: h(12),
     dose: mg(2000),
     target: "auc24",
-    value: 800,
+    expected: auc(800),
     tolerance: "two-percent",
-    explained,
+    explained: { reason: "Why.", value: 900 },
     ...origin,
   });
   expect(unread && agrees(unread)).toBe(false);

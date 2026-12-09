@@ -10,6 +10,7 @@ export {
   type DosingCheck,
   type DosingQuantity,
   type DosingTolerance,
+  type Placement,
 } from "./lib/cases.ts";
 export {
   agrees,
@@ -17,6 +18,7 @@ export {
   MEASURES,
   type Comparison,
   type DoseGrid,
+  type Explained,
   type DosingResult,
   type Measure,
 } from "./lib/judge.ts";

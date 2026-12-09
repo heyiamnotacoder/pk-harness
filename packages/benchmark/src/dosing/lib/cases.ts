@@ -12,6 +12,10 @@ const kebab = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use a kebab-case n
 
 const quantity = z.object({ value: z.number().positive(), unit: z.string().min(1) }).strict();
 
+/** Where a dose lies against a Dosing Range. */
+export const PLACEMENTS = ["in-range", "below", "above"] as const;
+export type Placement = (typeof PLACEMENTS)[number];
+
 /** What every check records of its origin. */
 const origin = {
   /** A key of `sources`. */
@@ -20,16 +24,13 @@ const origin = {
   location: z.string().min(1),
   /** How the expected value follows from the paper, when it is not printed there as is. */
   note: z.string().min(1).optional(),
-  /**
-   * Why pk-harness is expected to differ from the paper here, with the
-   * evidence: such a check agrees only while it is outside its tolerance, so
-   * an explanation that no longer holds is caught.
-   */
-  explained: z.string().min(1).optional(),
 };
 
+/** Why pk-harness is expected to differ from the paper here, with the evidence. */
+const reason = z.string().min(1);
+
 const check = z.discriminatedUnion("kind", [
-  /** The exposure of one dose for one target, in the target's unit. */
+  /** The exposure of one dose for one target. */
   z
     .object({
       kind: z.literal("exposure"),
@@ -37,10 +38,17 @@ const check = z.discriminatedUnion("kind", [
       dose: quantity,
       /** A target's name in the case's input (or the drug's targets). */
       target: z.string().min(1),
-      value: z.number(),
+      /** In the unit the Tool reports the target's exposure in, such as h*mg/L or mg/L. */
+      expected: quantity,
       /** A key of `tolerances`. */
       tolerance: z.string().min(1),
       ...origin,
+      /**
+       * A difference the case explains: the exposure pk-harness should give
+       * instead, judged by the same tolerance. The check then agrees only
+       * when pk-harness is outside the paper's tolerance and within this.
+       */
+      explained: z.object({ reason, value: z.number().positive() }).strict().optional(),
     })
     .strict(),
   /** Whether a dose is in the interval's Dosing Range, or below or above it. */
@@ -49,8 +57,13 @@ const check = z.discriminatedUnion("kind", [
       kind: z.literal("status"),
       interval: quantity,
       dose: quantity,
-      expected: z.enum(["in-range", "below", "above"]),
+      expected: z.enum(PLACEMENTS),
       ...origin,
+      /** A difference the case explains: where pk-harness should place the dose instead. */
+      explained: z
+        .object({ reason, placement: z.enum(PLACEMENTS) })
+        .strict()
+        .optional(),
     })
     .strict(),
   /**
@@ -73,12 +86,12 @@ const check = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
-const reason = z.string().min(1).describe("Why the tolerance is this wide.");
+const why = z.string().min(1).describe("Why the tolerance is this wide.");
 
 /** How far a value may be from the paper's, and why. */
 const tolerance = z.union([
-  z.object({ relative: z.number().positive(), reason }).strict(),
-  z.object({ absolute: z.number().positive(), reason }).strict(),
+  z.object({ relative: z.number().positive(), reason: why }).strict(),
+  z.object({ absolute: z.number().positive(), reason: why }).strict(),
 ]);
 
 const validationCase = z
@@ -86,7 +99,11 @@ const validationCase = z
     id: kebab,
     description: z.string().min(1),
     /** The individualize-dose input, as the Tool takes it; the Tool checks the rest. */
-    input: z.looseObject({ drug: z.string().min(1), models: z.array(z.string().min(1)).min(1) }),
+    input: z.looseObject({
+      drug: z.string().min(1),
+      /** One Published Model: a case judges one Model's Dosing Ranges. */
+      models: z.tuple([z.string().min(1)]),
+    }),
     checks: z.array(check).min(1),
   })
   .strict();

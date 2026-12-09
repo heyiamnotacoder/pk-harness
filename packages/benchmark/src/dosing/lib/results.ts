@@ -25,7 +25,7 @@ const comparison = z.object({
   allowed: z.number().nullable(),
   rule: z.string().nullable(),
   within: z.boolean(),
-  explained: z.string().nullable(),
+  explained: z.object({ reason: z.string(), expected: z.string(), holds: z.boolean() }).nullable(),
   source: z.string(),
   location: z.string(),
   note: z.string().nullable(),

@@ -3,7 +3,14 @@
 // Range, and a Dosing Range set against the limits the paper's numbers imply
 // on the drug's dose grid. Placing doses and measuring differences is
 // benchmark bookkeeping; every exposure and judgement comes from the Tool.
-import type { DosingCase, DosingCheck, DosingCases, DosingQuantity } from "./cases.ts";
+import type {
+  DosingCase,
+  DosingCheck,
+  DosingCases,
+  DosingQuantity,
+  DosingTolerance,
+  Placement,
+} from "./cases.ts";
 
 /** What the judgement reads of one Published Model's result; IndividualizeDoseOutput's models have this shape. */
 export interface DosingResult {
@@ -59,12 +66,20 @@ export interface Comparison {
   /** For a range: which grid doses it must hold and may hold. */
   readonly rule: string | null;
   readonly within: boolean;
-  /** Why pk-harness is expected to differ from the paper here; null when it is not. */
-  readonly explained: string | null;
+  /** A difference the case explains: why, what pk-harness should give instead, and whether it does. */
+  readonly explained: Explained | null;
   readonly source: string;
   readonly location: string;
   /** How the expected value follows from the paper, or why nothing could be judged. */
   readonly note: string | null;
+}
+
+export interface Explained {
+  readonly reason: string;
+  /** What pk-harness should give instead, in words. */
+  readonly expected: string;
+  /** Whether it does: within the check's tolerance of that value, or that placement. */
+  readonly holds: boolean;
 }
 
 export function judgeCase(
@@ -94,7 +109,7 @@ function judge(
     source: check.source,
     location: check.location,
     note: check.note ?? null,
-    explained: check.explained ?? null,
+    explained: null,
     expectedValue: null,
     actualValue: null,
     unit: null,
@@ -117,15 +132,12 @@ function judge(
   switch (check.kind) {
     case "exposure": {
       const label = `${check.target} of ${show(check.dose)} ${every(check.interval)}`;
+      const paper = show(check.expected);
       const tolerance = tolerances[check.tolerance];
-      if (tolerance === undefined)
-        return unjudged(label, String(check.value), "Unknown tolerance.");
-      const expected = { expectedValue: check.value, tolerance: check.tolerance };
+      if (tolerance === undefined) return unjudged(label, paper, "Unknown tolerance.");
+      const expected = { expectedValue: check.expected.value, tolerance: check.tolerance };
       if (interval === undefined)
-        return {
-          ...unjudged(label, String(check.value), "The output has no such interval."),
-          ...expected,
-        };
+        return { ...unjudged(label, paper, "The output has no such interval."), ...expected };
       const reported = [...interval.range, interval.nearest?.below, interval.nearest?.above].find(
         (d) => d != null && same(d.dose, check.dose),
       );
@@ -135,29 +147,46 @@ function judge(
           reported === undefined
             ? "The dose is neither in the Dosing Range nor one of the nearest doses, so its exposure is not reported."
             : `The output gives no exposure for the target ${check.target}.`;
-        return { ...unjudged(label, String(check.value), why), ...expected };
+        return { ...unjudged(label, paper, why), ...expected };
       }
-      const unit = exposure.unit;
-      const measure: Measure = "relative" in tolerance ? "relative" : "absolute";
-      const allowed = "relative" in tolerance ? tolerance.relative : tolerance.absolute;
-      const difference =
-        measure === "relative"
-          ? (exposure.value - check.value) / check.value
-          : exposure.value - check.value;
-      const withUnit = (x: number) => (unit === null ? String(x) : `${String(x)} ${unit}`);
+      if (exposure.unit !== check.expected.unit)
+        return {
+          ...unjudged(
+            label,
+            paper,
+            `The Tool reports ${check.target} in ${String(exposure.unit)}: give the expected value in ${String(exposure.unit)}.`,
+          ),
+          ...expected,
+        };
+      const { measure, allowed, difference } = measured(
+        tolerance,
+        exposure.value,
+        check.expected.value,
+      );
+      const explained =
+        check.explained === undefined
+          ? null
+          : {
+              reason: check.explained.reason,
+              expected: show({ value: check.explained.value, unit: exposure.unit }),
+              holds:
+                Math.abs(measured(tolerance, exposure.value, check.explained.value).difference) <=
+                allowed,
+            };
       return {
         ...base,
         check: label,
-        expected: withUnit(check.value),
-        actual: withUnit(Number(exposure.value.toPrecision(4))),
-        expectedValue: check.value,
+        expected: paper,
+        actual: show({ value: Number(exposure.value.toPrecision(4)), unit: exposure.unit }),
+        expectedValue: check.expected.value,
         actualValue: exposure.value,
-        unit,
+        unit: exposure.unit,
         tolerance: check.tolerance,
         measure,
         difference,
         allowed,
         within: Math.abs(difference) <= allowed,
+        explained,
       };
     }
     case "status": {
@@ -166,14 +195,21 @@ function judge(
       if (interval === undefined)
         return unjudged(label, expected, "The output has no such interval.");
       const placed = place(check.dose, interval);
-      if (placed === null)
-        return unjudged(label, expected, "The output does not say where this dose lies.");
+      if (typeof placed === "object") return unjudged(label, expected, placed.unplaced);
       return {
         ...base,
         check: label,
         expected,
         actual: words(placed),
         within: placed === check.expected,
+        explained:
+          check.explained === undefined
+            ? null
+            : {
+                reason: check.explained.reason,
+                expected: words(check.explained.placement),
+                holds: placed === check.explained.placement,
+              },
       };
     }
     case "range": {
@@ -237,12 +273,24 @@ function judge(
 
 /**
  * Whether a check agrees with its paper: within its tolerance, or, when the
- * case explains why pk-harness differs, outside it. A check with nothing to
- * judge never agrees.
+ * case explains why pk-harness differs, outside it and giving what the
+ * explanation says instead. A check with nothing to judge never agrees.
  */
 export function agrees(comparison: Comparison): boolean {
   if (comparison.actual === null) return false;
-  return comparison.explained === null ? comparison.within : !comparison.within;
+  const { explained, within } = comparison;
+  return explained === null ? within : !within && explained.holds;
+}
+
+/** `actual` against `expected` in the tolerance's measure. */
+function measured(tolerance: DosingTolerance, actual: number, expected: number) {
+  return "relative" in tolerance
+    ? {
+        measure: "relative" as const,
+        allowed: tolerance.relative,
+        difference: (actual - expected) / expected,
+      }
+    : { measure: "absolute" as const, allowed: tolerance.absolute, difference: actual - expected };
 }
 
 /** Every dose on the grid, smallest first. */
@@ -255,38 +303,38 @@ function gridDoses(grid: DoseGrid): number[] {
   }
 }
 
-/** Where a dose lies against the interval's Dosing Range, or its nearest doses when it is empty. */
+/**
+ * Where a dose lies against the interval's Dosing Range, or its nearest doses
+ * when it is empty; why it cannot be placed otherwise.
+ */
 function place(
   dose: DosingQuantity,
   interval: DosingResult["intervals"][number],
-): "in-range" | "below" | "above" | null {
-  const comparable = (d: ReportedDose | null | undefined) => d != null && d.dose.unit === dose.unit;
+): Placement | { readonly unplaced: string } {
+  const comparable = (d: ReportedDose | null | undefined): d is ReportedDose =>
+    d != null && d.dose.unit === dose.unit;
   const { range, nearest } = interval;
   if (range.some((d) => same(d.dose, dose))) return "in-range";
   const first = range[0];
   const last = range.at(-1);
   if (first !== undefined && last !== undefined) {
-    if (!comparable(first) || !comparable(last)) return null;
+    if (!comparable(first) || !comparable(last))
+      return { unplaced: `The Dosing Range's doses are not in ${dose.unit}.` };
     if (dose.value < first.dose.value) return "below";
     if (dose.value > last.dose.value) return "above";
-    return null;
+    return {
+      unplaced:
+        "The dose lies between the Dosing Range's doses but is not one of them: off the dose grid, or in a gap of the range.",
+    };
   }
-  if (
-    comparable(nearest?.below) &&
-    nearest?.below != null &&
-    dose.value <= nearest.below.dose.value
-  )
-    return "below";
-  if (
-    comparable(nearest?.above) &&
-    nearest?.above != null &&
-    dose.value >= nearest.above.dose.value
-  )
-    return "above";
-  return null;
+  const below = nearest?.below;
+  const above = nearest?.above;
+  if (comparable(below) && dose.value <= below.dose.value) return "below";
+  if (comparable(above) && dose.value >= above.dose.value) return "above";
+  return { unplaced: "The Dosing Range is empty and the dose lies between its nearest doses." };
 }
 
-function words(status: "in-range" | "below" | "above"): string {
+function words(status: Placement): string {
   switch (status) {
     case "in-range":
       return "in the Dosing Range";
