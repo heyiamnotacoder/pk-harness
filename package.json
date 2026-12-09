@@ -19,7 +19,8 @@
     "lint:licenses": "node scripts/check-licenses.ts",
     "benchmark:agent": "node --conditions=@pkh/source packages/benchmark/src/main.ts agent",
     "benchmark:response-time": "node --conditions=@pkh/source packages/benchmark/src/main.ts response-time",
-    "benchmark:poppk": "node --conditions=@pkh/source packages/benchmark/src/main.ts poppk"
+    "benchmark:poppk": "node --conditions=@pkh/source packages/benchmark/src/main.ts poppk",
+    "benchmark:dosing": "node --conditions=@pkh/source packages/benchmark/src/main.ts dosing"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
