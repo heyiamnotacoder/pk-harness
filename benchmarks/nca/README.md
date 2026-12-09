@@ -11,7 +11,7 @@ pnpm benchmark:nca                            # every case, a few seconds
 pnpm benchmark:nca --cases theophylline-log   # some cases
 ```
 
-Each run adds `results/<start>-<platform>-<arch>.json` (every subject's comparisons, the case file's version, sources and tolerance, the pk-harness, nca Tool, R and R package versions, the commit, and the machine) and rewrites `results/summary.md` from it. The command exits 1 when an NCA fails or a value is outside the tolerance. `packages/benchmark/tests/nca.test.ts` runs every case in `pnpm check`.
+Each run adds `results/<start>-<platform>-<arch>.json` (every subject's comparisons, the case file's version, sources and tolerance, the pk-harness, nca Tool, R and R package versions, the commit, and the machine) and rewrites `results/summary.md` from it. The command exits 1 when an NCA fails, a case compares nothing, or a value is outside the tolerance. `--cases` needs `--out`, so the newest file in `results/` is always a run of every case. `packages/benchmark/tests/nca.test.ts` runs every case in `pnpm check`.
 
 ## The cases
 
@@ -24,8 +24,8 @@ Each run adds `results/<start>-<platform>-<arch>.json` (every subject's comparis
 | `indomethacin-iv-infusion-linear`, `-log` | the same | IV infusion of 0.25 h; linear, or linear-up/log-down | WinNonlin 6.4 (`../reference/winnonlin-indomethacin-infusion-*.csv`) |
 | `blq-all-zero` | NonCompart's BLQ fixture, one subject, 100 mg oral (`../datasets/blq-extravascular.csv`) | Extravascular, linear, BLQ rule `all-zero` | NonCompart's closed form (`../reference/noncompart-blq-extravascular-linear.csv`) |
 
-These are every published single-dose reference `../reference/README.md` lists: NonCompart, the source of the WinNonlin tables, ships none at steady state, so steady-state NCA is validated against closed forms and hand sums in core's tests only. Per subject, Cmax, Tmax and the points λz was fitted on (their number and first and last times) must be equal; adjusted R², λz, half-life, AUClast, AUCinf, AUC %extrapolated, CL and Vz must be within one part in a million.
+These are every published single-dose reference `../reference/README.md` lists: NonCompart, the source of the WinNonlin tables, ships none at steady state, so steady-state NCA is validated against closed forms and hand sums in core's tests only. None of these Datasets but the last has BLQ records, so only it names a BLQ rule. Per subject, Cmax, Tmax and the points λz was fitted on (their number and first and last times) must be equal; adjusted R², λz, half-life, AUClast, AUCinf, AUC %extrapolated, CL and Vz must be within one part in a million.
 
 ## Results
 
-See `results/summary.md` for the numbers of the latest run. On 2026-12-09 every value of every subject was equal or within 1e−6; the largest relative difference was below 1e−8.
+See `results/summary.md` for the numbers of the latest run, and `../VALIDATION.md` for it beside the other arms.

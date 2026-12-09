@@ -2,9 +2,10 @@
 // public or simulated Dataset analysed with the nca Tool as another program
 // analysed it, and that program's published per-subject results, with one
 // relative tolerance and its reason.
-import { access, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
+import { missingColumns } from "./compare.ts";
 
 const kebab = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use a kebab-case name.");
 
@@ -21,8 +22,10 @@ const ncaCase = z
         route: z.string().optional(),
       })
       .strict(),
-    /** The nca input, as the Tool takes it; the Tool checks it. */
-    nca: z.record(z.string(), z.unknown()),
+    /** The nca input, as the Tool takes it; the Tool checks it. Single dose only: no reference has steady-state results. */
+    nca: z.record(z.string(), z.unknown()).refine((input) => !Object.hasOwn(input, "tau"), {
+      error: "No reference has steady-state results: leave out tau.",
+    }),
     reference: z
       .object({
         /** A table with a Subject column, relative to the case file. */
@@ -105,15 +108,17 @@ export async function loadNcaCases(file: string): Promise<NcaCases> {
     if (!Object.hasOwn(parsed.data.sources, c.reference.source)) {
       problems.push(`${c.id}: unknown source "${c.reference.source}".`);
     }
-    for (const [what, f] of [
-      ["Dataset", c.dataset.file],
-      ["reference", c.reference.file],
-    ] as const) {
-      try {
-        await access(f);
-      } catch {
-        problems.push(`${c.id}: the ${what} file ${f} does not exist.`);
+    const header = await firstLine(c.reference.file);
+    if (header === null) {
+      problems.push(`${c.id}: the reference file ${c.reference.file} does not exist.`);
+    } else {
+      const missing = missingColumns(header.split(","));
+      if (missing.length > 0) {
+        problems.push(`${c.id}: the reference table has no column for ${missing.join(", ")}.`);
       }
+    }
+    if ((await firstLine(c.dataset.file)) === null) {
+      problems.push(`${c.id}: the Dataset file ${c.dataset.file} does not exist.`);
     }
   }
   if (problems.length > 0) throw new NcaCasesError(path, problems);
@@ -124,4 +129,13 @@ export async function loadNcaCases(file: string): Promise<NcaCases> {
     tolerance: parsed.data.tolerance,
     cases,
   };
+}
+
+/** A file's first line; null when it cannot be read. */
+async function firstLine(file: string): Promise<string | null> {
+  try {
+    return (await readFile(file, "utf8")).split(/\r?\n/, 1)[0] ?? "";
+  } catch {
+    return null;
+  }
 }

@@ -92,9 +92,11 @@ export interface NcaComparison {
 }
 
 /**
- * Compares every reference row's subject with the Tool's. `referenceDose` is
- * the dose the reference computed CL and Vz for; null when it used each
- * subject's own dose.
+ * Compares every reference row's subject with the Tool's, parameter by
+ * parameter, and fails each subject the Tool reported that the reference has
+ * not (parameter "Subject"). `referenceDose` is the dose the reference
+ * computed CL and Vz for; null when it used each subject's own dose. A value
+ * neither reports (λz not estimable, say) agrees.
  */
 export function compareNca(
   subjects: readonly NcaSubject[],
@@ -104,12 +106,27 @@ export function compareNca(
   tolerance: NcaTolerance,
 ): NcaComparison[] {
   const byId = new Map(subjects.map((s) => [s.id, s]));
-  return reference.flatMap((row) => {
+  const referenced = new Set(reference.map((row) => row.Subject));
+  const extra = subjects
+    .filter((s) => !referenced.has(s.id))
+    .map((s): NcaComparison => ({
+      subject: s.id,
+      parameter: "Subject",
+      column: "Subject",
+      reference: null,
+      actual: s.id,
+      difference: null,
+      exact: true,
+      within: false,
+    }));
+  const compared = reference.flatMap((row) => {
     const id = row.Subject ?? Number.NaN;
     const s = byId.get(id);
     return NCA_PARAMETERS.map((p): NcaComparison => {
-      const column = p.columns.find((c) => Object.hasOwn(row, c)) ?? p.columns[0] ?? p.name;
-      const expected = row[column] ?? null;
+      // loadNcaCases checked the table has one of the parameter's columns.
+      const column = p.columns.find((c) => Object.hasOwn(row, c)) ?? p.name;
+      const cell = row[column];
+      const expected = cell === undefined || Number.isNaN(cell) ? null : cell;
       const value = s === undefined ? null : p.value(s);
       const dose = doses.get(id);
       const actual =
@@ -119,13 +136,17 @@ export function compareNca(
             ? null
             : (value * referenceDose) / dose;
       const difference =
-        actual === null || expected === null || !Number.isFinite(expected)
+        actual === null || expected === null
           ? null
           : expected === 0
             ? Math.abs(actual)
             : Math.abs(actual - expected) / Math.abs(expected);
       const within =
-        difference !== null && (p.exact ? actual === expected : difference <= tolerance.relative);
+        difference === null
+          ? actual === null && expected === null && s !== undefined
+          : p.exact
+            ? actual === expected
+            : difference <= tolerance.relative;
       return {
         subject: id,
         parameter: p.name,
@@ -138,6 +159,16 @@ export function compareNca(
       };
     });
   });
+  return [...compared, ...extra];
+}
+
+/** The parameters a reference table has no column for (and "Subject" when it has none), by name. */
+export function missingColumns(columns: readonly string[]): string[] {
+  const have = new Set(columns);
+  return [
+    ...(have.has("Subject") ? [] : ["Subject"]),
+    ...NCA_PARAMETERS.filter((p) => !p.columns.some((c) => have.has(c))).map((p) => p.name),
+  ];
 }
 
 /** A comma-separated table of numbers with a header row, as the reference files are. */

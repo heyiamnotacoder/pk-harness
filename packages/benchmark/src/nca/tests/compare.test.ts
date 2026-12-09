@@ -66,6 +66,21 @@ describe("compareNca", () => {
     expect(comparisons.find((c) => c.parameter === "AUClast")?.difference).toBeCloseTo(5e-7, 12);
   });
 
+  test("a subject only the Tool reports fails; a value neither reports agrees", () => {
+    const comparisons = compareNca(
+      [subject(1, { lambdaZ: null }), subject(2)],
+      parseTable(
+        "Subject,Cmax,Tmax,No_points_lambda_z,Lambda_z_lower,Lambda_z_upper,Rsq_adjusted,Lambda_z,HL_Lambda_z,AUClast,AUCINF_obs,AUC_.Extrap_obs,Cl_F_obs,Vz_F_obs\n1,12,2,3,4,24,1,,8,97,120,19.2,0.8,9.6",
+      ),
+      new Map(),
+      null,
+      TOLERANCE,
+    );
+    expect(comparisons.filter((c) => !c.within).map((c) => [c.subject, c.parameter])).toEqual([
+      [2, "Subject"],
+    ]);
+  });
+
   test("a subject the Tool did not report fails every parameter", () => {
     const comparisons = compareNca([], table, new Map(), null, TOLERANCE);
     expect(comparisons).toHaveLength(13);

@@ -57,28 +57,35 @@ export async function runNcaValidation(options: NcaOptions): Promise<NcaValidate
       reference: relative(options.root, c.reference.file),
       source: c.reference.source,
     };
-    const failed = (run: RunRecord, what: string, seconds: number | null): NcaCaseResult => ({
+    const failed = (error: string, seconds: number | null): NcaCaseResult => ({
       ...base,
       status: "failed",
-      error: `${what} failed: ${run.error?.message ?? run.summary}`,
+      error,
       seconds,
       summary: null,
       comparisons: [],
     });
+    const why = (run: RunRecord) => run.error?.message ?? run.summary;
 
     const project = await initProject(await mkdtemp(join(options.workspace, `${c.id}-`)));
     const imported = await options.runner.run(project, "import-dataset", { ...c.dataset });
-    if (imported.status !== "succeeded") return failed(imported, "Importing the Dataset", null);
+    if (imported.status !== "succeeded") {
+      return failed(`Importing the Dataset failed: ${why(imported)}`, null);
+    }
 
     const started = now();
     const run = await options.runner.run(project, "nca", c.nca);
     const seconds = (now() - started) / 1000;
-    if (run.status !== "succeeded") return failed(run, "The NCA", seconds);
+    if (run.status !== "succeeded") return failed(`The NCA failed: ${why(run)}`, seconds);
     r = run.versions.r;
     // The Runner checked the output against nca's output schema.
     const output = run.output as NcaOutput;
     if (output.regimen !== "single-dose") {
-      return failed(run, "Comparing steady-state NCA (no reference has it)", seconds);
+      // loadNcaCases refuses tau, so only a Dataset with several doses per subject gets here.
+      return failed(
+        "The NCA was at steady state, and no reference has steady-state results.",
+        seconds,
+      );
     }
     const reference = parseTable(await readFile(c.reference.file, "utf8"));
     const doses = dosesOf(parseTable(await readFile(c.dataset.file, "utf8")));

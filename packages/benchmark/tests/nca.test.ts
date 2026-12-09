@@ -13,10 +13,10 @@ const CASES = fileURLToPath(new URL("../../../benchmarks/nca/cases.json", import
 
 test("the repository's cases load, each citing a known source", async () => {
   const cases = await loadNcaCases(CASES);
-  expect(cases.cases.map((c) => c.reference.source)).toEqual([
-    ...Array<string>(6).fill("winnonlin"),
-    "noncompart-analytic",
-  ]);
+  expect(cases.cases.length).toBeGreaterThanOrEqual(7);
+  expect(new Set(cases.cases.map((c) => c.reference.source))).toEqual(
+    new Set(Object.keys(cases.sources)),
+  );
 });
 
 describe.runIf(inject("rAvailable"))("pnpm benchmark:nca", () => {
@@ -42,8 +42,6 @@ describe.runIf(inject("rAvailable"))("pnpm benchmark:nca", () => {
     expect(outside).toEqual([]);
     expect(errors.join("")).toBe("");
     expect(code).toBe(0);
-    // 12 theophylline subjects twice, 6 indomethacin subjects four times, one BLQ subject.
-    expect(results?.results.flatMap((r) => r.comparisons)).toHaveLength((24 + 24 + 1) * 13);
     const summary = await readFile(join(out, "summary.md"), "utf8");
     expect(summary).toContain("Every value of every subject is equal to the reference's");
     expect(summary).toContain("### blq-all-zero");

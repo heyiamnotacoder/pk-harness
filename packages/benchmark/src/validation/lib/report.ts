@@ -95,7 +95,8 @@ function ncaArm(results: NcaResults | null): Arm {
   const comparisons = results.results.flatMap((r) => r.comparisons);
   const within = comparisons.filter((c) => c.within).length;
   const failed = results.results.filter((r) => r.status === "failed").length;
-  const subjects = results.results.reduce(
+  // A Dataset analysed several ways counts once per case.
+  const analyses = results.results.reduce(
     (n, r) => n + new Set(r.comparisons.map((c) => c.subject)).size,
     0,
   );
@@ -108,7 +109,7 @@ function ncaArm(results: NcaResults | null): Arm {
   };
   return {
     name,
-    compares: `${compares}: ${String(results.results.length)} cases, ${String(subjects)} subjects`,
+    compares: `${compares}: ${String(results.results.length)} cases, ${String(analyses)} subject analyses`,
     result: `${String(within)}/${String(comparisons.length)} values equal or within ${tolerance}${failed === 0 ? "" : `; ${String(failed)} cases failed`}`,
     ran: date(results.startedAt),
     pkh: pkhOf(results.versions),
@@ -117,6 +118,21 @@ function ncaArm(results: NcaResults | null): Arm {
       `### ${runHeading(results.startedAt, results.environment)}`,
       "",
       `Cases version ${results.cases.version}. ${describeSetup(results.environment, results.versions, [`nca ${results.versions.nca}`])}`,
+      "",
+      "Every case, per parameter:",
+      "",
+      "| Parameter | Compared | Subjects within | Largest relative difference |",
+      "|---|---|---|---|",
+      ...byParameter(comparisons).map((p) =>
+        row([
+          p.parameter,
+          p.exact ? "equal" : "relative",
+          `${String(p.within)}/${String(p.compared)}`,
+          p.largest === null ? "–" : scientific(p.largest),
+        ]),
+      ),
+      "",
+      "Per case:",
       "",
       "| Case | Reference | Subjects | Values within | Largest relative difference |",
       "|---|---|---|---|---|",
@@ -197,26 +213,29 @@ function agentArm(files: readonly BenchmarkResults[]): Arm {
   // their repetitions are not pooled with it.
   const newestSet = groups
     .map((g) => g.taskSetVersion)
-    .reduce((a, b) => (compareVersions(b, a) > 0 ? b : a));
+    .reduce((a, b) => (compareVersions(b, a) > 0 ? b : a), "0.0.0");
   const current = groups.filter((g) => g.taskSetVersion === newestSet);
+  const currentFiles = files.filter((f) => f.taskSet.version === newestSet);
   const repetitions = current.reduce((n, g) => n + g.repetitions, 0);
   const passed = current.reduce((n, g) => n + g.passed, 0);
   const checked = current.reduce((n, g) => n + g.modelChecked, 0);
   const matched = current.reduce((n, g) => n + g.modelMatched, 0);
-  const started = files.map((f) => f.startedAt).sort();
-  const first = date(started[0] ?? "");
-  const last = date(started.at(-1) ?? "");
-  const versions = [...new Set(files.map((f) => pkhOf(f.versions)))];
+  const span = (of: readonly BenchmarkResults[]) => {
+    const started = of.map((f) => f.startedAt).sort();
+    const first = date(started[0] ?? "");
+    const last = date(started.at(-1) ?? "");
+    return first === last ? first : `${first} to ${last}`;
+  };
   const newest = files.reduce((a, b) => (b.startedAt > a.startedAt ? b : a));
   return {
     name,
-    compares: `${compares}: ${String(groups.length)} language model, mode and task set ${groups.length === 1 ? "condition" : "conditions"}`,
-    result: `Task set ${newestSet}: ${String(passed)}/${String(repetitions)} repetitions passed${checked === 0 ? "" : `; Final Model matched in ${String(matched)}/${String(checked)}`}`,
-    ran: first === last ? first : `${first} to ${last}`,
-    pkh: versions.join("; "),
+    compares: `${compares}: task set ${newestSet}, ${String(current.length)} language model and mode ${current.length === 1 ? "condition" : "conditions"}`,
+    result: `${String(passed)}/${String(repetitions)} repetitions passed${checked === 0 ? "" : `; Final Model matched in ${String(matched)}/${String(checked)}`}`,
+    ran: span(currentFiles),
+    pkh: [...new Set(currentFiles.map((f) => pkhOf(f.versions)))].join("; "),
     section: [
       ...section,
-      `${String(files.length)} results ${files.length === 1 ? "file" : "files"}, ${first === last ? first : `${first} to ${last}`}. Newest: ${runHeading(newest.startedAt, newest.environment)}; ${describeSetup(newest.environment, newest.versions, [`system prompt ${newest.versions.systemPrompt}`])}`,
+      `${String(files.length)} results ${files.length === 1 ? "file" : "files"}, ${span(files)}. Newest: ${runHeading(newest.startedAt, newest.environment)}; ${describeSetup(newest.environment, newest.versions, [`system prompt ${newest.versions.systemPrompt}`])}`,
       "",
       "| Language model | Mode | Task set | Repetitions passed | Final Model matches | Untraced numbers | Cost (USD) |",
       "|---|---|---|---|---|---|---|",

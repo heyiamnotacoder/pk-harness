@@ -2,9 +2,9 @@
 
 Written by `pnpm benchmark:dosing` from the newest results file in this folder; do not edit by hand. Each case is a source paper's worked example or dosing statement written as an `individualize-dose` input and run through core's Tool runner, then each check is judged: an exposure against the paper's, within a named tolerance; a dose in, below or above the Dosing Range as the paper says; or a Dosing Range against the doses the paper's numbers imply, which it must hold when clearly inside them and must not hold when clearly outside, by the tolerance. Where the case explains why pk-harness differs from the paper (a figure that is not at steady state, say), the check agrees only while it is outside its tolerance, and the explanation is printed under the table. The cases are `../cases.json`; `../README.md` says how they were chosen.
 
-## 2026-12-09 19:33 UTC: linux 6.18.44-fc-v1422 x64
+## 2026-12-09 14:30 UTC: linux 6.18.44-fc-v1422 x64
 
-Cases version 1.0.0; library 6a1296133b5d. Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.1.0 (0d86e9ea4543-dirty), individualize-dose 0.2.0, R 4.6.2, pkharness 0.15.1, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
+Cases version 1.0.0; library 6a1296133b5d. Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (019591800a90), individualize-dose 0.2.0, R 4.3.3, pkharness 0.15.0, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
 
 Every check agrees with its paper: within its tolerance, or outside it for the reason the case gives (3, marked "no, explained").
 
@@ -12,7 +12,7 @@ Every check agrees with its paper: within its tolerance, or outside it for the r
 
 Buelga et al.'s typical patient: a man of 65 kg, 50 years old, with a creatinine clearance of 90 mL/min (Figure 2), who 'would require a mean dosage of 45 mg/kg/day ... to attain an area under the curve of 500 mg/liter · h', given 'every 6, 8, or 12 h' (Discussion). The serum creatinine 0.9028 mg/dL gives 90 mL/min by Cockcroft and Gault: (140 − 50) × 65 / (72 × 0.9028). Judged against the library's vancomycin target, AUC24 400 to 600 mg·h/L (Rybak et al. 2020). vancomycin, `buelga-2005`.
 
-A priori; 2.4 s. Covariates: CLCR 5.4 L/h, WT 65 kg. Parameters: cl 5.832 L/h, v 63.7 L.
+A priori; 2.9 s. Covariates: CLCR 5.4 L/h, WT 65 kg. Parameters: cl 5.832 L/h, v 63.7 L.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -30,7 +30,7 @@ A priori; 2.4 s. Covariates: CLCR 5.4 L/h, WT 65 kg. Parameters: cl 5.832 L/h, v
 
 Purwonugroho et al.'s simulated 50-year-old patient with a creatinine clearance of 60 mL/min given 1 g every 12 hours, judged against the trough of 15 to 20 mg/L the paper cites for complicated infections (Discussion, last paragraph; Figure 6). The paper gives age and creatinine clearance only; here a 60 kg man (near the modelling group's mean weight of 57.64 kg) with the serum creatinine that gives that clearance by Cockcroft and Gault: (140 − 50) × 60 / (72 × 1.25) = 60 mL/min. vancomycin, `purwonugroho-2012`.
 
-A priori; 0.7 s. Covariates: CRCL 60 mL/min, AGE 50 y. Parameters: cl 2.64 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
+A priori; 0.8 s. Covariates: CRCL 60 mL/min, AGE 50 y. Parameters: cl 2.64 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -42,7 +42,7 @@ A priori; 0.7 s. Covariates: CRCL 60 mL/min, AGE 50 y. Parameters: cl 2.64 L/h, 
 
 Purwonugroho et al.'s simulated 50-year-old patient with a creatinine clearance of 80 mL/min given 1 g every 12 hours, judged against the trough of 15 to 20 mg/L the paper cites for complicated infections (Discussion, last paragraph; Figure 6). The paper gives age and creatinine clearance only; here a 60 kg man (near the modelling group's mean weight of 57.64 kg) with the serum creatinine that gives that clearance by Cockcroft and Gault: (140 − 50) × 60 / (72 × 0.9375) = 80 mL/min. vancomycin, `purwonugroho-2012`.
 
-A priori; 0.5 s. Covariates: CRCL 80 mL/min, AGE 50 y. Parameters: cl 3.52 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
+A priori; 0.6 s. Covariates: CRCL 80 mL/min, AGE 50 y. Parameters: cl 3.52 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -54,11 +54,11 @@ A priori; 0.5 s. Covariates: CRCL 80 mL/min, AGE 50 y. Parameters: cl 3.52 L/h, 
 
 Purwonugroho et al.'s simulated 50-year-old patient with a creatinine clearance of 100 mL/min given 1 g every 12 hours, judged against the trough of 15 to 20 mg/L the paper cites for complicated infections (Discussion, last paragraph; Figure 6). The paper gives age and creatinine clearance only; here a 60 kg man (near the modelling group's mean weight of 57.64 kg) with the serum creatinine that gives that clearance by Cockcroft and Gault: (140 − 50) × 60 / (72 × 0.75) = 100 mL/min. vancomycin, `purwonugroho-2012`.
 
-A priori; 0.5 s. Covariates: CRCL 100 mL/min, AGE 50 y. Parameters: cl 4.4 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
+A priori; 0.6 s. Covariates: CRCL 100 mL/min, AGE 50 y. Parameters: cl 4.4 L/h, vc 27.1 L, q 6.95 L/h, vp 44.2 L.
 
 Warnings:
 
-- CRCL 100 mL/min is above the source population's 94.7 mL/min (mean <c2><b1> 2 SD; reported 35.07 <c2><b1> 29.83 mL/min (Cockcroft-Gault)): the Dosing Range is extrapolated.
+- CRCL 100 mL/min is above the source population's 94.7 mL/min (mean ± 2 SD; reported 35.07 ± 29.83 mL/min (Cockcroft-Gault)): the Dosing Range is extrapolated.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -90,7 +90,7 @@ A priori; 0.7 s. Covariates: CLCR 25 mL/min, BSA 1.81 m2, ALB 40 g/L. Parameters
 
 Warnings:
 
-- serumCreatinine 309.4 umol/L is above the source population's 292 umol/L (range; reported median 71 (26<e2><80><93>258) <c2><b5>mol/L and 74 (38<e2><80><93>292) <c2><b5>mol/L): the Dosing Range is extrapolated.
+- serumCreatinine 309.4 umol/L is above the source population's 292 umol/L (range; reported median 71 (26–258) µmol/L and 74 (38–292) µmol/L): the Dosing Range is extrapolated.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|
@@ -106,7 +106,7 @@ Warnings:
 
 Matthews et al.'s standard patient: a man of 70 kg, 40 years old, with the serum creatinine at which renal function is 1 (0.086 mmol/L), whose clearance is 4.70 L/h (Table 5), dosed once daily to their target concentration intervention goals: an initial concentration above 10 mg/L and an AUC over 24 h of 70 to 100 mg·h/L (Methods), the library's gentamicin targets. The paper gives no worked dosing example or table; the doses here follow from its standard patient's clearance and its goals, as its Introduction does (an average steady-state concentration of 3 mg/L is an AUC of 72 mg·h/L over 24 h). gentamicin, `matthews-2004`.
 
-A priori; 0.7 s. Covariates: AGE 40 y, WT 70 kg, SCR 0.086 mmol/L, FEMALE 0. Parameters: cl 4.68 L/h, v1 19.5 L, q 1.02 L/h, v2 11.3 L.
+A priori; 0.8 s. Covariates: AGE 40 y, WT 70 kg, SCR 0.086 mmol/L, FEMALE 0. Parameters: cl 4.68 L/h, v1 19.5 L, q 1.02 L/h, v2 11.3 L.
 
 | Check | Paper | pk-harness | Difference | Tolerance | Within | Where |
 |---|---|---|---|---|---|---|

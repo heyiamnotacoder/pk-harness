@@ -27,7 +27,7 @@ pnpm benchmark:nca [options]
   Runs the nca Tool on each case's Dataset, compares every subject's results with
   the case's reference table, and saves the results and summary. Exits 1 when an
   NCA fails or a value is outside the tolerance.
-  --cases <list>       Case ids, comma-separated (default: all).
+  --cases <list>       Case ids, comma-separated (default: all); needs --out.
   --file <cases.json>  Default: benchmarks/nca/cases.json.
   --out <folder>       Default: benchmarks/nca/results.
 `;
@@ -59,6 +59,12 @@ async function run(args: readonly string[], io: BenchmarkIo): Promise<number> {
   const only = values.cases?.split(",").map((id) => id.trim());
   const unknown = only?.filter((id) => !cases.cases.some((c) => c.id === id)) ?? [];
   if (unknown.length > 0) throw new UsageError(`Unknown case: ${unknown.join(", ")}.`);
+  if (only !== undefined && values.out === undefined) {
+    // The newest file in the default folder is arm 1's record for the validation report.
+    throw new UsageError(
+      "Running some cases needs --out, so the record of every case stays newest.",
+    );
+  }
   const out = values.out === undefined ? DEFAULT_RESULTS : resolve(io.cwd, values.out);
 
   const startedAt = new Date().toISOString();

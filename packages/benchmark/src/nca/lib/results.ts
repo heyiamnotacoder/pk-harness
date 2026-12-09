@@ -75,9 +75,13 @@ export function readNcaResults(folder: string): Promise<NcaResults[]> {
   return readResultsFiles(folder, ncaResults, "an NCA validation results file");
 }
 
-/** Whether the case ran and every comparison is within its tolerance. */
+/** Whether the case ran, compared something, and every comparison is within its tolerance. */
 export function ncaCaseWithin(result: NcaCaseResult): boolean {
-  return result.status === "succeeded" && result.comparisons.every((c) => c.within);
+  return (
+    result.status === "succeeded" &&
+    result.comparisons.length > 0 &&
+    result.comparisons.every((c) => c.within)
+  );
 }
 
 /** Whether every case ran and every comparison is within its tolerance. */
