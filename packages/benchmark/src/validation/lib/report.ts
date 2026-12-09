@@ -71,6 +71,17 @@ const empty = (name: string, compares: string, section: string[]): Arm => ({
 });
 const row = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
 
+/** Compares versions such as 1.10.0 and 1.2.0 part by part. */
+function compareVersions(a: string, b: string): number {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
 function ncaArm(results: NcaResults | null): Arm {
   const name = "1. NCA";
   const section = heading(
@@ -177,15 +188,21 @@ function agentArm(files: readonly BenchmarkResults[]): Arm {
     "Arm 3: Agent reliability",
     "agent",
     "agent run",
-    "Each task repeated in fresh sessions on fresh Projects, scored by the Tool calls the Agent made and their results, and for Model-building tasks by whether its Final Model matches an expert's; Strict and Open Permission Modes side by side (D15), with what the provenance check reported (D20). Task sets and Playbooks are versioned, so each row is one controlled condition.",
+    "Each task repeated in fresh sessions on fresh Projects, scored by the Tool calls the Agent made and their results, and for Model-building tasks by whether its Final Model matches an expert's; Strict and Open Permission Modes side by side (D15), with what the provenance check reported (D20). Task sets and Playbooks are versioned, so each row is one controlled condition; the overview gives the newest task set's.",
   );
   const compares = "the Agent's Tool calls, results and Final Models against an expert's";
   if (files.length === 0) return empty(name, compares, section);
   const { groups } = summarize(files);
-  const repetitions = groups.reduce((n, g) => n + g.repetitions, 0);
-  const passed = groups.reduce((n, g) => n + g.passed, 0);
-  const checked = groups.reduce((n, g) => n + g.modelChecked, 0);
-  const matched = groups.reduce((n, g) => n + g.modelMatched, 0);
+  // The verdict is the newest task set's: earlier sets asked other things, so
+  // their repetitions are not pooled with it.
+  const newestSet = groups
+    .map((g) => g.taskSetVersion)
+    .reduce((a, b) => (compareVersions(b, a) > 0 ? b : a));
+  const current = groups.filter((g) => g.taskSetVersion === newestSet);
+  const repetitions = current.reduce((n, g) => n + g.repetitions, 0);
+  const passed = current.reduce((n, g) => n + g.passed, 0);
+  const checked = current.reduce((n, g) => n + g.modelChecked, 0);
+  const matched = current.reduce((n, g) => n + g.modelMatched, 0);
   const started = files.map((f) => f.startedAt).sort();
   const first = date(started[0] ?? "");
   const last = date(started.at(-1) ?? "");
@@ -194,7 +211,7 @@ function agentArm(files: readonly BenchmarkResults[]): Arm {
   return {
     name,
     compares: `${compares}: ${String(groups.length)} language model, mode and task set ${groups.length === 1 ? "condition" : "conditions"}`,
-    result: `${String(passed)}/${String(repetitions)} repetitions passed${checked === 0 ? "" : `; Final Model matched in ${String(matched)}/${String(checked)}`}`,
+    result: `Task set ${newestSet}: ${String(passed)}/${String(repetitions)} repetitions passed${checked === 0 ? "" : `; Final Model matched in ${String(matched)}/${String(checked)}`}`,
     ran: first === last ? first : `${first} to ${last}`,
     pkh: versions.join("; "),
     section: [
