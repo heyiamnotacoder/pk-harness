@@ -76,6 +76,20 @@ individualize_dose <- function(params) {
   )
 }
 
+#' Each Published Model's extrapolation warnings for one patient, so that Node
+#' can choose the Models whose population takes the patient (M5-4).
+#'
+#' @param params list(models = list(list(covariates (definitions by name),
+#'   ranges (as individualize_dose takes them), inputs (with the Model's
+#'   defaults)))).
+#' @noRd
+patient_extrapolation <- function(params) {
+  lapply(params$models, function(model) {
+    covariates <- covariate_values(model$covariates, model$inputs)
+    I(extrapolation_warnings(model$ranges, model$inputs, covariates, model$covariates))
+  })
+}
+
 # Hours since the first dose given, from a day of treatment and a clock time.
 treatment_hours <- function(time) {
   parts <- as.integer(strsplit(time$clock, ":", fixed = TRUE)[[1]])

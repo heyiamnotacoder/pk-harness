@@ -16,6 +16,8 @@ const released: Record<string, string> = {
   "covariates@1.0.0": "05132cbbab31f40598f859eab97b6f7e4411ab6ebcfc7a26d4e7bad8bfff75b3",
   "dose-individualization@1.0.0":
     "b6345b282aa5d6a7fd6334a6d04e1e8e164726ed9d8f601b0580064c87ad71df",
+  "dose-individualization@1.1.0":
+    "a93352a92d92ae4ebe1f229b3be604ece0c9b4ef0cc9f6e395ea3e2d7edc9d15",
   "import@1.0.0": "27bafde95ca354709a3349ce39e387a139ba0757a3f2ee26902041ce243e83c6",
   "import@1.1.0": "c7addfa2b1d97ba34d49d1d694aadc62020fbcbd8f66748a07c346fc87a61ecd",
   "model-building@1.0.0": "64dc991c7de8a266cc84fedfb9f565693df2ab890609f82b5075e42e56526739",

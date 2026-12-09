@@ -1,7 +1,7 @@
 ---
 name: dose-individualization
-description: One patient's Dosing Range from a Published Model in the library (TDM drugs such as vancomycin): reading the library, checking the patient belongs to the Model's population, asking for every missing input, a priori or Bayesian with measured levels, targets with their sources, and presenting a Dosing Range, never one dose. Not for clinical use.
-version: 1.0.0
+description: One patient's Dosing Range from the Published Models in the library (TDM drugs such as vancomycin): reading the library, checking the patient belongs to each Model's population, asking for every missing input, a priori or Bayesian with measured levels, targets with their sources, presenting a Dosing Range, never one dose, and handing disagreements between Models to the user. Not for clinical use.
+version: 1.1.0
 ---
 
 # Individualizing a dose
@@ -19,7 +19,7 @@ These results are for research and teaching. They are not for clinical use (D2):
 
 - Compare the patient with each Model's population: who was studied, who was excluded, and the ranges of age, weight, renal function and the other covariates. Tell the user, before dosing, when the patient was excluded from the studied population (such as a child, a patient on dialysis or in intensive care when the paper excluded them) or lies outside a range.
 - When the patient does not belong to any Model's population, say so and let the user decide whether to go on. A Dosing Range for such a patient is extrapolated; `individualize-dose` warns of each value outside a range, and you pass every warning on in words.
-- Choose the Model with the user: the one whose population is closest to the patient. Name it by its id in `models`.
+- Leave `models` out unless the user chooses Models: the Tool then uses every Model whose population takes the patient and whose inputs the patient has, and lists in `selection.leftOut` each Model it left out and why. Tell the user which Models were used and which were left out. When a Model was left out for a missing input, ask the user for it if they want that Model too. When no population takes the patient, the Tool uses every Model and warns: say so.
 
 ## 3. Ask for every input; never guess one
 
@@ -40,10 +40,16 @@ These results are for research and teaching. They are not for clinical use (D2):
 
 ## 6. Dose and present the Dosing Range
 
-- Call `individualize-dose` with the drug, the Model, the patient and, when the user wants it, `uncertainty` (a thousand samples by default) for each dose's probability of meeting every target. It reads no Dataset and runs in any Project.
+- Call `individualize-dose` with the drug, the patient and, when the user wants it, `uncertainty` (a thousand samples by default) for each dose's probability of meeting every target. It reads no Dataset and runs in any Project.
 - Present a Dosing Range per interval, never one dose: the doses on the drug's step whose steady-state exposure meets every target, with their predicted exposure and, with uncertainty, their probability of meeting the targets. Where no dose meets them, say so and give the nearest doses with their exposure. The choice within a range is the user's.
 - Say that the range is for maintenance at steady state (no loading dose), and pass on every warning and extrapolation in words.
 - Start with "Not for clinical use", and cite the Run, such as "Run 0021", for every number.
+
+## 7. When the Models disagree
+
+- With several Models, `agreement` says per interval whether their Dosing Ranges agree: the doses in every Model's range, or a disagreement (their ranges share no dose, or one Model finds a range and another none).
+- When they agree, give the shared doses and still show each Model's own range.
+- When they disagree, lay out each Model with its source, population and Dosing Range, say how the patient compares with each population, and let the user decide which Model to follow (D40). Never average the ranges, never pick a Model yourself and never present one range as the answer; the user chooses.
 
 ## References
 
