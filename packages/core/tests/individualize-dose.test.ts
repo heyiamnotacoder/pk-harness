@@ -204,6 +204,7 @@ describe("individualize-dose", () => {
         // (2500–3000 on the grid), and 3600–5400 mg at CL 9 L/h (none up to 3000 mg).
         "testmycin/fast-2021.json": otherModel("fast-2021", 6, [40, 100]),
         "testmycin/faster-2022.json": otherModel("faster-2022", 9, [80, 120]),
+        "testmycin/slow-2019.json": otherModel("slow-2019", 2, [40, 55]),
       }),
     });
   });
@@ -367,14 +368,16 @@ describe("individualize-dose", () => {
     "uses by default the Models whose population takes the patient, and gives the doses they agree on",
     { timeout: 180_000 },
     async () => {
-      // 60 kg: within closed-2020's 40–65 kg and fast-2021's 40–100 kg, below faster-2022's 80–120 kg.
+      // 60 kg: within closed-2020's 40–65 kg and fast-2021's 40–100 kg, outside faster-2022's
+      // 80–120 kg and slow-2019's 40–55 kg.
       const done = await dose(weighing(60), { ...daily, models: undefined });
       expect(done.status, done.error?.message).toBe("succeeded");
       const output = done.output as IndividualizeDoseOutput;
       expect(output.models.map((m) => m.id)).toEqual(["closed-2020", "fast-2021"]);
       expect(output.selection.requested).toBe(false);
-      expect(output.selection.leftOut.map((m) => m.id)).toEqual(["faster-2022"]);
+      expect(output.selection.leftOut.map((m) => m.id)).toEqual(["faster-2022", "slow-2019"]);
       expect(output.selection.leftOut[0]?.reason).toMatch(/below the source population's 80 kg/);
+      expect(output.selection.leftOut[1]?.reason).toMatch(/above the source population's 55 kg/);
       // closed-2020 at 60 kg: CL 3.857 L/h, 1542.9–2314.3 mg a day; fast-2021: CL 5.143 L/h, 2057.1–3085.7 mg.
       expect(output.agreement).toEqual([
         {
@@ -412,13 +415,46 @@ describe("individualize-dose", () => {
   );
 
   test.runIf(inject("fitAvailable"))(
+    "reports a disagreement when the ranges share no dose",
+    { timeout: 180_000 },
+    async () => {
+      // At 50 kg: closed-2020 CL 3.214 L/h, 1285.7–1928.6 mg a day; slow-2019 CL 1.429 L/h, 571.4–857.1 mg.
+      const done = await dose(weighing(50), { ...daily, models: ["closed-2020", "slow-2019"] });
+      expect(done.status, done.error?.message).toBe("succeeded");
+      expect((done.output as IndividualizeDoseOutput).agreement).toEqual([
+        {
+          interval: { value: 24, unit: "h" },
+          status: "disagree",
+          shared: [],
+          description:
+            "The Models disagree, their ranges share no dose: closed-2020 1500–1750 mg; slow-2019 750 mg.",
+        },
+      ]);
+    },
+  );
+
+  test("by default, refuses a missing input any Model needs, before R runs", async () => {
+    // closed-2020 has a default weight; the other Models need the patient's.
+    const done = await dose({ inputs: adult }, { models: undefined });
+    expect(done.status).toBe("failed");
+    expect(done.error?.message).toMatch(/fast-2021 needs the patient's weight/);
+    expect(done.error?.message).toMatch(/Or name in models the Published Models to use\./);
+    expect(done.versions.r).toBeNull();
+  });
+
+  test.runIf(inject("fitAvailable"))(
     "uses every Model with a warning when no population takes the patient",
     { timeout: 180_000 },
     async () => {
       const done = await dose(weighing(130), { ...daily, models: undefined });
       expect(done.status, done.error?.message).toBe("succeeded");
       const output = done.output as IndividualizeDoseOutput;
-      expect(output.models.map((m) => m.id)).toEqual(["closed-2020", "fast-2021", "faster-2022"]);
+      expect(output.models.map((m) => m.id)).toEqual([
+        "closed-2020",
+        "fast-2021",
+        "faster-2022",
+        "slow-2019",
+      ]);
       expect(output.warnings.join()).toMatch(/No Published Model's population takes this patient/);
     },
   );

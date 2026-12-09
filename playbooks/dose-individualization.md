@@ -19,7 +19,7 @@ These results are for research and teaching. They are not for clinical use (D2):
 
 - Compare the patient with each Model's population: who was studied, who was excluded, and the ranges of age, weight, renal function and the other covariates. Tell the user, before dosing, when the patient was excluded from the studied population (such as a child, a patient on dialysis or in intensive care when the paper excluded them) or lies outside a range.
 - When the patient does not belong to any Model's population, say so and let the user decide whether to go on. A Dosing Range for such a patient is extrapolated; `individualize-dose` warns of each value outside a range, and you pass every warning on in words.
-- Leave `models` out unless the user chooses Models: the Tool then uses every Model whose population takes the patient and whose inputs the patient has, and lists in `selection.leftOut` each Model it left out and why. Tell the user which Models were used and which were left out. When a Model was left out for a missing input, ask the user for it if they want that Model too. When no population takes the patient, the Tool uses every Model and warns: say so.
+- Leave `models` out unless the user chooses Models: the Tool then uses every Model whose population takes the patient, and lists in `selection.leftOut` each Model it left out with the ranges the patient lies outside. Tell the user which Models were used and which were left out. When no population takes the patient, the Tool uses every Model and warns: say so. Without `models` the patient needs every Model's inputs; when the user does not have one, ask whether to name only the Models that do not need it.
 
 ## 3. Ask for every input; never guess one
 

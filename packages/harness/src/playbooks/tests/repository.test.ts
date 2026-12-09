@@ -17,7 +17,7 @@ const released: Record<string, string> = {
   "dose-individualization@1.0.0":
     "b6345b282aa5d6a7fd6334a6d04e1e8e164726ed9d8f601b0580064c87ad71df",
   "dose-individualization@1.1.0":
-    "a93352a92d92ae4ebe1f229b3be604ece0c9b4ef0cc9f6e395ea3e2d7edc9d15",
+    "a17b0c5267e72aab7dce13f532a89f440192cf23e151db82dd9a42c4b9120479",
   "import@1.0.0": "27bafde95ca354709a3349ce39e387a139ba0757a3f2ee26902041ce243e83c6",
   "import@1.1.0": "c7addfa2b1d97ba34d49d1d694aadc62020fbcbd8f66748a07c346fc87a61ecd",
   "model-building@1.0.0": "64dc991c7de8a266cc84fedfb9f565693df2ab890609f82b5075e42e56526739",

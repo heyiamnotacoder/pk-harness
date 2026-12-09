@@ -35,7 +35,8 @@ individualize_dose <- function(params) {
   units <- params$units
   definitions <- params$covariates
   patient <- params$patient
-  covariates <- covariate_values(definitions, patient$inputs)
+  population <- patient_in_population(definitions, params$ranges, patient$inputs)
+  covariates <- population$covariates
   model <- published_model(params$code, names(definitions))
   history <- patient_history(patient, units)
 
@@ -59,7 +60,7 @@ individualize_dose <- function(params) {
   list(
     approach = estimate$approach,
     covariates = covariates,
-    extrapolation = I(extrapolation_warnings(params$ranges, patient$inputs, covariates, definitions)),
+    extrapolation = I(population$warnings),
     parameters = lapply(names(params$parameters), function(name) {
       parameter <- params$parameters[[name]]
       at <- function(values) {
@@ -85,9 +86,15 @@ individualize_dose <- function(params) {
 #' @noRd
 patient_extrapolation <- function(params) {
   lapply(params$models, function(model) {
-    covariates <- covariate_values(model$covariates, model$inputs)
-    I(extrapolation_warnings(model$ranges, model$inputs, covariates, model$covariates))
+    I(patient_in_population(model$covariates, model$ranges, model$inputs)$warnings)
   })
+}
+
+# The patient's covariates for a Published Model, and each value of theirs
+# outside its source population's ranges, in words.
+patient_in_population <- function(definitions, ranges, inputs) {
+  covariates <- covariate_values(definitions, inputs)
+  list(covariates = covariates, warnings = extrapolation_warnings(ranges, inputs, covariates, definitions))
 }
 
 # Hours since the first dose given, from a day of treatment and a clock time.

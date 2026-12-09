@@ -37,7 +37,7 @@ import {
 } from "../../regimen/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { parseUnit } from "../../units/index.ts";
-import { agreementOf, dosesText } from "./dose-agreement.ts";
+import { agreementOf, agreementStatus, dosesText } from "./dose-agreement.ts";
 import { DEFAULT_SEED, fitCallOptions, randomSeed } from "./fit-request.ts";
 import { engineInputs, engineModel } from "./published-request.ts";
 import { engineTarget, inCanonical } from "./regimen-request.ts";
@@ -60,7 +60,7 @@ const input = z
       .min(1)
       .optional()
       .describe(
-        'The Published Models to use, by id, such as ["buelga-2005"]. Default: every Model of the drug whose population takes the patient without extrapolation and whose inputs the patient has, or all of them with a warning when no population takes the patient.',
+        'The Published Models to use, by id, such as ["buelga-2005"]. Default: every Model of the drug whose population takes the patient without extrapolation, or all of them with a warning when none does; the patient needs every Model\'s inputs.',
       ),
     patient: patient.describe(
       "The patient: inputs with units, doses given and levels measured, at a day of treatment and a clock time.",
@@ -148,7 +148,7 @@ const output = z.object({
     z.object({ name: z.string(), description: z.string(), source, note: z.string().optional() }),
   ),
   settings: z.object({ samples: z.number().int().nullable(), seed: z.number().int() }),
-  /** How the Models were chosen: named in `models`, or by population, with those left out and why. */
+  /** How the Models were chosen: named in `models`, or by population, with those left out and their ranges the patient lies outside. */
   selection: z.object({
     requested: z.boolean(),
     leftOut: z.array(z.object({ id: z.string(), reason: z.string() })),
@@ -220,7 +220,7 @@ const output = z.object({
     .array(
       z.object({
         interval: quantity,
-        status: z.enum(["agree", "disagree", "no-range"]),
+        status: agreementStatus,
         /** The doses in every Model's range. */
         shared: z.array(quantity),
         description: z.string(),
@@ -350,11 +350,16 @@ function summaryOf(out: IndividualizeDoseOutput): string {
         )
       : out.agreement.map((a) => {
           const every = `every ${describeQuantity(a.interval)}`;
-          if (a.status === "agree") return `${every} agree on ${dosesText(a.shared)}`;
+          if (a.status === "agree") {
+            return `${every} agree on ${a.shared.map(describeQuantity).join(", ")}`;
+          }
           return a.status === "disagree" ? `${every} disagree` : `${every} none`;
         });
   return `${NOT_FOR_CLINICAL_USE}. ${out.drug.name}, ${models}, ${approach}: ${per.join("; ")}`;
 }
+
+/** One call of an R method, with the Tool's time limit and cancellation. */
+type EngineCall = (method: string, params: unknown) => Promise<unknown>;
 
 /** A Model chosen to dose from, with the defaults it fills in. */
 interface Chosen {
@@ -366,15 +371,15 @@ interface Chosen {
 const extrapolationResult = z.array(z.array(z.string()));
 
 /**
- * The Models to dose from: those named, every one with the patient's inputs;
- * or, by default, those whose inputs the patient has and whose population
- * takes the patient (R's extrapolation warnings), all of them with a warning
- * when none does.
+ * The Models to dose from: those named; or, by default, those of the drug
+ * whose population takes the patient (R's extrapolation warnings), all of
+ * them with a warning when none does. Every Model used needs the patient's
+ * inputs.
  */
 async function chooseModels(
   input: Input,
   drug: LibraryDrug,
-  call: (method: string, params: unknown) => Promise<unknown>,
+  call: EngineCall,
 ): Promise<{
   chosen: Chosen[];
   selection: IndividualizeDoseOutput["selection"];
@@ -406,45 +411,47 @@ async function chooseModels(
     return { chosen: named, selection: { requested: true, leftOut: [] }, warnings: [] };
   }
 
+  // Every Model of the drug, so a missing input is asked for, never a Model quietly dropped (D39).
   const all = drug.models.map(checked);
-  const complete = all.filter((c) => c.missing.length === 0);
-  if (complete.length === 0) refuse(all.flatMap((c) => missingProblems(c.model, c.missing)));
-  const leftOut = all
-    .filter((c) => c.missing.length > 0)
-    .map((c) => ({ id: c.model.id, reason: missingProblems(c.model, c.missing).join(" ") }));
+  refuse(
+    all.flatMap((c) => missingProblems(c.model, c.missing)),
+    "Or name in models the Published Models to use.",
+  );
   const extrapolation = extrapolationResult.parse(
     await call("patient_extrapolation", {
-      models: complete.map((c) => ({
+      models: all.map((c) => ({
         covariates: engineModel(c.model).covariates,
         ranges: rangesFor(c.model),
         inputs: engineInputs(c.model, input.patient.inputs),
       })),
     }),
   );
-  const within = complete.filter(
-    (_, k) => required(extrapolation[k], complete[k]?.model.id ?? "").length === 0,
-  );
+  const judged = all.map((c, k) => ({ ...c, warnings: required(extrapolation[k], c.model.id) }));
+  const within = judged.filter((c) => c.warnings.length === 0);
   if (within.length === 0) {
     return {
-      chosen: complete,
-      selection: { requested: false, leftOut },
+      chosen: all,
+      selection: { requested: false, leftOut: [] },
       warnings: [
-        `No Published Model's population takes this patient without extrapolation, so every Model with the patient's inputs is used: ${complete.map((c) => c.model.id).join(", ")}.`,
+        `No Published Model's population takes this patient without extrapolation, so every Model is used: ${all.map((c) => c.model.id).join(", ")}.`,
       ],
     };
   }
-  for (const [k, c] of complete.entries()) {
-    const warnings = required(extrapolation[k], c.model.id);
-    if (warnings.length > 0) leftOut.push({ id: c.model.id, reason: warnings.join(" ") });
-  }
+  const leftOut = judged
+    .filter((c) => c.warnings.length > 0)
+    .map((c) => ({ id: c.model.id, reason: c.warnings.join(" ") }));
   return { chosen: within, selection: { requested: false, leftOut }, warnings: [] };
 }
 
-/** Throws the request's problems, when there are any. */
-function refuse(problems: readonly string[]): void {
+/** Throws the request's problems, when there are any, with `hint` after them. */
+function refuse(problems: readonly string[], hint?: string): void {
   if (problems.length > 0) {
     throw new Error(
-      ["This patient cannot be dosed yet:", ...problems.map((p) => `- ${p}`)].join("\n"),
+      [
+        "This patient cannot be dosed yet:",
+        ...problems.map((p) => `- ${p}`),
+        ...(hint === undefined ? [] : [hint]),
+      ].join("\n"),
     );
   }
 }
@@ -455,7 +462,7 @@ interface DoseRequest {
   readonly drug: LibraryDrug;
   readonly targets: readonly ExposureTarget[];
   readonly intervals: readonly Quantity[];
-  readonly call: (method: string, params: unknown) => Promise<unknown>;
+  readonly call: EngineCall;
 }
 
 /** One Model's result for the patient: R's estimate and judgements, shaped. */
@@ -549,7 +556,7 @@ async function doseFrom(
 export const individualizeDose = defineTool({
   name: "individualize-dose",
   description:
-    "Not for clinical use. One patient's Dosing Range from a Published Model in the library (see published-models): from the patient's inputs with units (missing inputs are refused, never guessed; the paper's documented defaults are used and reported), doses given and levels measured at a day of treatment and clock time, estimate the patient's parameters a priori or, with levels, by maximum a posteriori (Bayesian), and for each of the drug's practical intervals give the doses on its dose step, at steady state, whose exposure meets every target (the drug's, with sources, or the user's with theirs), or the nearest doses when none does; optionally each dose's probability of meeting every target. Warns when the patient lies outside the source population. Reads no Dataset.",
+    "Not for clinical use. One patient's Dosing Range from each of the drug's Published Models in the library (see published-models), by default those whose population takes the patient: from the patient's inputs with units (missing inputs are refused, never guessed; the paper's documented defaults are used and reported), doses given and levels measured at a day of treatment and clock time, estimate the patient's parameters a priori or, with levels, by maximum a posteriori (Bayesian), and for each of the drug's practical intervals give the doses on its dose step, at steady state, whose exposure meets every target (the drug's, with sources, or the user's with theirs), or the nearest doses when none does; optionally each dose's probability of meeting every target. Warns when the patient lies outside a source population. With several Models, `agreement` says per interval whether their Dosing Ranges share doses or disagree: lay a disagreement out for the user, never average or pick (D40). Reads no Dataset.",
   version: "0.2.0",
   input,
   output,

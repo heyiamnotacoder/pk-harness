@@ -3,6 +3,7 @@
  * interval, the doses in every Model's range, or the disagreement in words.
  * It compares the doses R judged and computes no new number (ADR-0001).
  */
+import { z } from "zod";
 import { describeQuantity, type Quantity } from "../../regimen/index.ts";
 
 /** One Model's Dosing Range for one interval: its doses, lowest first. */
@@ -11,10 +12,11 @@ export interface ModelRange {
   readonly doses: readonly Quantity[];
 }
 
-export type AgreementStatus = "agree" | "disagree" | "no-range";
+/** Some dose is in every range; or not; or no Model finds a range. */
+export const agreementStatus = z.enum(["agree", "disagree", "no-range"]);
 
 export interface Agreement {
-  readonly status: AgreementStatus;
+  readonly status: z.output<typeof agreementStatus>;
   /** The doses in every Model's range. */
   readonly shared: Quantity[];
   readonly description: string;
@@ -55,7 +57,7 @@ export function agreementOf(ranges: readonly ModelRange[]): Agreement {
     return {
       status: "agree",
       shared,
-      description: `The Models agree on ${dosesText(shared)}: ${each}.`,
+      description: `The Models agree on ${shared.map(describeQuantity).join(", ")}: ${each}.`,
     };
   }
   const reason = ranges.some((r) => r.doses.length === 0)
