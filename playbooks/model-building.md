@@ -1,7 +1,7 @@
 ---
 name: model-building
 description: Building a Population PK Model of the Project's Dataset: Profile and NCA first, then base structure, between-subject variability, residual error and covariates, reading each Diagnostic Summary, comparing and selecting Models, Custom Models, published sources that disagree, and the Population PK report.
-version: 1.0.0
+version: 1.1.0
 ---
 
 # Building a Population PK Model
@@ -62,10 +62,9 @@ Tell the user what the diagnosis shows and what you propose next.
 
 Only once the structure, variability and residual error are settled.
 
-- Propose covariates that are physiologically plausible, each with its reason, before testing any: body size on clearance and volume (a power form, centred on the median, the default reference); renal function on the clearance of a drug cleared by the kidneys; age, or maturation in children; and categorical ones such as sex or formulation when there is a reason. Ask the user to approve the list.
-- When published sources disagree about a covariate (one finds an effect that another does not, or they report different sizes), lay out the disagreement for the user with each source, and let the user decide whether to test it (D40). You have no web access: name the sources you know as such, and use those the user gives. Never settle a disagreement yourself.
+- Read the covariates Playbook (`read_playbook` with `covariates`) before proposing any: it says which effects to propose and how, with their reasons and forms, how to check them against the literature you know and lay out disagreements for the user (D40), and how the user approves the list.
 - Fit each covariate as a new Model `basedOn` the Model without it, then call `compare-models` with the Model without it first. For Models that differ only by covariate effects it reports the likelihood-ratio test. Add effects one at a time while the best one's p-value is below 0.05 (forward inclusion); then remove, one at a time, each effect whose removal's p-value is 0.01 or more (backward elimination). Keep an effect only when it is also plausible in size and precisely estimated, and say how much variability it explains.
-- To test several approved effects at once, `covariate-search` runs the whole forward inclusion and backward elimination in one Run from a base Model fitted from a Specification (not a Custom Model), fitting each step's Models as the base Model was fitted; every Model it fits is a Candidate Model of that Run in the Model History. It does not choose the Current Model: diagnose the Model it selects, and select it as in step 8.
+- To test several approved effects at once, `covariate-search` (as the covariates Playbook says; the user approves each call) runs the whole forward inclusion and backward elimination in one Run from a base Model fitted from a Specification (not a Custom Model), fitting each step's Models as the base Model was fitted; every Model it fits is a Candidate Model of that Run in the Model History. It does not choose the Current Model: diagnose the Model it selects, and select it as in step 8.
 - Do not choose covariates from plots of individual estimates when their shrinkage is high.
 
 ## 8. Compare and select

@@ -241,6 +241,42 @@ describe.runIf(inject("fitAvailable"))("covariate-search", { timeout: SEARCH_TIM
     expect(rerun.matches, JSON.stringify(rerun.differences)).toBe(true);
   });
 
+  test("previews the base Model, the effects with their reasons and the most fits, or what stops the search", async () => {
+    const effects = [WT_ON_CL, AGE_ON_VC, SEX_ON_CL, FAILING];
+    expect(await runner.preview(project, "covariate-search", { basedOn: base, effects })).toEqual({
+      basedOn: base,
+      base: {
+        label: "base",
+        estimation: "focei",
+        objectiveFunction: expect.any(Number) as unknown,
+        covariates: [],
+      },
+      effects,
+      forward: 0.05,
+      backward: 0.01,
+      timeLimitMinutes: 240,
+      // Every set of 4 effects: the bound is exact up to 4.
+      maximumFits: 15,
+      blockers: [],
+    });
+
+    const blockers = async (effect: Record<string, unknown>) => {
+      const blocked = await runner.preview(project, "covariate-search", {
+        basedOn: base,
+        effects: [WT_ON_CL, effect],
+      });
+      return tools.get("covariate-search")?.previewBlockers(blocked).join(" ");
+    };
+    expect(await blockers({ ...AGE_ON_VC, column: "HEIGHT" })).toMatch(/HEIGHT/);
+    expect(await blockers({ ...AGE_ON_VC, parameter: "Q" })).toMatch(
+      /effects\.1.*Q is not a parameter/,
+    );
+    // A base Model that cannot be read has no preview.
+    await expect(
+      runner.preview(project, "covariate-search", { basedOn: "0099", effects }),
+    ).rejects.toThrow(/0099/);
+  });
+
   test("the Agent sees the steps and the selected Model, not every candidate's fit", async () => {
     const search = (await project.listRuns()).find(
       (r) => r.tool.name === "covariate-search" && r.status === "succeeded",

@@ -41,6 +41,17 @@ export interface ToolResult<Output> {
   readonly datasetFingerprint?: string | null;
 }
 
+/**
+ * Why the harness asks the user before the Agent may run a Tool, in every
+ * Permission Mode (D32, D41):
+ * - `destructive`: it can change or remove earlier work, such as replacing
+ *   the Project's Dataset, choosing the Current Model or deleting a Run.
+ * - `approval`: what it does is the user's to approve, though it changes no
+ *   earlier work, such as the covariate effects a search tests (D41).
+ * A Tool with a preview shows it to the user with the question.
+ */
+export type Confirmation = "destructive" | "approval";
+
 /** A Tool as its author writes it, with typed input and output. */
 export interface ToolDefinition<Input, Output, Preview = never> {
   /** Kebab-case, unique: the CLI command, the Agent's tool name and the MCP tool name derive from it. */
@@ -52,12 +63,11 @@ export interface ToolDefinition<Input, Output, Preview = never> {
   readonly input: z.ZodType<Input>;
   readonly output: z.ZodType<Output>;
   /**
-   * True for a Tool that can change or remove earlier work, such as replacing
-   * the Project's Dataset, rolling back Model History or deleting a Run. The
-   * harness then asks the user before the Agent may run it, in every
-   * Permission Mode (D32). Default: false.
+   * Whether the harness asks the user before the Agent may run the Tool, in
+   * every Permission Mode, and why (see Confirmation). Default: it does not
+   * ask.
    */
-  readonly destructive?: boolean;
+  readonly confirmation?: Confirmation;
   execute(input: Input, context: ToolContext): Promise<ToolResult<Output>>;
   /**
    * What the Tool would do with this input, shown to the user before they
@@ -116,8 +126,8 @@ export interface Tool {
   readonly name: string;
   readonly description: string;
   readonly version: string;
-  /** Whether the Tool changes or removes earlier work (see ToolDefinition.destructive). */
-  readonly destructive: boolean;
+  /** Why the harness asks the user before the Agent runs it; null when it does not (see ToolDefinition.confirmation). */
+  readonly confirmation: Confirmation | null;
   /** Whether the Tool shows what it would do before it runs (see ToolDefinition.preview). */
   readonly hasPreview: boolean;
   /** Whether a Run's recorded input is the whole input, so the Run can be rerun from it. */
@@ -163,7 +173,7 @@ export function defineTool<Input, Output, Preview = never>(
     name: definition.name,
     description: definition.description,
     version: definition.version,
-    destructive: definition.destructive ?? false,
+    confirmation: definition.confirmation ?? null,
     hasPreview: definition.preview !== undefined,
     rerunnable: definition.recordedInput === undefined,
     jsonSchema: {

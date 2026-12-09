@@ -156,7 +156,7 @@ describe("the chat", () => {
           id: "approval-1",
           request: {
             kind: "action",
-            action: { kind: "tool", name: "import-dataset", destructive: true },
+            action: { kind: "tool", name: "import-dataset", confirmation: "destructive" },
             reason: "It replaces the Dataset.",
             preview,
           },
@@ -188,7 +188,7 @@ describe("the chat", () => {
           id: "approval-1",
           request: {
             kind: "action",
-            action: { kind: "tool", name: "forget", destructive: true },
+            action: { kind: "tool", name: "forget", confirmation: "destructive" },
             reason: "It forgets earlier work.",
             preview: { runs: 3 },
           },
@@ -212,7 +212,7 @@ describe("the chat", () => {
           id: "approval-1",
           request: {
             kind: "action",
-            action: { kind: "tool", name: "nca", destructive: true },
+            action: { kind: "tool", name: "nca", confirmation: "destructive" },
             reason: "It rewrites results.",
           },
         };

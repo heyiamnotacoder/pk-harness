@@ -2,6 +2,7 @@ import { resolveInRun } from "@pkh/core";
 import type {
   CompareModelsOutput,
   CovariateSearchOutput,
+  CovariateSearchPreview,
   DatasetProfile,
   DiagnoseModelOutput,
   FileProfile,
@@ -515,6 +516,40 @@ function formatComparison(output: CompareModelsOutput): string {
   return `${parts.join("\n\n")}\n`;
 }
 
+/** "CL~WT (power)": a covariate effect and its form. */
+function effectWithForm(effect: { parameter: string; column: string; form: string }): string {
+  return `${effect.parameter}~${effect.column} (${effect.form})`;
+}
+
+/** A covariate search as the user approves it: the base Model, each effect with its reason, the levels and the most fits. */
+export function formatCovariatePreview(preview: CovariateSearchPreview): string {
+  const { base } = preview;
+  const label = base.label === null ? "" : ` "${base.label}"`;
+  const kept =
+    base.covariates.length === 0
+      ? ""
+      : ` It keeps its own ${base.covariates.map((e) => effectWithForm(e)).join(", ")}.`;
+  const parts = [
+    `Covariate search from Model ${preview.basedOn}${label} (${base.estimation}, OFV ${show(base.objectiveFunction)}).${kept}`,
+    "Effects to test:",
+    indent(
+      table(
+        ["Effect", "Form", "Reason"],
+        preview.effects.map((e) => [
+          `${e.parameter}~${e.column}`,
+          e.reference === undefined ? e.form : `${e.form} @${String(e.reference)}`,
+          e.reason ?? "(none given)",
+        ]),
+      ),
+    ),
+    `Adds an effect while p < ${show(preview.forward)}, then removes one while p ≥ ${show(preview.backward)}. Fits at most ${String(preview.maximumFits)} Models, within ${show(preview.timeLimitMinutes)} minutes.`,
+  ];
+  if (preview.blockers.length > 0) {
+    parts.push("Problems to fix first:", ...preview.blockers.map((b) => `  ${b}`));
+  }
+  return `${parts.join("\n")}\n`;
+}
+
 /** A covariate search's steps as tables, and the Model it selected, by full Model reference. */
 function formatCovariateSearch(output: CovariateSearchOutput, run: string): string {
   const reference = (model: string) => resolveInRun(run, model);
@@ -545,7 +580,7 @@ function formatCovariateSearch(output: CovariateSearchOutput, run: string): stri
   const kept =
     output.selectedEffects.length === 0
       ? "no tested effect"
-      : output.selectedEffects.map((e) => `${e.parameter}~${e.column} (${e.form})`).join(", ");
+      : output.selectedEffects.map((e) => effectWithForm(e)).join(", ");
   return (
     [
       `Levels: forward p < ${show(output.forward)}, backward p < ${show(output.backward)}. ΔOFV is the reduced Model's OFV minus the full one's.`,

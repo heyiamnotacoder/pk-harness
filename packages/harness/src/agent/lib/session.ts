@@ -631,8 +631,8 @@ class AgentSession implements Session {
       return { kind: "harness_action", name: READ_PLAYBOOK };
     }
     // An unknown name is left to the runner, which names the Tools it knows.
-    const destructive = this.#options.tools.get(call.name)?.destructive ?? false;
-    return { kind: "tool", name: call.name, destructive };
+    const confirmation = this.#options.tools.get(call.name)?.confirmation ?? null;
+    return { kind: "tool", name: call.name, confirmation };
   }
 
   /**

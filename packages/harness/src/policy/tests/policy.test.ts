@@ -142,15 +142,26 @@ describe("permittedMode", () => {
 });
 
 describe("decide", () => {
-  const tool: RequestedAction = { kind: "tool", name: "nca", destructive: false };
-  const destructive: RequestedAction = { kind: "tool", name: "delete-run", destructive: true };
+  const tool: RequestedAction = { kind: "tool", name: "nca", confirmation: null };
+  const destructive: RequestedAction = {
+    kind: "tool",
+    name: "delete-run",
+    confirmation: "destructive",
+  };
+  const approval: RequestedAction = {
+    kind: "tool",
+    name: "covariate-search",
+    confirmation: "approval",
+  };
   const shell: RequestedAction = { kind: "harness_action", name: "run_shell", command: "ls" };
   const playbook: RequestedAction = { kind: "harness_action", name: "read_playbook" };
 
   // (mode, Dataset Origin, action) → outcome
   const cases: [PermissionMode, DatasetOrigin | null, RequestedAction, Decision["outcome"]][] = [
-    // Strict: Tools and read_playbook; destructive Tools ask; no shell.
+    // Strict: Tools and read_playbook; destructive Tools and those needing approval ask; no shell.
     ["strict", null, tool, "allow"],
+    ["strict", "public", approval, "ask"],
+    ["strict", "patient-derived", approval, "ask"],
     ["strict", "public", tool, "allow"],
     ["strict", "patient-derived", tool, "allow"],
     ["strict", "public", destructive, "ask"],
@@ -164,6 +175,7 @@ describe("decide", () => {
     ["open", null, tool, "allow"],
     ["open", "public", tool, "allow"],
     ["open", "simulated", destructive, "ask"],
+    ["open", "simulated", approval, "ask"],
     ["open", "public", playbook, "allow"],
     ["open", null, shell, "ask"],
     ["open", "public", shell, "ask"],
@@ -171,6 +183,7 @@ describe("decide", () => {
     // Open on a patient-derived Dataset is Strict, whatever the session asked for (D30).
     ["open", "patient-derived", tool, "allow"],
     ["open", "patient-derived", destructive, "ask"],
+    ["open", "patient-derived", approval, "ask"],
     ["open", "patient-derived", shell, "deny"],
   ];
   test.each(cases)("%s, %s Dataset: %o is %s", (mode, datasetOrigin, action, outcome) => {

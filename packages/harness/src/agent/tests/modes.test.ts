@@ -1,6 +1,7 @@
-// Permission Modes through the session API (D15, D30, D32): Strict and Open,
-// shell commands on approval, the lock to Strict for patient-derived Datasets,
-// and destructive Tools asking in every mode.
+// Permission Modes through the session API (D15, D30, D32, D41): Strict and
+// Open, shell commands on approval, the lock to Strict for patient-derived
+// Datasets, and destructive Tools and covariate searches asking in every mode.
+import { createHash } from "node:crypto";
 import { access, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,7 +29,7 @@ const forget = defineTool({
   version: "1.0.0",
   input: z.object({}).strict(),
   output: z.object({}),
-  destructive: true,
+  confirmation: "destructive",
   execute: () => Promise.resolve({ output: {}, summary: "Forgot earlier work" }),
   agentView: (output) => output,
 });
@@ -385,7 +386,7 @@ describe.each(["strict", "open"] as const)("a destructive Tool in %s mode", (mod
       expect.objectContaining({
         type: "approval_requested",
         request: expect.objectContaining({
-          action: { kind: "tool", name: "forget", destructive: true },
+          action: { kind: "tool", name: "forget", confirmation: "destructive" },
         }) as unknown,
       }),
     );
@@ -454,7 +455,7 @@ describe.each(["strict", "open"] as const)("select-model in %s mode", (mode) => 
       expect.objectContaining({
         type: "approval_requested",
         request: expect.objectContaining({
-          action: { kind: "tool", name: "select-model", destructive: true },
+          action: { kind: "tool", name: "select-model", confirmation: "destructive" },
         }) as unknown,
       }),
     );
@@ -471,5 +472,132 @@ describe.each(["strict", "open"] as const)("select-model in %s mode", (mode) => 
 
     expect(outcome(events)).toMatchObject({ kind: "run", status: "succeeded" });
     expect(await exists("models/current.json")).toBe(true);
+  });
+});
+
+describe.each(["strict", "open"] as const)("covariate-search in %s mode", (mode) => {
+  /** A Dataset with a weight column and a fitted Model of it, recorded as fit-model would record it. */
+  async function recordBase(): Promise<string> {
+    const withWeight = join(await mkdtemp(join(tmpdir(), "pkh-modes-src-")), "weights.csv");
+    await writeFile(
+      withWeight,
+      "ID,TIME,DV,AMT,EVID,WT\n1,0,.,100,1,70\n1,1,5.2,0,0,70\n1,4,2.1,0,0,70\n",
+    );
+    const imported = await runner.run(project, "import-dataset", {
+      file: withWeight,
+      origin: "simulated",
+      units: { TIME: "h", DV: "mg/L", AMT: "mg", WT: "kg" },
+      route: "extravascular",
+    });
+    expect(imported.status, imported.error?.message).toBe("succeeded");
+    // The fingerprint of the stored Dataset, as core takes it, to which the Model was fitted.
+    const stored = createHash("sha256")
+      .update(await project.readText("dataset/dataset.csv"))
+      .update("\0")
+      .update(await project.readText("dataset/dataset.json"));
+    const datasetFingerprint = `sha256:${stored.digest("hex")}`;
+    const record = await project.recordRun(
+      {
+        tool: { name: "fit-model", version: "0.1.0" },
+        status: "succeeded",
+        summary: "FOCEi fit",
+        startedAt: "2026-12-07T00:00:00Z",
+        finishedAt: "2026-12-07T00:00:01Z",
+        input: {},
+        output: {
+          specification: {
+            format: 1,
+            label: "base",
+            structure: { compartments: 1, absorption: "first-order", elimination: "linear" },
+            parameters: { CL: { variability: {} }, VC: { variability: {} }, KA: {} },
+            residualError: { type: "proportional" },
+          },
+          fittedModel: {
+            label: "base",
+            description: "One-compartment Model.",
+            custom: false,
+            basedOn: null,
+            datasetFingerprint,
+            estimation: { method: "focei", seed: null },
+            blq: null,
+            objectiveFunction: 100,
+            aic: 110,
+            bic: 120,
+            estimatedParameters: 5,
+            subjects: 1,
+            observations: 2,
+          },
+        },
+        versions: { pkh: "0.0.0-test", r: null },
+        datasetFingerprint,
+      },
+      [],
+    );
+    return record.id;
+  }
+
+  const searching = (basedOn: string, column = "WT") => ({
+    toolCalls: [
+      {
+        name: "covariate-search",
+        input: {
+          basedOn,
+          effects: [{ parameter: "CL", column, form: "power", reason: "Allometry." }],
+        },
+      },
+    ],
+  });
+
+  const searches = async () =>
+    (await project.listRuns()).filter((run) => run.tool.name === "covariate-search");
+
+  test("shows the user its preview, and runs nothing when the user declines", async () => {
+    const base = await recordBase();
+    const { session } = open([searching(base), { text: "Not tested." }]);
+    await session.setMode(mode);
+
+    const events = await drain(session, "Test weight on clearance.", answering(session, "deny"));
+
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "approval_requested",
+        request: expect.objectContaining({
+          action: { kind: "tool", name: "covariate-search", confirmation: "approval" },
+          preview: expect.objectContaining({
+            basedOn: base,
+            effects: [{ parameter: "CL", column: "WT", form: "power", reason: "Allometry." }],
+            maximumFits: 1,
+            blockers: [],
+          }) as unknown,
+        }) as unknown,
+      }),
+    );
+    expect(outcome(events)).toMatchObject({ kind: "not_run", reason: "declined" });
+    expect(await searches()).toEqual([]);
+  });
+
+  test("runs once the user approves", async () => {
+    const base = await recordBase();
+    const { session } = open([searching(base), { text: "Searched." }]);
+    await session.setMode(mode);
+
+    const events = await drain(session, "Test weight on clearance.", answering(session, "allow"));
+
+    // It ran: without R here, its fits fail, and the Run records that.
+    expect(outcome(events)).toMatchObject({ kind: "run" });
+    expect(await searches()).toHaveLength(1);
+  });
+
+  test("goes back to the Agent without asking when something stops it", async () => {
+    const base = await recordBase();
+    const { session, connection } = open([searching(base, "HEIGHT"), { text: "I see." }]);
+    await session.setMode(mode);
+
+    const events = await drain(session, "Test height on clearance.");
+
+    expect(events.some((event) => event.type === "approval_requested")).toBe(false);
+    expect(outcome(events)).toMatchObject({ kind: "not_run", reason: "blocked" });
+    expect(toolResults(connection.requests[1]).results[0]?.content).toMatch(/HEIGHT/);
+    expect(await searches()).toEqual([]);
   });
 });
