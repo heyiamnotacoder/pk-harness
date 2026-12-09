@@ -352,17 +352,24 @@ describe("the library shipped with pk-harness", () => {
     });
   });
 
-  test.runIf(inject("fitAvailable")).each(["vancomycin", "gentamicin"])(
-    "reproduces every %s paper result within its tolerance (D17)",
-    { timeout: 120_000 },
-    async (drug) => {
-      const done = await run(runner, project, { drug, reproduce: true });
-      expect(done.status, done.error?.message).toBe("succeeded");
-      const results = (done.output as PublishedModelsOutput).drug?.models.flatMap((m) =>
-        m.reproduces.map((r) => ({ model: m.id, check: r.description, passed: r.passed })),
-      );
-      expect(results?.length).toBeGreaterThan(0);
-      expect(results?.filter((r) => r.passed !== true)).toEqual([]);
+  test.runIf(inject("fitAvailable"))(
+    "reproduces every paper result of every drug within its tolerance (D17)",
+    { timeout: 240_000 },
+    async () => {
+      const listed = await run(runner, project, {});
+      const drugs = (listed.output as PublishedModelsOutput).drugs.map((d) => d.drug);
+      const results = [];
+      for (const drug of drugs) {
+        const done = await run(runner, project, { drug, reproduce: true });
+        expect(done.status, done.error?.message).toBe("succeeded");
+        results.push(
+          ...((done.output as PublishedModelsOutput).drug?.models.flatMap((m) =>
+            m.reproduces.map((r) => ({ model: m.id, check: r.description, passed: r.passed })),
+          ) ?? []),
+        );
+      }
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.filter((r) => r.passed !== true)).toEqual([]);
     },
   );
 });

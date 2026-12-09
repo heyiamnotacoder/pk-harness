@@ -12,8 +12,9 @@ import {
   type WrittenDimension,
 } from "../../units/index.ts";
 import { FORMULAS } from "./formulas.ts";
-import { INPUT_NAMES, INPUTS, inputUnitProblem, isInputName, type InputName } from "./inputs.ts";
+import { INPUT_NAMES, INPUTS, quantityUnitProblem, isInputName, type InputName } from "./inputs.ts";
 import { patientInputs, type PatientInputs } from "./patient.ts";
+import { unitError } from "./unit-check.ts";
 import type { CovariateDefinition, PublishedModelFile, Reproduction } from "./schema.ts";
 
 export interface PublishedModel extends PublishedModelFile {
@@ -33,17 +34,6 @@ export function covariateInputs(definition: CovariateDefinition): readonly Input
 function neededInputs(file: PublishedModelFile): readonly InputName[] {
   const needed = new Set(Object.values(file.covariates).flatMap(covariateInputs));
   return INPUT_NAMES.filter((name) => needed.has(name));
-}
-
-/** The message of a UnitError `read` throws, or null when it throws none. */
-function unitError(read: () => unknown): string | null {
-  try {
-    read();
-    return null;
-  } catch (error) {
-    if (error instanceof UnitError) return error.message;
-    throw error;
-  }
 }
 
 function unitProblem(unit: string, dimensions: readonly WrittenDimension[]): string | null {
@@ -137,7 +127,7 @@ function covariateProblems(name: string, definition: CovariateDefinition): strin
       return [`covariate ${name}: ${definition.input} is a quantity; give a unit, not values.`];
     if (definition.unit === undefined)
       return [`covariate ${name}: give the unit the Model uses ${definition.input} in.`];
-    const problem = inputUnitProblem(definition.input, definition.unit);
+    const problem = quantityUnitProblem(definition.input, input, definition.unit);
     return problem === null ? [] : [`covariate ${name}: ${problem}`];
   }
   const expected = input.kind === "code" ? input.values : ["false", "true"];

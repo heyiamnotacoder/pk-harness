@@ -138,11 +138,11 @@
       "kind": "parameter",
       "name": "cl",
       "at": { "covariates": { "CLCR": 86.1, "BSA": 1.7, "ALB": 34 } },
-      "value": 4.21,
+      "value": 4.2,
       "unit": "L/h",
       "tolerance": 0.02,
-      "location": "Abstract and Table 5: mean population clearance 4.21 l/h",
-      "note": "At the population set's median creatinine clearance (86.1 mL/min, Table 1) the Model gives 0.88 × (1 + 0.043 × 86.1) = 4.14 L/h, 1.7% below the paper's mean over all 210 patients."
+      "location": "Table 5, derived parameters: CL 4.2 l/h; Discussion: population mean clearance 4.2 l/h",
+      "note": "At the population set's median creatinine clearance (86.1 mL/min, Table 1) the Model gives 0.88 × (1 + 0.043 × 86.1) = 4.14 L/h, 1.5% below the paper's population mean over all 210 patients. PubMed's abstract prints 4.21, a misreading of '4.2 l h−1'."
     },
     {
       "kind": "parameter",
@@ -151,7 +151,7 @@
       "value": 14.81,
       "unit": "L",
       "tolerance": 0.02,
-      "location": "Abstract and Discussion: volume of distribution (Vss) 24.6 l (0.38 l/kg); Table 5: V2 9.79 l",
+      "location": "Discussion: volume of distribution 0.38 l/kg, equivalent to 24.6 l; Table 5: Vss 0.38 l/kg, V2 9.79 l",
       "note": "Vss 24.6 L less V2 9.79 L is 14.81 L; at the median body surface area (1.7 m², Results) and albumin (34 g/L, Table 1) the Model's V1 is 8.59 × 1.7 = 14.60 L."
     },
     {
@@ -188,7 +188,7 @@
       "value": 128.919,
       "unit": "mL/min",
       "tolerance": 0.001,
-      "location": "Methods (Population analysis): creatinine concentrations at or below 60 µmol/L set to 60 µmol/L; computed by hand",
+      "location": "Methods (Population analysis: at or below 60 µmol/L set to 60) and Table 1 and 5 footnotes (below 60 µmol/L set to 60), the same rule; computed by hand",
       "note": "The paper's simulated patient (50 years, 70 kg, 1.70 m, albumin 40 g/L; Methods, Dosage guidelines) with a creatinine of 45 µmol/L, raised to 60 µmol/L (0.6787 mg/dL): (140 − 50) × 70 / (72 × 0.6787) = 128.9 mL/min."
     }
   ],

@@ -5,15 +5,16 @@
  * is one of its listed values; a yes-or-no input is a boolean.
  */
 import { parseUnit, substanceOf, UnitError, type WrittenDimension } from "../../units/index.ts";
+import { unitError } from "./unit-check.ts";
 
-interface QuantityInput {
+export interface QuantityInput {
   readonly kind: "quantity";
   readonly dimensions: readonly WrittenDimension[];
   /**
-   * For a concentration that cannot be converted between mass and moles
-   * (only creatinine's molar mass is known): the substance it must count.
+   * A concentration R cannot convert between mass and moles (it knows only
+   * creatinine's molar mass), so molar units are refused.
    */
-  readonly substance?: "mass";
+  readonly massUnitsOnly?: true;
   readonly description: string;
 }
 
@@ -59,7 +60,7 @@ export const INPUTS = {
   albumin: {
     kind: "quantity",
     dimensions: ["concentration"],
-    substance: "mass",
+    massUnitsOnly: true,
     description: "Serum albumin, such as 34 g/L or 3.4 g/dL.",
   },
   dialysis: {
@@ -78,19 +79,19 @@ export function isInputName(name: string): name is InputName {
 
 /**
  * What is wrong with a unit for a quantity input, in words, or null: its
- * dimension, and for an input that must count mass, a molar unit.
+ * dimension, and a molar unit where only mass units are taken.
  */
-export function inputUnitProblem(name: InputName, unit: string): string | null {
-  const definition: InputDefinition = INPUTS[name];
-  if (definition.kind !== "quantity") return `${name} has no unit.`;
-  try {
+export function quantityUnitProblem(
+  name: InputName,
+  definition: QuantityInput,
+  unit: string,
+): string | null {
+  return unitError(() => {
     const parsed = parseUnit(unit, { expect: definition.dimensions });
-    if (definition.substance === "mass" && substanceOf(parsed) !== "mass") {
-      return `"${unit}" is a molar concentration; give ${name} in a mass concentration unit, such as g/L.`;
+    if (definition.massUnitsOnly === true && substanceOf(parsed) !== "mass") {
+      throw new UnitError(
+        `"${unit}" is a molar concentration; give ${name} in a mass concentration unit, such as g/L.`,
+      );
     }
-    return null;
-  } catch (error) {
-    if (error instanceof UnitError) return error.message;
-    throw error;
-  }
+  });
 }

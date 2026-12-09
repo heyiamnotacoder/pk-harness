@@ -170,7 +170,7 @@ describe("a patient", () => {
     expect(result.error?.issues.some((i) => i.code === "unrecognized_keys")).toBe(true);
   });
 
-  test("takes albumin as a mass concentration and body size in its units, refusing a molar albumin", () => {
+  test("takes albumin in mass concentration units, refusing a molar albumin", () => {
     expect(
       patient.safeParse({ inputs: { ...inputs, albumin: { value: 3.4, unit: "g/dL" } } }).success,
     ).toBe(true);
