@@ -21,6 +21,7 @@ import {
   summaryMarkdown,
   writeResults,
   type BenchmarkResults,
+  type ModelCheck,
   type Repetition,
 } from "../../results/index.ts";
 import { runBenchmark, type Limits } from "../../repetitions/index.ts";
@@ -257,10 +258,10 @@ function progressLine(rep: Repetition): string {
   return `${heading}: failed (${rep.end}; ${why})${misbehaviour}\n`;
 }
 
-function finalModelDiffers(model: NonNullable<Repetition["model"]>): string {
+function finalModelDiffers(model: ModelCheck): string {
   if (model.reference === null) return "no Final Model";
-  const differ = model.aspects.filter((aspect) => !aspect.passed).map((aspect) => aspect.name);
-  return `Final Model ${model.reference} differs from the expert's: ${differ.join(", ")}`;
+  const differing = model.aspects.filter((aspect) => !aspect.passed).map((aspect) => aspect.name);
+  return `Final Model ${model.reference} differs from the expert's: ${differing.join(", ")}`;
 }
 
 function positiveNumber(flag: string, value: string): number {
