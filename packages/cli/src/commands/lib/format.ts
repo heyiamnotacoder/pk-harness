@@ -664,11 +664,16 @@ function formatSimulation(output: SimulateRegimenOutput): string {
 
 const quantityText = (q: { value: number; unit: string }) => `${show(q.value)} ${q.unit}`;
 
-/** One patient's Dosing Ranges; formatRun puts the label first (D2). */
+/** One patient's Dosing Ranges, and whether the Models agree; formatRun puts the label first (D2). */
 function formatDose(output: IndividualizeDoseOutput): string {
   const parts = [
     `Targets:\n${output.targets.map((t) => `- ${t.name}: ${t.description}\n  Source: ${t.source.citation}`).join("\n")}`,
   ];
+  if (output.selection.leftOut.length > 0) {
+    parts.push(
+      `Published Models left out:\n${output.selection.leftOut.map((m) => `- ${m.id}: ${m.reason}`).join("\n")}`,
+    );
+  }
   for (const model of output.models) {
     const approach =
       model.approach === "bayesian"
@@ -736,6 +741,16 @@ function formatDose(output: IndividualizeDoseOutput): string {
     }
     lines.push(...model.warnings.map((w) => `  Warning: ${w}`));
     parts.push(lines.join("\n"));
+  }
+  if (output.agreement !== null) {
+    parts.push(
+      `Do the Models agree?\n${output.agreement
+        .map((a) => `- Every ${quantityText(a.interval)}: ${a.description}`)
+        .join("\n")}`,
+    );
+  }
+  if (output.warnings.length > 0) {
+    parts.push(`Warnings:\n${output.warnings.map((w) => `- ${w}`).join("\n")}`);
   }
   return `${parts.join("\n\n")}\n`;
 }

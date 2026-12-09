@@ -1,12 +1,15 @@
 /**
- * The individualize-dose Tool (M5-2, D39, D43): one patient's Dosing Range
- * from a Published Model in the library. The patient is checked against the
- * Model here before R runs: a missing input is named, never guessed, and a
- * documented default is used and reported with the paper's words. R
- * (r/R/individualize.R) computes the Derived Covariates, warns of
- * extrapolation, estimates the patient's parameters a priori or, with levels,
- * by maximum a posteriori, and judges every dose on the drug's grid at steady
- * state against every target. Reads no Dataset; labelled not for clinical use (D2).
+ * The individualize-dose Tool (M5-2, M5-4, D39, D40, D43): one patient's
+ * Dosing Range from each of one or more Published Models in the library. The
+ * patient is checked against each Model here before R runs: a missing input
+ * is named, never guessed, and a documented default is used and reported
+ * with the paper's words. Without `models`, the Models used are those whose
+ * population takes the patient (R checks the ranges). R (r/R/individualize.R)
+ * computes the Derived Covariates, warns of extrapolation, estimates the
+ * patient's parameters a priori or, with levels, by maximum a posteriori, and
+ * judges every dose on the drug's grid at steady state against every target.
+ * With several Models, `agreement` compares their ranges (dose-agreement.ts).
+ * Reads no Dataset; labelled not for clinical use (D2).
  */
 import { z } from "zod";
 import {
@@ -19,6 +22,7 @@ import {
   patient,
   source,
   type LibraryDrug,
+  type DefaultUsed,
   type InputName,
   type PublishedModel,
 } from "../../published/index.ts";
@@ -33,6 +37,7 @@ import {
 } from "../../regimen/index.ts";
 import { defineTool } from "../../tool/index.ts";
 import { parseUnit } from "../../units/index.ts";
+import { agreementOf, agreementStatus, dosesText } from "./dose-agreement.ts";
 import { DEFAULT_SEED, fitCallOptions, randomSeed } from "./fit-request.ts";
 import { engineInputs, engineModel } from "./published-request.ts";
 import { engineTarget, inCanonical } from "./regimen-request.ts";
@@ -52,8 +57,11 @@ const input = z
     drug: z.string().min(1).describe("A drug in the library, such as vancomycin."),
     models: z
       .array(z.string().min(1))
-      .length(1)
-      .describe('The Published Model to use, by id, such as ["buelga-2005"]: one in this version.'),
+      .min(1)
+      .optional()
+      .describe(
+        'The Published Models to use, by id, such as ["buelga-2005"]. Default: every Model of the drug whose population takes the patient without extrapolation, or all of them with a warning when none does; the patient needs every Model\'s inputs.',
+      ),
     patient: patient.describe(
       "The patient: inputs with units, doses given and levels measured, at a day of treatment and a clock time.",
     ),
@@ -82,7 +90,7 @@ const input = z
       .positive()
       .max(60)
       .default(10)
-      .describe("Stop if it runs longer than this. Default: 10 minutes."),
+      .describe("Stop if one Model runs longer than this. Default: 10 minutes."),
   })
   .strict();
 
@@ -140,6 +148,11 @@ const output = z.object({
     z.object({ name: z.string(), description: z.string(), source, note: z.string().optional() }),
   ),
   settings: z.object({ samples: z.number().int().nullable(), seed: z.number().int() }),
+  /** How the Models were chosen: named in `models`, or by population, with those left out and their ranges the patient lies outside. */
+  selection: z.object({
+    requested: z.boolean(),
+    leftOut: z.array(z.object({ id: z.string(), reason: z.string() })),
+  }),
   models: z.array(
     z.object({
       id: z.string(),
@@ -202,6 +215,19 @@ const output = z.object({
       warnings: z.array(z.string()),
     }),
   ),
+  /** With several Models: per interval, whether their Dosing Ranges agree (D40). */
+  agreement: z
+    .array(
+      z.object({
+        interval: quantity,
+        status: agreementStatus,
+        /** The doses in every Model's range. */
+        shared: z.array(quantity),
+        description: z.string(),
+      }),
+    )
+    .nullable(),
+  warnings: z.array(z.string()),
 });
 
 /** The output of the individualize-dose Tool. */
@@ -234,19 +260,17 @@ function intervalsFor(input: Input, drug: LibraryDrug): readonly Quantity[] {
   return input.intervals;
 }
 
-/** Everything that keeps the patient's request from running, before R runs. */
-function requestProblems(
-  model: PublishedModel,
-  input: Input,
-  missing: readonly InputName[],
-  targets: readonly ExposureTarget[],
-) {
-  const problems: string[] = [];
-  for (const name of missing) {
-    problems.push(
+/** Each input a Model needs that the patient lacks and the paper gives no default for. */
+function missingProblems(model: PublishedModel, missing: readonly InputName[]): string[] {
+  return missing.map(
+    (name) =>
       `${model.id} needs the patient's ${name}, which the paper gives no default for: ${INPUTS[name].description} Ask for it; never guess it (D39).`,
-    );
-  }
+  );
+}
+
+/** What keeps the request from running whatever the Model, before R runs. */
+function requestProblems(input: Input, targets: readonly ExposureTarget[]): string[] {
+  const problems: string[] = [];
   for (const target of targets) {
     if (typeof target.window === "object") {
       problems.push(
@@ -315,28 +339,225 @@ function intervalOutput(
 }
 
 function summaryOf(out: IndividualizeDoseOutput): string {
-  const model = out.models[0];
-  if (model === undefined) return `${NOT_FOR_CLINICAL_USE}: ${out.drug.name}`;
-  const ranges = model.intervals
-    .map((i) => {
-      const every = `every ${describeQuantity(i.interval)}`;
-      const first = i.range[0];
-      const last = i.range.at(-1);
-      if (first === undefined || last === undefined) return `${every} none`;
-      return first === last
-        ? `${every} ${describeQuantity(first.dose)}`
-        : `${every} ${String(first.dose.value)}–${describeQuantity(last.dose)}`;
-    })
-    .join("; ");
-  const approach = model.approach === "bayesian" ? "Bayesian" : "a priori";
-  return `${NOT_FOR_CLINICAL_USE}. ${out.drug.name}, ${model.id}, ${approach}: ${ranges}`;
+  const approach = out.models[0]?.approach === "bayesian" ? "Bayesian" : "a priori";
+  const ids = out.models.map((m) => m.id);
+  const models =
+    ids.length > 1 ? `${ids.slice(0, -1).join(", ")} and ${String(ids.at(-1))}` : String(ids[0]);
+  const per =
+    out.agreement === null
+      ? (out.models[0]?.intervals ?? []).map(
+          (i) => `every ${describeQuantity(i.interval)} ${dosesText(i.range.map((d) => d.dose))}`,
+        )
+      : out.agreement.map((a) => {
+          const every = `every ${describeQuantity(a.interval)}`;
+          if (a.status === "agree") {
+            return `${every} agree on ${a.shared.map(describeQuantity).join(", ")}`;
+          }
+          return a.status === "disagree" ? `${every} disagree` : `${every} none`;
+        });
+  return `${NOT_FOR_CLINICAL_USE}. ${out.drug.name}, ${models}, ${approach}: ${per.join("; ")}`;
+}
+
+/** One call of an R method, with the Tool's time limit and cancellation. */
+type EngineCall = (method: string, params: unknown) => Promise<unknown>;
+
+/** A Model chosen to dose from, with the defaults it fills in. */
+interface Chosen {
+  readonly model: PublishedModel;
+  readonly defaults: readonly DefaultUsed[];
+}
+
+/** The engine's request for each Model's extrapolation warnings. */
+const extrapolationResult = z.array(z.array(z.string()));
+
+/**
+ * The Models to dose from: those named; or, by default, those of the drug
+ * whose population takes the patient (R's extrapolation warnings), all of
+ * them with a warning when none does. Every Model used needs the patient's
+ * inputs.
+ */
+async function chooseModels(
+  input: Input,
+  drug: LibraryDrug,
+  call: EngineCall,
+): Promise<{
+  chosen: Chosen[];
+  selection: IndividualizeDoseOutput["selection"];
+  warnings: string[];
+}> {
+  const checked = (model: PublishedModel) => ({
+    model,
+    ...checkPatient(model, input.patient.inputs),
+  });
+  if (input.models !== undefined) {
+    const unknown = input.models.filter((id) => !drug.models.some((m) => m.id === id));
+    if (unknown.length > 0) {
+      throw new Error(
+        `${drug.name} has no Published Model ${unknown.map((id) => `"${id}"`).join(", ")}; it has ${drug.models.map((m) => m.id).join(", ")}.`,
+      );
+    }
+    if (new Set(input.models).size < input.models.length) {
+      throw new Error("Name each Published Model in models once.");
+    }
+    const named = input.models.map((id) =>
+      checked(
+        required(
+          drug.models.find((m) => m.id === id),
+          id,
+        ),
+      ),
+    );
+    refuse(named.flatMap((c) => missingProblems(c.model, c.missing)));
+    return { chosen: named, selection: { requested: true, leftOut: [] }, warnings: [] };
+  }
+
+  // Every Model of the drug, so a missing input is asked for, never a Model quietly dropped (D39).
+  const all = drug.models.map(checked);
+  refuse(
+    all.flatMap((c) => missingProblems(c.model, c.missing)),
+    "Or name in models the Published Models to use.",
+  );
+  const extrapolation = extrapolationResult.parse(
+    await call("patient_extrapolation", {
+      models: all.map((c) => ({
+        covariates: engineModel(c.model).covariates,
+        ranges: rangesFor(c.model),
+        inputs: engineInputs(c.model, input.patient.inputs),
+      })),
+    }),
+  );
+  const judged = all.map((c, k) => ({ ...c, warnings: required(extrapolation[k], c.model.id) }));
+  const within = judged.filter((c) => c.warnings.length === 0);
+  if (within.length === 0) {
+    return {
+      chosen: all,
+      selection: { requested: false, leftOut: [] },
+      warnings: [
+        `No Published Model's population takes this patient without extrapolation, so every Model is used: ${all.map((c) => c.model.id).join(", ")}.`,
+      ],
+    };
+  }
+  const leftOut = judged
+    .filter((c) => c.warnings.length > 0)
+    .map((c) => ({ id: c.model.id, reason: c.warnings.join(" ") }));
+  return { chosen: within, selection: { requested: false, leftOut }, warnings: [] };
+}
+
+/** Throws the request's problems, when there are any, with `hint` after them. */
+function refuse(problems: readonly string[], hint?: string): void {
+  if (problems.length > 0) {
+    throw new Error(
+      [
+        "This patient cannot be dosed yet:",
+        ...problems.map((p) => `- ${p}`),
+        ...(hint === undefined ? [] : [hint]),
+      ].join("\n"),
+    );
+  }
+}
+
+/** What every Model's dosing shares. */
+interface DoseRequest {
+  readonly input: Input;
+  readonly drug: LibraryDrug;
+  readonly targets: readonly ExposureTarget[];
+  readonly intervals: readonly Quantity[];
+  readonly call: EngineCall;
+}
+
+/** One Model's result for the patient: R's estimate and judgements, shaped. */
+async function doseFrom(
+  { model, defaults }: Chosen,
+  { input, drug, targets, intervals, call }: DoseRequest,
+): Promise<IndividualizeDoseOutput["models"][number]> {
+  const { regimens } = drug;
+  const result = engineResult.parse(
+    await call("individualize_dose", {
+      ...engineModel(model),
+      parameters: Object.fromEntries(
+        Object.entries(model.parameters).map(([name, p]) => [
+          name,
+          { unit: parseUnit(p.unit).symbol, modelUnit: parameterUnit(model.units, p.unit) },
+        ]),
+      ),
+      ranges: rangesFor(model),
+      patient: patientFor(model, input),
+      targets: targets.map(engineTarget),
+      intervals: intervals.map(inCanonical),
+      grid: {
+        minimum: inCanonical(regimens.minimumDose),
+        maximum: inCanonical(regimens.maximumDose),
+        step: inCanonical(regimens.doseStep),
+      },
+      infusion: {
+        minimumDuration: inCanonical(regimens.infusion.minimumDuration),
+        maximumRate:
+          regimens.infusion.maximumRate === undefined
+            ? null
+            : {
+                value: regimens.infusion.maximumRate.value,
+                unit: parseUnit(regimens.infusion.maximumRate.unit, { expect: ["mass/time"] })
+                  .symbol,
+              },
+      },
+      uncertainty: input.uncertainty ?? null,
+      seed: input.seed,
+    }),
+  );
+  return {
+    id: model.id,
+    title: model.title,
+    source: model.source.citation,
+    approach: result.approach,
+    levels: input.patient.levels.length,
+    covariates: Object.entries(model.covariates).map(([name, definition]) => ({
+      name,
+      value: required(result.covariates[name], `covariate ${name}`),
+      unit: definition.unit ?? null,
+      from:
+        "derived" in definition
+          ? describeDerivation(definition.derived)
+          : defaults.some((d) => d.input === definition.input)
+            ? `the paper's default for ${definition.input}`
+            : `the patient's ${definition.input}`,
+    })),
+    defaults: defaults.map((d) => ({ ...d })),
+    extrapolation: result.extrapolation,
+    parameters: result.parameters.map((p) => {
+      const declared = required(model.parameters[p.name], `parameter ${p.name}`);
+      return {
+        name: p.name,
+        description: declared.description,
+        unit: declared.unit,
+        typical: p.typical,
+        individual: p.individual,
+      };
+    }),
+    eta: result.eta ?? null,
+    fit: result.levels.map((l, k) => {
+      const level = required(input.patient.levels[k], `level ${String(k + 1)}`);
+      return {
+        time: level.time,
+        unit: required(level.concentration ?? level.belowLimit, "a level's value").unit,
+        observed: l.observed ?? null,
+        belowLimit: l.belowLimit ?? null,
+        typical: l.typical,
+        individual: l.individual,
+      };
+    }),
+    intervals: intervals.map((interval, k) => {
+      const engine = required(result.intervals[k], `interval ${describeQuantity(interval)}`);
+      return intervalOutput(interval, engine, targets);
+    }),
+    warnings: result.warnings,
+  };
 }
 
 export const individualizeDose = defineTool({
   name: "individualize-dose",
   description:
-    "Not for clinical use. One patient's Dosing Range from a Published Model in the library (see published-models): from the patient's inputs with units (missing inputs are refused, never guessed; the paper's documented defaults are used and reported), doses given and levels measured at a day of treatment and clock time, estimate the patient's parameters a priori or, with levels, by maximum a posteriori (Bayesian), and for each of the drug's practical intervals give the doses on its dose step, at steady state, whose exposure meets every target (the drug's, with sources, or the user's with theirs), or the nearest doses when none does; optionally each dose's probability of meeting every target. Warns when the patient lies outside the source population. Reads no Dataset.",
-  version: "0.1.0",
+    "Not for clinical use. One patient's Dosing Range from each of the drug's Published Models in the library (see published-models), by default those whose population takes the patient: from the patient's inputs with units (missing inputs are refused, never guessed; the paper's documented defaults are used and reported), doses given and levels measured at a day of treatment and clock time, estimate the patient's parameters a priori or, with levels, by maximum a posteriori (Bayesian), and for each of the drug's practical intervals give the doses on its dose step, at steady state, whose exposure meets every target (the drug's, with sources, or the user's with theirs), or the nearest doses when none does; optionally each dose's probability of meeting every target. Warns when the patient lies outside a source population. With several Models, `agreement` says per interval whether their Dosing Ranges share doses or disagree: lay a disagreement out for the user, never average or pick (D40). Reads no Dataset.",
+  version: "0.2.0",
   input,
   output,
   async execute(input, { r, signal, library: folder }) {
@@ -347,61 +568,18 @@ export const individualizeDose = defineTool({
         `The library has no drug "${input.drug}"; it holds ${library.drugs.map((d) => d.drug).join(", ")}.`,
       );
     }
-    const [id] = input.models;
-    const model = drug.models.find((m) => m.id === id);
-    if (model === undefined) {
-      throw new Error(
-        `${drug.name} has no Published Model "${String(id)}"; it has ${drug.models.map((m) => m.id).join(", ")}.`,
-      );
-    }
     const sourced = targetsFor(input, drug);
     const targets = sourced.map((t) => t.target);
     const intervals = intervalsFor(input, drug);
-    const { missing, defaults } = checkPatient(model, input.patient.inputs);
-    const problems = requestProblems(model, input, missing, targets);
-    if (problems.length > 0) {
-      throw new Error(
-        ["This patient cannot be dosed yet:", ...problems.map((p) => `- ${p}`)].join("\n"),
-      );
-    }
+    refuse(requestProblems(input, targets));
+    const call = (method: string, params: unknown) =>
+      r.call(method, params, fitCallOptions(input, signal));
+    const { chosen, selection, warnings } = await chooseModels(input, drug, call);
 
-    const { regimens } = drug;
-    const raw = await r.call(
-      "individualize_dose",
-      {
-        ...engineModel(model),
-        parameters: Object.fromEntries(
-          Object.entries(model.parameters).map(([name, p]) => [
-            name,
-            { unit: parseUnit(p.unit).symbol, modelUnit: parameterUnit(model.units, p.unit) },
-          ]),
-        ),
-        ranges: rangesFor(model),
-        patient: patientFor(model, input),
-        targets: targets.map(engineTarget),
-        intervals: intervals.map(inCanonical),
-        grid: {
-          minimum: inCanonical(regimens.minimumDose),
-          maximum: inCanonical(regimens.maximumDose),
-          step: inCanonical(regimens.doseStep),
-        },
-        infusion: {
-          minimumDuration: inCanonical(regimens.infusion.minimumDuration),
-          maximumRate:
-            regimens.infusion.maximumRate === undefined
-              ? null
-              : {
-                  value: regimens.infusion.maximumRate.value,
-                  unit: parseUnit(regimens.infusion.maximumRate.unit, { expect: ["mass/time"] })
-                    .symbol,
-                },
-        },
-        uncertainty: input.uncertainty ?? null,
-        seed: input.seed,
-      },
-      fitCallOptions(input, signal),
-    );
-    const result = engineResult.parse(raw);
+    const models: IndividualizeDoseOutput["models"] = [];
+    for (const c of chosen) {
+      models.push(await doseFrom(c, { input, drug, targets, intervals, call }));
+    }
     const out: IndividualizeDoseOutput = {
       label: NOT_FOR_CLINICAL_USE,
       drug: { drug: drug.drug, name: drug.name },
@@ -412,55 +590,24 @@ export const individualizeDose = defineTool({
         ...(t.note === undefined ? {} : { note: t.note }),
       })),
       settings: { samples: input.uncertainty?.samples ?? null, seed: input.seed },
-      models: [
-        {
-          id: model.id,
-          title: model.title,
-          source: model.source.citation,
-          approach: result.approach,
-          levels: input.patient.levels.length,
-          covariates: Object.entries(model.covariates).map(([name, definition]) => ({
-            name,
-            value: required(result.covariates[name], `covariate ${name}`),
-            unit: definition.unit ?? null,
-            from:
-              "derived" in definition
-                ? describeDerivation(definition.derived)
-                : defaults.some((d) => d.input === definition.input)
-                  ? `the paper's default for ${definition.input}`
-                  : `the patient's ${definition.input}`,
-          })),
-          defaults: defaults.map((d) => ({ ...d })),
-          extrapolation: result.extrapolation,
-          parameters: result.parameters.map((p) => {
-            const declared = required(model.parameters[p.name], `parameter ${p.name}`);
-            return {
-              name: p.name,
-              description: declared.description,
-              unit: declared.unit,
-              typical: p.typical,
-              individual: p.individual,
-            };
-          }),
-          eta: result.eta ?? null,
-          fit: result.levels.map((l, k) => {
-            const level = required(input.patient.levels[k], `level ${String(k + 1)}`);
-            return {
-              time: level.time,
-              unit: required(level.concentration ?? level.belowLimit, "a level's value").unit,
-              observed: l.observed ?? null,
-              belowLimit: l.belowLimit ?? null,
-              typical: l.typical,
-              individual: l.individual,
-            };
-          }),
-          intervals: intervals.map((interval, k) => {
-            const engine = required(result.intervals[k], `interval ${describeQuantity(interval)}`);
-            return intervalOutput(interval, engine, targets);
-          }),
-          warnings: result.warnings,
-        },
-      ],
+      selection,
+      models,
+      agreement:
+        models.length < 2
+          ? null
+          : intervals.map((interval, k) => ({
+              interval,
+              ...agreementOf(
+                models.map((m) => ({
+                  model: m.id,
+                  doses: required(
+                    m.intervals[k],
+                    `interval ${describeQuantity(interval)}`,
+                  ).range.map((d) => d.dose),
+                })),
+              ),
+            })),
+      warnings,
     };
     return { output: out, summary: summaryOf(out) };
   },
