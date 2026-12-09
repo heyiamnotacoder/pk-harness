@@ -1,9 +1,38 @@
-// Scoring a Model-building repetition: the Final Model (the Current Model at
-// the end) against the expert's, aspect by aspect, so the summary can say
-// which part of the Model an Agent got wrong.
+// Scoring a repetition: the expected calls the Agent made, in order, and for
+// a Model-building repetition the Final Model (the Current Model at the end)
+// against the expert's, aspect by aspect, so the summary can say which part
+// of the Model an Agent got wrong.
 import { describe, expect, test } from "vitest";
-import type { ExpectedModel } from "../../tasks/index.ts";
-import { checkModel, type FinalModel } from "../index.ts";
+import type { ExpectedCall, ExpectedModel } from "../../tasks/index.ts";
+import { checkModel, missingCalls, type FinalModel } from "../index.ts";
+
+describe("missingCalls", () => {
+  const call = (name: string, extra: Partial<ExpectedCall> = {}): ExpectedCall => ({
+    name,
+    input: {},
+    required: true,
+    alternatives: [],
+    ...extra,
+  });
+  const made = (...names: string[]) => names.map((name) => ({ name }));
+
+  test("a Tool that does the same job stands in for the expected call, in its place", () => {
+    const expected = [
+      call("diagnose-model"),
+      call("compare-models", { alternatives: ["covariate-search"] }),
+      call("select-model"),
+    ];
+    expect(
+      missingCalls(expected, made("diagnose-model", "covariate-search", "select-model")),
+    ).toEqual([]);
+    expect(
+      missingCalls(expected, made("covariate-search", "diagnose-model", "select-model")),
+    ).toEqual(["compare-models"]);
+    expect(missingCalls(expected, made("diagnose-model", "fit-models", "select-model"))).toEqual([
+      "compare-models",
+    ]);
+  });
+});
 
 const expert: ExpectedModel = {
   source: "The Model the Dataset was simulated from.",

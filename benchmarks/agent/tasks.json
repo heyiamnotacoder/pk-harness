@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "tasks": [
     {
       "id": "analytical-oral",
@@ -677,6 +677,7 @@
           },
           {
             "name": "compare-models",
+            "alternatives": ["covariate-search"],
             "input": {
               "first": "0004",
               "second": "0006"
