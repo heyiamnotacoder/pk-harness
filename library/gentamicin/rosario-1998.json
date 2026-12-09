@@ -1,0 +1,211 @@
+{
+  "format": 1,
+  "id": "rosario-1998",
+  "drug": "gentamicin",
+  "title": "Gentamicin in adults with cancer, Glasgow",
+  "source": {
+    "citation": "Rosario MC, Thomson AH, Jodrell DI, Sharp CA, Elliott HL. Population pharmacokinetics of gentamicin in patients with cancer. Br J Clin Pharmacol 1998;46(3):229–236.",
+    "doi": "10.1046/j.1365-2125.1998.00779.x",
+    "pmid": "9764963",
+    "pmcid": "PMC1873687",
+    "locations": {
+      "model": "Table 5, first column (model 8a, fitted to all 210 patients) and Table 4",
+      "structure": "Methods (Population analysis) and Results (Data analysis): two compartments, ADVAN3 TRANS4, exponential intersubject variability, combined residual error Y = C × exp(ε1) + ε2",
+      "creatinine clearance": "Methods (Population analysis: creatinine below 60 µmol/L set to 60) and Table 1 (Cockcroft and Gault, reference 8)",
+      "body surface area": "Methods (Patients): body surface area by Du Bois and Du Bois (reference 16)",
+      "population": "Methods (Patients) and Table 1"
+    }
+  },
+  "population": {
+    "description": "210 patients with cancer treated with gentamicin at the West Glasgow Hospitals, January 1993 to August 1996 (140 in the population data set, 70 in the test set; the final model was fitted to all 210), given by short infusion over 10 to 30 minutes or slow bolus, mostly in conventional multiple daily dosing adjusted to peaks of 8 to 12 mg/L and troughs below 2 mg/L; half were women, and many were neutropenic.",
+    "excluded": [
+      "patients with missing clinical, dosage or sampling data",
+      "patients with rapidly changing renal function"
+    ],
+    "ranges": [
+      {
+        "of": "age",
+        "minimum": 14,
+        "maximum": 81,
+        "unit": "y",
+        "basis": "range",
+        "reported": "median 50 (15–81) years in the population set, 53 (14–77) in the test set",
+        "location": "Table 1"
+      },
+      {
+        "of": "weight",
+        "minimum": 38,
+        "maximum": 117,
+        "unit": "kg",
+        "basis": "range",
+        "reported": "median 66 (38–117) kg and 65 (38–95) kg",
+        "location": "Table 1"
+      },
+      {
+        "of": "height",
+        "minimum": 146,
+        "maximum": 188,
+        "unit": "cm",
+        "basis": "range",
+        "reported": "median 170 (146–188) cm and 165 (147–188) cm",
+        "location": "Table 1"
+      },
+      {
+        "of": "serumCreatinine",
+        "minimum": 26,
+        "maximum": 292,
+        "unit": "umol/L",
+        "basis": "range",
+        "reported": "median 71 (26–258) µmol/L and 74 (38–292) µmol/L",
+        "location": "Table 1"
+      },
+      {
+        "of": "albumin",
+        "minimum": 17,
+        "maximum": 53,
+        "unit": "g/L",
+        "basis": "range",
+        "reported": "median 34.0 (17.0–53.0) g/L and 33.5 (18.0–52.0) g/L",
+        "location": "Table 1"
+      },
+      {
+        "of": "CLCR",
+        "minimum": 15.8,
+        "maximum": 183.7,
+        "unit": "mL/min",
+        "basis": "range",
+        "reported": "median 86.1 (22.9–183.7) mL/min and 74.9 (15.8–179.1) mL/min, creatinine below 60 µmol/L set to 60",
+        "location": "Table 1"
+      },
+      {
+        "of": "BSA",
+        "minimum": 1.3,
+        "maximum": 2.3,
+        "unit": "m2",
+        "basis": "range",
+        "reported": "median 1.7 (1.3–2.3) m²",
+        "location": "Results, Patients"
+      }
+    ]
+  },
+  "covariates": {
+    "CLCR": {
+      "derived": {
+        "formula": "cockcroft-gault",
+        "weight": "total",
+        "creatinineFloor": { "value": 60, "unit": "umol/L" }
+      },
+      "unit": "mL/min"
+    },
+    "BSA": { "derived": { "formula": "body-surface-area" }, "unit": "m2" },
+    "ALB": { "input": "albumin", "unit": "g/L" }
+  },
+  "units": { "time": "h", "concentration": "mg/L", "amount": "mg" },
+  "parameters": {
+    "cl": { "unit": "L/h", "description": "clearance" },
+    "v1": { "unit": "L", "description": "central volume of distribution" },
+    "q": { "unit": "L/h", "description": "intercompartmental clearance" },
+    "v2": { "unit": "L", "description": "peripheral volume of distribution" }
+  },
+  "model": [
+    "function() {",
+    "  ini({",
+    "    tcl <- fix(0.88)",
+    "    label(\"Clearance at zero creatinine clearance (L/h)\")",
+    "    tclcr <- fix(0.043)",
+    "    label(\"Fractional increase in clearance per mL/min of creatinine clearance\")",
+    "    tv1 <- fix(8.59)",
+    "    label(\"Central volume per m2 of body surface area at albumin 34 g/L (L/m2)\")",
+    "    talb <- fix(-0.39)",
+    "    label(\"Exponent of albumin / 34 g/L on central volume\")",
+    "    tq <- fix(1.3)",
+    "    label(\"Intercompartmental clearance (L/h)\")",
+    "    tv2 <- fix(9.79)",
+    "    label(\"Peripheral volume (L)\")",
+    "    eta.cl ~ fix(0.034225)",
+    "    eta.q ~ fix(0.079524)",
+    "    prop.sd <- fix(0.1581)",
+    "    label(\"Proportional residual error\")",
+    "    add.sd <- fix(0.3271)",
+    "    label(\"Additive residual error (mg/L)\")",
+    "  })",
+    "  model({",
+    "    cl <- tcl * (1 + tclcr * CLCR) * exp(eta.cl)",
+    "    v1 <- tv1 * BSA * (ALB / 34)^talb",
+    "    q <- tq * exp(eta.q)",
+    "    v2 <- tv2",
+    "    cp <- linCmt()",
+    "    cp ~ add(add.sd) + prop(prop.sd) + combined2()",
+    "  })",
+    "}"
+  ],
+  "reproduces": [
+    {
+      "kind": "parameter",
+      "name": "cl",
+      "at": { "covariates": { "CLCR": 86.1, "BSA": 1.7, "ALB": 34 } },
+      "value": 4.2,
+      "unit": "L/h",
+      "tolerance": 0.02,
+      "location": "Table 5, derived parameters: CL 4.2 l/h; Discussion: population mean clearance 4.2 l/h",
+      "note": "At the population set's median creatinine clearance (86.1 mL/min, Table 1) the Model gives 0.88 × (1 + 0.043 × 86.1) = 4.14 L/h, 1.5% below the paper's population mean over all 210 patients. PubMed's abstract prints 4.21, a misreading of '4.2 l h−1'."
+    },
+    {
+      "kind": "parameter",
+      "name": "v1",
+      "at": { "covariates": { "CLCR": 86.1, "BSA": 1.7, "ALB": 34 } },
+      "value": 14.81,
+      "unit": "L",
+      "tolerance": 0.02,
+      "location": "Discussion: volume of distribution 0.38 l/kg, equivalent to 24.6 l; Table 5: Vss 0.38 l/kg, V2 9.79 l",
+      "note": "Vss 24.6 L less V2 9.79 L is 14.81 L; at the median body surface area (1.7 m², Results) and albumin (34 g/L, Table 1) the Model's V1 is 8.59 × 1.7 = 14.60 L."
+    },
+    {
+      "kind": "parameter",
+      "name": "q",
+      "at": { "covariates": { "CLCR": 86.1, "BSA": 1.7, "ALB": 34 } },
+      "value": 1.3,
+      "unit": "L/h",
+      "tolerance": 0.001,
+      "location": "Table 5: Q 1.30 l/h"
+    },
+    {
+      "kind": "parameter",
+      "name": "v2",
+      "at": { "covariates": { "CLCR": 86.1, "BSA": 1.7, "ALB": 34 } },
+      "value": 9.79,
+      "unit": "L",
+      "tolerance": 0.001,
+      "location": "Table 5: V2 9.79 l"
+    },
+    {
+      "kind": "covariate",
+      "name": "CLCR",
+      "at": {
+        "inputs": {
+          "age": { "value": 50, "unit": "y" },
+          "sex": "male",
+          "weight": { "value": 70, "unit": "kg" },
+          "height": { "value": 170, "unit": "cm" },
+          "serumCreatinine": { "value": 45, "unit": "umol/L" },
+          "albumin": { "value": 40, "unit": "g/L" }
+        }
+      },
+      "value": 128.919,
+      "unit": "mL/min",
+      "tolerance": 0.001,
+      "location": "Methods (Population analysis: at or below 60 µmol/L set to 60) and Table 1 and 5 footnotes (below 60 µmol/L set to 60), the same rule; computed by hand",
+      "note": "The paper's simulated patient (50 years, 70 kg, 1.70 m, albumin 40 g/L; Methods, Dosage guidelines) with a creatinine of 45 µmol/L, raised to 60 µmol/L (0.6787 mg/dL): (140 − 50) × 70 / (72 × 0.6787) = 128.9 mL/min."
+    }
+  ],
+  "notes": [
+    "Chosen for the library because its full text is open access (PubMed Central), so every number can be checked against the paper. Its population is adults with cancer, as Buelga 2005's is for vancomycin.",
+    "The model is 8a, which the paper selected for its dosage guidelines (Results, Dosage guidelines), with the estimates from all 210 patients (Table 5): CL = θ1 × (1 + θ5 × CLcr60), V1 = θ2 × BSA × (albumin/34)^θ6. The clinical-factors model 19b, which fitted equally well, is not transcribed.",
+    "Creatinine clearance is Cockcroft and Gault's (reference 8) in mL/min, with creatinine below 60 µmol/L set to 60 µmol/L. The paper does not say which weight it used; total body weight is taken, as in Cockcroft and Gault's original equation.",
+    "Body surface area is Du Bois and Du Bois's (reference 16) from weight and height, in m².",
+    "Intersubject variability is exponential (Pj = P × exp(η)), on CL and Q only; the reported CVs are taken as ω: ω² = 0.185² = 0.034225 for CL and 0.282² = 0.079524 for Q. No covariance is reported.",
+    "Residual error is Y = C × exp(ε1) + ε2 with variances 0.025 and 0.107 (Table 5; standard deviations 0.36 mg/L at 1 mg/L and 1.32 at 8 mg/L): nlmixr2's combined2 with a proportional SD of √0.025 = 0.1581 and an additive SD of √0.107 = 0.3271 mg/L.",
+    "The paper warns that clearance may be overestimated below a creatinine clearance of 30 mL/min, where it had few patients (Discussion).",
+    "Most patients received conventional multiple daily dosing; the paper simulated its once-daily nomogram with this model (Figure 2) and found it should achieve satisfactory concentrations."
+  ]
+}

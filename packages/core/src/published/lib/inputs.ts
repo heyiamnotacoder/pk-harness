@@ -4,11 +4,17 @@
  * given with its unit, checked here by dimension and converted in R; a code
  * is one of its listed values; a yes-or-no input is a boolean.
  */
-import type { WrittenDimension } from "../../units/index.ts";
+import { parseUnit, substanceOf, UnitError, type WrittenDimension } from "../../units/index.ts";
+import { unitError } from "./unit-check.ts";
 
-interface QuantityInput {
+export interface QuantityInput {
   readonly kind: "quantity";
   readonly dimensions: readonly WrittenDimension[];
+  /**
+   * A concentration R cannot convert between mass and moles (it knows only
+   * creatinine's molar mass), so molar units are refused.
+   */
+  readonly massUnitsOnly?: true;
   readonly description: string;
 }
 
@@ -51,6 +57,12 @@ export const INPUTS = {
     dimensions: ["concentration"],
     description: "Serum creatinine, such as 0.9 mg/dL or 80 umol/L.",
   },
+  albumin: {
+    kind: "quantity",
+    dimensions: ["concentration"],
+    massUnitsOnly: true,
+    description: "Serum albumin, such as 34 g/L or 3.4 g/dL.",
+  },
   dialysis: {
     kind: "boolean",
     description: "Whether the patient is on haemodialysis.",
@@ -63,4 +75,23 @@ export const INPUT_NAMES = Object.keys(INPUTS) as readonly InputName[];
 
 export function isInputName(name: string): name is InputName {
   return Object.hasOwn(INPUTS, name);
+}
+
+/**
+ * What is wrong with a unit for a quantity input, in words, or null: its
+ * dimension, and a molar unit where only mass units are taken.
+ */
+export function quantityUnitProblem(
+  name: InputName,
+  definition: QuantityInput,
+  unit: string,
+): string | null {
+  return unitError(() => {
+    const parsed = parseUnit(unit, { expect: definition.dimensions });
+    if (definition.massUnitsOnly === true && substanceOf(parsed) !== "mass") {
+      throw new UnitError(
+        `"${unit}" is a molar concentration; give ${name} in a mass concentration unit, such as g/L.`,
+      );
+    }
+  });
 }
