@@ -193,6 +193,31 @@ describe.runIf(inject("rAvailable"))("refusing a Custom Model before nlmixr2 see
     ]);
     expect(JSON.parse(stdout)).toEqual({ refused: null, columns: ["WT"] });
   });
+
+  test("allows a property of linCmt()'s compartments, as a fitted Model with an absorption lag has", async () => {
+    // fit-model writes alag(depot) <- tlag beside cp <- linCmt(), and
+    // diagnose-model rebuilds that model.R through this check.
+    const code = [
+      "function() {",
+      "  ini({ tka <- 0.4; tcl <- 1; tv <- 3.4; ttlag <- -1.6; eta.cl ~ 0.1; add.sd <- 0.5 })",
+      "  model({",
+      "    ka <- exp(tka)",
+      "    cl <- exp(tcl + eta.cl)",
+      "    v <- exp(tv)",
+      "    tlag <- exp(ttlag)",
+      "    alag(depot) <- tlag",
+      "    cp <- linCmt()",
+      "    cp ~ add(add.sd)",
+      "  })",
+      "}",
+    ].join("\n");
+    const { stdout } = await promisify(execFile)("Rscript", [
+      "--no-echo",
+      "-e",
+      `cat(jsonlite::toJSON(pkharness:::check_custom_model(list(code = ${JSON.stringify(code)}, columns = list())), auto_unbox = TRUE, null = "null"))`,
+    ]);
+    expect(JSON.parse(stdout)).toEqual({ refused: null, columns: [] });
+  });
 });
 
 describe.runIf(inject("fitAvailable"))(

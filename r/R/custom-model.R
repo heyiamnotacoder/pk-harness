@@ -188,6 +188,9 @@ custom_names <- function(blocks) {
     }
   }
   for (statement in as.list(blocks$model)[-1L]) gather(statement)
+  # linCmt() solves its compartments without d/dt(): depot (with first-order
+  # absorption) and central, whose properties such as alag(depot) a Model may set.
+  if ("linCmt" %in% all.names(blocks$model)) states <- c(states, "depot", "central")
   list(thetas = unique(thetas), etas = unique(etas), states = unique(states), variables = unique(variables))
 }
 
