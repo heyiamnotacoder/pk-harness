@@ -1,18 +1,36 @@
 # NCA validation (validation arm 1)
 
-Written by `pnpm benchmark:nca` from the newest results file in this folder; do not edit by hand. Each case imports a public or simulated Dataset and runs the nca Tool through core's Tool runner as the reference program analysed it, then compares every subject's results with the reference's: Cmax, Tmax and the points λz was fitted on must be equal, every computed parameter within the relative tolerance. CL and Vz are rescaled to the dose the reference used. The cases are `../cases.json`; `../README.md` says how they were chosen.
+Written by `pnpm benchmark:nca` from the newest results file in this folder; do not edit by hand. Each case imports a public or simulated Dataset and runs the nca Tool through core's Tool runner as the reference program analysed it, then compares every subject's results with the reference's: Cmax, Tmax and the points λz was fitted on must be equal, every computed parameter within the relative tolerance. CL and Vz are rescaled to the dose the reference used. A subject the Tool reports that the reference does not list fails as Subject. In each case's NCA summary, “flagged” counts subjects whose λz fit misses one of PKNCA's fit criteria (adjusted R², the fit's span in half-lives, the share of AUCinf extrapolated); flags are reported with the results, not compared. The cases are `../cases.json`; `../README.md` says how they were chosen.
 
-## 2026-12-09 19:33 UTC: linux 6.18.44-fc-v1422 x64
+## 2026-12-09 19:47 UTC: linux 6.18.44-fc-v1422 x64
 
-Cases version 1.0.0. Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.1.0 (0d86e9ea4543-dirty), nca 0.6.0, R 4.6.2, pkharness 0.15.1, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
+Cases version 1.0.0. Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.1.0 (dfd164d03e52), nca 0.6.0, R 4.6.2, pkharness 0.15.1, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
 
 Every value of every subject is equal to the reference's or within 1e−6 of it.
+
+### Every case
+
+| Parameter | Compared | Subjects within | Largest relative difference |
+|---|---|---|---|
+| Cmax | equal | 49/49 | 0 |
+| Tmax | equal | 49/49 | 0 |
+| λz points | equal | 49/49 | 0 |
+| λz first time | equal | 49/49 | 0 |
+| λz last time | equal | 49/49 | 0 |
+| Adjusted R² | relative | 49/49 | 4.8e-10 |
+| λz | relative | 49/49 | 4.7e-9 |
+| Half-life | relative | 49/49 | 7.7e-11 |
+| AUClast | relative | 49/49 | 4.0e-10 |
+| AUCinf | relative | 49/49 | 4.3e-10 |
+| AUC %extrapolated | relative | 49/49 | 3.8e-10 |
+| CL | relative | 49/49 | 2.8e-10 |
+| Vz | relative | 49/49 | 1.9e-10 |
 
 ### theophylline-linear
 
 Theophylline (R's datasets::Theoph), 12 subjects, single oral dose, linear trapezoidal AUC: WinNonlin's extravascular analysis. Dataset `benchmarks/datasets/theophylline.csv`; reference `benchmarks/reference/winnonlin-theophylline-linear.csv` (winnonlin).
 
-Single-dose NCA (extravascular, linear) for 12 subjects, 3 flagged; 12 reference subjects; 0.7 s.
+Single-dose NCA (extravascular, linear) for 12 subjects, 3 flagged; 12 subjects compared; 1.1 s.
 
 | Parameter | Compared | Subjects within | Largest relative difference |
 |---|---|---|---|
@@ -34,7 +52,7 @@ Single-dose NCA (extravascular, linear) for 12 subjects, 3 flagged; 12 reference
 
 Theophylline (R's datasets::Theoph), 12 subjects, single oral dose, linear-up/log-down AUC: WinNonlin's extravascular analysis. Dataset `benchmarks/datasets/theophylline.csv`; reference `benchmarks/reference/winnonlin-theophylline-log.csv` (winnonlin).
 
-Single-dose NCA (extravascular, linear-up-log-down) for 12 subjects, 3 flagged; 12 reference subjects; 0.3 s.
+Single-dose NCA (extravascular, linear-up-log-down) for 12 subjects, 3 flagged; 12 subjects compared; 0.4 s.
 
 | Parameter | Compared | Subjects within | Largest relative difference |
 |---|---|---|---|
@@ -56,7 +74,7 @@ Single-dose NCA (extravascular, linear-up-log-down) for 12 subjects, 3 flagged; 
 
 Indomethacin (R's datasets::Indometh), 6 subjects, 25 mg IV bolus, linear trapezoidal AUC: WinNonlin's IV bolus analysis. Dataset `benchmarks/datasets/indomethacin.csv`; reference `benchmarks/reference/winnonlin-indomethacin-linear.csv` (winnonlin).
 
-Single-dose NCA (iv-bolus, linear) for 6 subjects, 5 flagged; 6 reference subjects; 0.3 s.
+Single-dose NCA (iv-bolus, linear) for 6 subjects, 5 flagged; 6 subjects compared; 0.3 s.
 
 | Parameter | Compared | Subjects within | Largest relative difference |
 |---|---|---|---|
@@ -78,7 +96,7 @@ Single-dose NCA (iv-bolus, linear) for 6 subjects, 5 flagged; 6 reference subjec
 
 Indomethacin (R's datasets::Indometh), 6 subjects, 25 mg IV bolus, linear-up/log-down AUC: WinNonlin's IV bolus analysis. Dataset `benchmarks/datasets/indomethacin.csv`; reference `benchmarks/reference/winnonlin-indomethacin-log.csv` (winnonlin).
 
-Single-dose NCA (iv-bolus, linear-up-log-down) for 6 subjects, 5 flagged; 6 reference subjects; 0.3 s.
+Single-dose NCA (iv-bolus, linear-up-log-down) for 6 subjects, 5 flagged; 6 subjects compared; 0.3 s.
 
 | Parameter | Compared | Subjects within | Largest relative difference |
 |---|---|---|---|
@@ -100,7 +118,7 @@ Single-dose NCA (iv-bolus, linear-up-log-down) for 6 subjects, 5 flagged; 6 refe
 
 The same indomethacin data analysed as a 15-minute infusion, linear trapezoidal AUC, as NonCompart's validation did in WinNonlin. Dataset `benchmarks/datasets/indomethacin.csv`; reference `benchmarks/reference/winnonlin-indomethacin-infusion-linear.csv` (winnonlin).
 
-Single-dose NCA (iv-infusion over 0.25 h, linear) for 6 subjects, 5 flagged; 6 reference subjects; 0.2 s.
+Single-dose NCA (iv-infusion over 0.25 h, linear) for 6 subjects, 5 flagged; 6 subjects compared; 0.2 s.
 
 | Parameter | Compared | Subjects within | Largest relative difference |
 |---|---|---|---|
@@ -122,7 +140,7 @@ Single-dose NCA (iv-infusion over 0.25 h, linear) for 6 subjects, 5 flagged; 6 r
 
 The same indomethacin data analysed as a 15-minute infusion, linear-up/log-down AUC, as NonCompart's validation did in WinNonlin. Dataset `benchmarks/datasets/indomethacin.csv`; reference `benchmarks/reference/winnonlin-indomethacin-infusion-log.csv` (winnonlin).
 
-Single-dose NCA (iv-infusion over 0.25 h, linear-up-log-down) for 6 subjects, 5 flagged; 6 reference subjects; 0.2 s.
+Single-dose NCA (iv-infusion over 0.25 h, linear-up-log-down) for 6 subjects, 5 flagged; 6 subjects compared; 0.2 s.
 
 | Parameter | Compared | Subjects within | Largest relative difference |
 |---|---|---|---|
@@ -144,7 +162,7 @@ Single-dose NCA (iv-infusion over 0.25 h, linear-up-log-down) for 6 subjects, 5 
 
 NonCompart's analytic BLQ fixture: one subject, 100 mg extravascular, a BLQ sample at the dose time, one embedded in the terminal phase and two trailing, linear trapezoidal AUC, every BLQ sample counted as 0 (NonCompart's handling, pk-harness's all-zero rule). Dataset `benchmarks/datasets/blq-extravascular.csv`; reference `benchmarks/reference/noncompart-blq-extravascular-linear.csv` (noncompart-analytic).
 
-Single-dose NCA (extravascular, linear, BLQ all-zero) for 1 subjects, 0 flagged; 1 reference subjects; 0.1 s.
+Single-dose NCA (extravascular, linear, BLQ all-zero) for 1 subjects, 0 flagged; 1 subjects compared; 0.1 s.
 
 | Parameter | Compared | Subjects within | Largest relative difference |
 |---|---|---|---|
