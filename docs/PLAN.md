@@ -81,14 +81,16 @@ Spec: issue #79, which adds the core module `regimen` to ARCHITECTURE.md, D42 to
 
 ## Milestone 5: Dose Individualization and TDM Dosing Ranges
 
-| Unit | Scope | Waits for |
-|---|---|---|
-| **M5-0** Milestone 5 spec | Spec issue and tickets; the published-Model library format. | M4-1 |
-| **M5-1** Published-Model library and vancomycin | Library format holding each cited Model with its fixed covariate structure, derived-covariate formulas exactly as published, population ranges and documented defaults (D17, D39); vancomycin Models reproducing their papers. | M5-0 |
-| **M5-2** Dose Individualization | The `individualize-dose` Tool: a priori and Bayesian with measured levels, Dosing Range output, extrapolation warnings, never-guessed covariates, "not for clinical use" label (D2, D39). | M5-1 |
-| **M5-3** Aminoglycosides | Aminoglycoside Models in the library, reproducing their papers. | M5-1 |
-| **M5-4** Conflicting published sources | Compare Dosing Ranges across applicable Models and hand disagreements to the user (D40). | M5-2, M2-6 |
-| **M5-5** Validation arm 4 | Dosing Ranges against the source papers' worked examples. | M5-2, M5-3 |
+Spec: issue #95, which adds the core module `published` and the `library/` folder to ARCHITECTURE.md ("What milestone 5 adds"), D43 to the roadmap, the terms Published Model and Derived Covariate to the glossary, and to ADR-0007 that Published Models go through its checker. Tickets exist for every unit.
+
+| Unit | Issue | Scope | Waits for |
+|---|---|---|---|
+| **M5-0** Milestone 5 spec | #95 | Spec issue and tickets; the published-Model library format. | M4-1 |
+| **M5-1** Published-Model library and vancomycin | #96 | Library format holding each cited Model with its fixed covariate structure, derived-covariate formulas exactly as published, population ranges and documented defaults (D17, D39); vancomycin Models reproducing their papers. | M5-0 |
+| **M5-2** Dose Individualization | #97 | The `individualize-dose` Tool: a priori and Bayesian with measured levels, Dosing Range output, extrapolation warnings, never-guessed covariates, "not for clinical use" label (D2, D39). | M5-1 |
+| **M5-3** Aminoglycosides | #98 | Aminoglycoside Models in the library, reproducing their papers. | M5-1 |
+| **M5-4** Conflicting published sources | #99 | Compare Dosing Ranges across applicable Models and hand disagreements to the user (D40). | M5-2, M2-6 |
+| **M5-5** Validation arm 4 | #100 | Dosing Ranges against the source papers' worked examples. | M5-2, M5-3 |
 
 ## Milestone 6: covariate search
 

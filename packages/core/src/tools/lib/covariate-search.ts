@@ -16,11 +16,13 @@ import { z } from "zod";
 import {
   candidateName,
   covariateEffect,
+  fittedModelOutput,
   formatModelReference,
   modelReference,
   sameRunReference,
   withCovariateEffects,
   type CovariateEffect,
+  type ModelEstimates,
   type ModelInRun,
   type ModelSpecification,
 } from "../../model/index.ts";
@@ -28,6 +30,7 @@ import { defineTool } from "../../tool/index.ts";
 import { fitProblems, fitRecords, modelRequest, type FittingSettings } from "./fit-request.ts";
 import {
   engineResult,
+  estimatesOf,
   fitContextOf,
   fitFiles,
   fitOutput,
@@ -40,6 +43,7 @@ import {
   maximumFits,
   searchCovariates,
   type FitRequest,
+  type SearchFit,
   type SearchModel,
 } from "./covariate-steps.ts";
 import { readFittedModel } from "./models.ts";
@@ -366,10 +370,32 @@ async function planSearch(project: ProjectReader, input: SearchInput): Promise<S
   return { base, ready: true, dataset, fingerprint, baseSpec, fullSpec, effects, settings };
 }
 
+/**
+ * Where the base Model's fit ended, from its Run. A Run whose estimates this
+ * version cannot read (an older fitting Tool's) gives none, and the first
+ * step's Models start at the base Model's initial values, as they did before
+ * covariate-search 0.3.0; each Model's Specification as fitted, in the output,
+ * shows what it started from.
+ */
+async function baseEstimates(project: ProjectReader, base: ModelInRun): Promise<ModelEstimates> {
+  const record = await project.readRun(base.reference.run);
+  return (
+    estimatesOf(fittedModelOutput(record, base.reference)) ?? {
+      parameters: [],
+      covariateEffects: [],
+      residualError: {},
+    }
+  );
+}
+
 /** What the procedure needs of a fitted Model. */
-function searchFit(fitted: Pick<FitOutput, "specification" | "fittedModel">) {
+function searchFit(
+  fitted: Pick<FitOutput, "specification" | "fittedModel">,
+  estimates: ModelEstimates,
+): SearchFit {
   return {
     specification: fitted.specification,
+    estimates,
     estimatedParameters: fitted.fittedModel.estimatedParameters,
     objectiveFunction: fitted.fittedModel.objectiveFunction,
   };
@@ -421,7 +447,12 @@ function fitEngine(
       });
       candidates.push({ name: request.name, status: "succeeded", ...fitted });
       runFiles.push(...fitFiles(outcome.result, request.name));
-      return { name: request.name, effects: request.effects, fit: searchFit(fitted), error: null };
+      return {
+        name: request.name,
+        effects: request.effects,
+        fit: searchFit(fitted, fitted),
+        error: null,
+      };
     });
   };
   const test = async (
@@ -433,8 +464,8 @@ function fitEngine(
 export const covariateSearch = defineTool({
   name: "covariate-search",
   description:
-    "Stepwise covariate search (D41) from a fitted base Model, of effects the user approved: the user is asked before every call and shown its preview (the base Model, each effect with its reason, the most Models it can fit), so give each effect its reason. Forward inclusion adds, one step at a time, the listed covariate effect with the lowest likelihood-ratio p-value while it is below `forward` (default 0.05); backward elimination then removes, one step at a time, the added effect whose removal has the highest p-value while it is at least `backward` (default 0.01); ties go to the effect listed first. Every Model is fitted as the base Model was (estimation method, seed, BLQ handling, infusion duration), each step's in parallel; a Model fitted earlier is reused. Reports each step's tests (OFV, statistic, degrees of freedom, p-value), the selected Model and its effects. Models of the search are named alone in its output, such as f1-cl-wt: each is the Candidate Model <run>/<name> of the Run, in the Model History, for diagnose-model, compare-models and select-model. It does not change the Current Model.",
-  version: "0.2.0",
+    "Stepwise covariate search (D41) from a fitted base Model, of effects the user approved: the user is asked before every call and shown its preview (the base Model, each effect with its reason, the most Models it can fit), so give each effect its reason. Forward inclusion adds, one step at a time, the listed covariate effect with the lowest likelihood-ratio p-value while it is below `forward` (default 0.05); backward elimination then removes, one step at a time, the added effect whose removal has the highest p-value while it is at least `backward` (default 0.01); ties go to the effect listed first. Every Model is fitted as the base Model was (estimation method, seed, BLQ handling, infusion duration), each step's in parallel, starting from the estimates of the Model its step started from (an added effect at its own initial value); a Model fitted earlier is reused. Reports each step's tests (OFV, statistic, degrees of freedom, p-value), the selected Model and its effects. Models of the search are named alone in its output, such as f1-cl-wt: each is the Candidate Model <run>/<name> of the Run, in the Model History, for diagnose-model, compare-models and select-model. It does not change the Current Model.",
+  version: "0.3.0",
   input,
   output,
   // The effects tested are the user's to approve (D41).
@@ -471,7 +502,10 @@ export const covariateSearch = defineTool({
         base: {
           name: input.basedOn,
           effects: [],
-          fit: searchFit({ specification: baseSpec, fittedModel: base.fittedModel }),
+          fit: searchFit(
+            { specification: baseSpec, fittedModel: base.fittedModel },
+            await baseEstimates(project, base),
+          ),
           error: null,
         },
         baseLabel: base.fittedModel.label ?? `Model ${formatModelReference(base.reference)}`,

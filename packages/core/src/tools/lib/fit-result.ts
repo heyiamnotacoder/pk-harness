@@ -15,6 +15,7 @@ import {
   type FittedModel,
   MODEL_PARAMETERS,
   modelSpecification,
+  type ModelEstimates,
   type ModelSpecification,
 } from "../../model/index.ts";
 import type { RunFile } from "../../project/index.ts";
@@ -169,6 +170,23 @@ export const fitOutput = z.object({
 
 /** The output for one fitted Specification: fit-model's whole output, one Candidate Model's of fit-models. */
 export type FitOutput = z.output<typeof fitOutput>;
+
+/** What a fit estimated, as a Specification's initial values can take them. */
+const fitEstimates = fitOutput.pick({
+  parameters: true,
+  covariateEffects: true,
+  residualError: true,
+});
+
+/**
+ * Where a fitted Specification's fit ended, from its recorded output (as
+ * `model`'s `fittedModelOutput` finds it). Null when the output holds no
+ * estimates this version reads.
+ */
+export function estimatesOf(output: unknown): ModelEstimates | null {
+  const parsed = fitEstimates.safeParse(output);
+  return parsed.success ? parsed.data : null;
+}
 
 /** The Specification with the initial values and references R resolved filled in. */
 function asFitted(spec: ModelSpecification, initial: EngineResult["initialValues"]) {

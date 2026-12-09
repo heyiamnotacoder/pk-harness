@@ -10,9 +10,11 @@ export {
   PARAMETER_DIMENSIONS,
   RESIDUAL_ERROR_TYPES,
   withCovariateEffects,
+  withInitialEstimates,
 } from "./lib/specification.ts";
 export type {
   CovariateEffect,
+  ModelEstimates,
   ModelParameter,
   ModelSpecification,
   ModelStructure,
@@ -33,7 +35,13 @@ export {
   sameRunReference,
 } from "./lib/fitted.ts";
 export type { BlqHandling, EstimationMethod, FittedModel, ModelReference } from "./lib/fitted.ts";
-export { failedCandidatesIn, findFittedModel, fittedModelsIn, MODEL_FILES } from "./lib/runs.ts";
+export {
+  failedCandidatesIn,
+  findFittedModel,
+  fittedModelOutput,
+  fittedModelsIn,
+  MODEL_FILES,
+} from "./lib/runs.ts";
 export type { FailedCandidate, ModelInRun, ModelUnits } from "./lib/runs.ts";
 export { buildModelHistory, modelSelection } from "./lib/history.ts";
 export type {

@@ -14,6 +14,7 @@ import {
   readModelHistory,
   tools,
   type CovariateSearchOutput,
+  type FitModelOutput,
   type Project,
   type RunRecord,
   type ToolRunner,
@@ -138,6 +139,29 @@ describe.runIf(inject("fitAvailable"))("covariate-search", { timeout: SEARCH_TIM
       ["f3-vc-wt", "failed"],
     ]);
     expect(run.runFiles).toContain(`runs/${run.id}/f2-vc-age/model.R`);
+    // Each Model starts where the Model its step started from ended, and the
+    // effect it adds where it starts on its own (#90).
+    const succeeded = (name: string) => {
+      const c = output.candidates.find((x) => x.name === name);
+      if (c?.status !== "succeeded") throw new Error(`${name} did not fit.`);
+      return c;
+    };
+    // The first step starts from the base Model's own fit.
+    const baseFit = (await project.readRun(base)).output as FitModelOutput;
+    expect(succeeded("f1-cl-wt").specification.parameters.CL?.initial?.value).toBe(
+      baseFit.parameters.find((p) => p.name === "CL")?.estimate,
+    );
+    const [f1, f2] = [succeeded("f1-cl-wt"), succeeded("f2-vc-age")];
+    const estimate = (name: string) => f1.parameters.find((p) => p.name === name)?.estimate;
+    expect(f2.specification.parameters.CL?.initial?.value).toBe(estimate("CL"));
+    expect(f2.specification.parameters.KA?.initial?.value).toBe(estimate("KA"));
+    expect(f2.specification.residualError.proportional).toBe(
+      f1.residualError.proportional?.estimate,
+    );
+    expect(f2.specification.covariates?.map((c) => [c.column, c.initial])).toEqual([
+      ["WT", f1.covariateEffects[0]?.estimate],
+      ["AGE", succeeded("f1-vc-age").specification.covariates?.[0]?.initial],
+    ]);
     // Fitted as the base Model was.
     const fitted = output.candidates.find((c) => c.name === "f2-vc-age");
     expect(fitted?.status === "succeeded" && fitted.fittedModel.estimation).toEqual({
@@ -198,6 +222,15 @@ describe.runIf(inject("fitAvailable"))("covariate-search", { timeout: SEARCH_TIM
       ["VC~AGE", "f2-cl-sex", true],
       ["CL~SEX", "f2-vc-age", true],
     ]);
+    // A Model backward elimination fits starts from the Model its step started from.
+    const fitted = (name: string) => {
+      const c = output.candidates.find((x) => x.name === name);
+      if (c?.status !== "succeeded") throw new Error(`${name} did not fit.`);
+      return c;
+    };
+    expect(fitted("b1-cl-wt").specification.parameters.VC?.initial?.value).toBe(
+      fitted("f3-cl-sex").parameters.find((p) => p.name === "VC")?.estimate,
+    );
     expect(output.selected).toBe("f1-cl-wt");
     const history = await readModelHistory(project);
     expect(history.lines.find((l) => l.node.reference === `${run.id}/b1-cl-wt`)?.parent).toBe(
