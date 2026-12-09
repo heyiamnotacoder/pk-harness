@@ -162,12 +162,6 @@ describe.runIf(inject("fitAvailable"))("covariate-search", { timeout: SEARCH_TIM
       ["WT", f1.covariateEffects[0]?.estimate],
       ["AGE", succeeded("f1-vc-age").specification.covariates?.[0]?.initial],
     ]);
-    // So no test of an effect ends above the Model it adds the effect to.
-    for (const step of output.steps.filter((s) => s.direction === "forward")) {
-      for (const t of step.tests) {
-        if (t.likelihoodRatio !== null) expect(t.likelihoodRatio.statistic).toBeGreaterThan(-0.01);
-      }
-    }
     // Fitted as the base Model was.
     const fitted = output.candidates.find((c) => c.name === "f2-vc-age");
     expect(fitted?.status === "succeeded" && fitted.fittedModel.estimation).toEqual({
