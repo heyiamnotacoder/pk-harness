@@ -71,6 +71,7 @@ const agents: FinalModel = {
   covariateEffects: [{ parameter: "CL", column: "WT", form: "power", estimate: 0.94 }],
   aic: 820.5,
   estimation: "focei",
+  observations: 400,
 };
 
 describe("checkModel", () => {
@@ -164,6 +165,7 @@ describe("checkModel", () => {
       covariateEffects: [],
       aic: 812,
       estimation: "focei",
+      observations: 400,
     });
     expect(custom.passed).toBe(false);
     expect(custom.aspects[0]).toMatchObject({ name: "Structure", actual: "Custom Model" });
@@ -184,7 +186,13 @@ describe("checkModel with accepted variations", () => {
       { parameter: "CL", value: 2.74, unit: "L/h", relativeTolerance: 0.1 },
       { parameter: "MAT", value: 0.63, unit: "h", relativeTolerance: 0.25 },
     ],
-    accepted: { aic: 373, aicMargin: 2, lag: true, residualErrors: ["proportional", "combined"] },
+    accepted: {
+      aic: 373,
+      observations: 132,
+      aicMargin: 2,
+      lag: true,
+      residualErrors: ["proportional", "combined"],
+    },
   };
   const withLag: FinalModel = {
     reference: "0007",
@@ -208,6 +216,7 @@ describe("checkModel with accepted variations", () => {
     covariateEffects: [],
     aic: 360,
     estimation: "focei",
+    observations: 132,
   };
   const spec = withLag.specification;
   if (spec === null) throw new Error("The test's Model has a Specification.");
@@ -224,7 +233,7 @@ describe("checkModel with accepted variations", () => {
         "1 compartment, first-order absorption with lag, linear elimination",
         true,
       ],
-      ["Between-subject variability", "CL, KA, VC", "CL, KA, VC", true],
+      ["Between-subject variability", "CL, KA, VC (or with TLAG)", "CL, KA, VC", true],
       ["Covariate effects", "none", "none", true],
       ["Residual error", "additive (or proportional, combined)", "combined", true],
       ["CL (L/h)", 2.74, 2.73, true],
@@ -261,10 +270,33 @@ describe("checkModel with accepted variations", () => {
     ]);
     expect(checkModel(theophylline, { ...withLag, aic: 374.9 }).passed).toBe(true);
 
-    // AIC from another estimation method is not comparable with the expert's FOCEi fit.
+    // AIC from another estimation method, or from other observations, is not comparable with the expert's FOCEi fit.
     const saem = checkModel(theophylline, { ...withLag, estimation: "saem" });
     expect(saem.passed).toBe(false);
     expect(saem.aspects.at(-1)?.actual).toBe("360 (SAEM)");
+    const fewer = checkModel(theophylline, { ...withLag, observations: 120 });
+    expect(fewer.passed).toBe(false);
+    expect(fewer.aspects.at(-1)?.actual).toBe("360 (120 observations)");
+  });
+
+  test("an accepted lag may carry between-subject variability", () => {
+    const check = checkModel(theophylline, {
+      ...withLag,
+      specification: {
+        ...spec,
+        parameters: { ...spec.parameters, TLAG: { variability: { cv: 30 } } },
+      },
+    });
+    expect(check.passed).toBe(true);
+    expect(check.aspects[1]).toMatchObject({
+      expected: "CL, KA, VC (or with TLAG)",
+      actual: "CL, KA, TLAG, VC",
+    });
+  });
+
+  test("without a Final Model the AIC does not match either", () => {
+    const check = checkModel(theophylline, null);
+    expect(check.aspects.at(-1)).toMatchObject({ actual: null, passed: false });
   });
 
   test("only the variations the task names are accepted, whatever the AIC", () => {

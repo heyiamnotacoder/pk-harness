@@ -4,6 +4,7 @@
 // covariate effects' θ.
 import {
   parseModelReference,
+  type FittedModel,
   readModelHistory,
   type ModelHistoryNode,
   type ProjectReader,
@@ -40,8 +41,10 @@ export interface FinalModel {
   readonly covariateEffects: readonly FinalCovariateEffect[];
   /** The fit's AIC; null when it gave none. */
   readonly aic: number | null;
-  /** How it was estimated, such as focei: AICs are compared only between fits estimated alike. */
-  readonly estimation: string;
+  /** How it was estimated: AICs are compared only between fits estimated alike. */
+  readonly estimation: FittedModel["estimation"]["method"];
+  /** The observation records the fit used: AICs are compared only between fits to the same ones. */
+  readonly observations: number;
 }
 
 /**
@@ -74,12 +77,11 @@ export async function readFinalModel(project: ProjectReader): Promise<FinalModel
   if (history.current === null) return null;
   const reference = history.current.model;
   const node = history.models.find((model) => model.reference === reference);
-  if (node === undefined) return null;
+  // A failed fit cannot be selected; one is read as no Final Model.
+  if (node?.fittedModel == null) return null;
   const specification = node.specification;
-  const fit = {
-    aic: node.fittedModel?.aic ?? null,
-    estimation: node.fittedModel?.estimation.method ?? "unknown",
-  };
+  const { aic, estimation, observations } = node.fittedModel;
+  const fit = { aic, estimation: estimation.method, observations };
   if (specification === null) {
     return { reference, specification, estimates: [], covariateEffects: [], ...fit };
   }

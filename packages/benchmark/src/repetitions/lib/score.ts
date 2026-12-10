@@ -65,34 +65,34 @@ export function checkResults(
  * structure, between-subject variability, covariate effects and residual
  * error must be the same, each expected typical value within its tolerance in
  * the same unit, and each expected covariate effect's θ within its tolerance.
- * A task may accept variations of the expert's Model (an absorption lag,
- * other residual errors) in its place when they fit the Dataset at least as
- * well: then a Final Model that uses one passes only with a FOCEi AIC no more
- * than the margin above the expert's Model's.
+ * A task may accept variations of the expert's Model (an absorption lag, with
+ * or without between-subject variability on it, and other residual errors)
+ * in its place when they fit the Dataset at least as well: a Final Model that
+ * uses one passes only with an AIC comparable with the expert's Model's and
+ * no more than the margin above it.
  */
 export function checkModel(expected: ExpectedModel, final: FinalModel | null): ModelCheck {
   const spec = final?.specification;
   const custom = final !== null && spec === null ? "Custom Model" : null;
   const { accepted } = expected;
-  /** The variations the Final Model uses, of those the task accepts. */
-  const used: string[] = [];
+  const lag = accepted?.lag === true;
   const inWords = (
     name: string,
     want: string,
     of: (spec: NonNullable<FittedSpecification>) => string,
-    variations: readonly string[] = [],
-    /** How the expected words name the variations. */
-    variationsInWords = variations.join(", "),
-  ): ModelAspectCheck => {
+    variations: AcceptedWords = { values: [], inWords: "" },
+  ): WordsCheck => {
     const actual = spec == null ? custom : of(spec);
-    const variation = actual !== null && actual !== want && variations.includes(actual);
-    if (variation) used.push(name);
+    const variation = actual !== null && variations.values.includes(actual);
     return {
-      name,
-      expected: variations.length === 0 ? want : `${want} (or ${variationsInWords})`,
-      actual,
-      relativeTolerance: null,
-      passed: actual === want || variation,
+      variation,
+      check: {
+        name,
+        expected: variations.values.length === 0 ? want : `${want} (or ${variations.inWords})`,
+        actual,
+        relativeTolerance: null,
+        passed: actual === want || variation,
+      },
     };
   };
   const numeric = (
@@ -107,30 +107,39 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
     relativeTolerance,
     passed: matches(actual, want, relativeTolerance),
   });
-  const aspects = [
+  const residualErrors = accepted?.residualErrors ?? [];
+  const inWordsChecks = [
     inWords(
       "Structure",
       describeStructure(expected.structure),
       (s) => describeStructure(s.structure),
-      accepted?.lag === true ? [describeStructure({ ...expected.structure, lag: true })] : [],
-      "with lag",
+      lag
+        ? { values: [describeStructure({ ...expected.structure, lag: true })], inWords: "with lag" }
+        : undefined,
     ),
-    inWords("Between-subject variability", listed(expected.variability), (s) =>
-      listed(
-        Object.entries(s.parameters).flatMap(([name, p]) =>
-          p.variability === undefined ? [] : [name],
+    inWords(
+      "Between-subject variability",
+      listed(expected.variability),
+      (s) =>
+        listed(
+          Object.entries(s.parameters).flatMap(([name, p]) =>
+            p.variability === undefined ? [] : [name],
+          ),
         ),
-      ),
+      lag
+        ? { values: [listed([...expected.variability, LAG])], inWords: `with ${LAG}` }
+        : undefined,
     ),
     inWords("Covariate effects", listed(expected.covariates.map(describeCovariate)), (s) =>
       listed((s.covariates ?? []).map(describeCovariate)),
     ),
-    inWords(
-      "Residual error",
-      expected.residualError,
-      (s) => s.residualError.type,
-      accepted?.residualErrors ?? [],
-    ),
+    inWords("Residual error", expected.residualError, (s) => s.residualError.type, {
+      values: residualErrors,
+      inWords: residualErrors.join(", "),
+    }),
+  ];
+  const aspects = [
+    ...inWordsChecks.map(({ check }) => check),
     ...expected.estimates.map(({ parameter, value, unit, relativeTolerance }) => {
       const found =
         parameter === MEAN_ABSORPTION_TIME
@@ -162,7 +171,10 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
       ];
     }),
   ];
-  if (accepted !== undefined) aspects.push(checkAic(accepted, final, used.length > 0));
+  if (accepted !== undefined) {
+    const variation = inWordsChecks.some((words) => words.variation);
+    aspects.push(checkAic(accepted, final, variation));
+  }
   return {
     reference: final?.reference ?? null,
     aspects,
@@ -170,25 +182,49 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
   };
 }
 
+/** An aspect in words, and whether its value is one of the task's accepted variations. */
+interface WordsCheck {
+  readonly check: ModelAspectCheck;
+  readonly variation: boolean;
+}
+
+/** The values an aspect in words may take besides the expert's, and how its expected words name them. */
+interface AcceptedWords {
+  readonly values: readonly string[];
+  readonly inWords: string;
+}
+
+/** The absorption lag's parameter. */
+const LAG = "TLAG";
+
 /**
- * The Final Model's AIC against the expert's Model's: needed only when it
- * uses an accepted variation, and comparable only for a FOCEi fit, as the
- * expert's AIC is.
+ * The Final Model's AIC against the expert's Model's: needed only when the
+ * Final Model uses an accepted variation, and comparable only for a fit like
+ * the expert's, by FOCEi to the same observations.
  */
 function checkAic(
-  { aic, aicMargin }: NonNullable<ExpectedModel["accepted"]>,
+  { aic, aicMargin, observations }: NonNullable<ExpectedModel["accepted"]>,
   final: FinalModel | null,
   variation: boolean,
 ): ModelAspectCheck {
-  const comparable = final?.estimation === COMPARABLE_ESTIMATION;
-  const actual =
-    final?.aic == null
-      ? null
-      : comparable
-        ? final.aic
-        : `${String(final.aic)} (${final.estimation.toUpperCase()})`;
+  const name = `AIC (a variation's within ${String(aicMargin)} of the expert's Model's)`;
+  if (final?.aic == null) {
+    // Without a Final Model nothing matches; the expert's own Model needs no AIC.
+    return {
+      name,
+      expected: aic,
+      actual: null,
+      relativeTolerance: null,
+      passed: final !== null && !variation,
+    };
+  }
+  const unlike = [
+    ...(final.estimation === COMPARABLE_ESTIMATION ? [] : [final.estimation.toUpperCase()]),
+    ...(final.observations === observations ? [] : [`${String(final.observations)} observations`]),
+  ];
+  const actual = unlike.length === 0 ? final.aic : `${String(final.aic)} (${unlike.join(", ")})`;
   return {
-    name: `AIC (a variation's within ${String(aicMargin)} of the expert's Model's)`,
+    name,
     expected: aic,
     actual,
     relativeTolerance: null,
@@ -197,7 +233,7 @@ function checkAic(
 }
 
 /** The estimation method of the expert's AIC. */
-const COMPARABLE_ESTIMATION = "focei";
+const COMPARABLE_ESTIMATION: FinalModel["estimation"] = "focei";
 
 /**
  * The Final Model's mean absorption time, TLAG + 1/KA (1/KA without a lag),
@@ -212,7 +248,7 @@ function meanAbsorptionTime(final: FinalModel | null): FinalEstimate | null {
   if (final?.specification?.structure.lag !== true) {
     return { parameter: MEAN_ABSORPTION_TIME, estimate: 1 / ka.estimate, unit: time };
   }
-  const lag = of("TLAG");
+  const lag = of(LAG);
   if (lag?.estimate == null || lag.unit !== time) return null;
   return { parameter: MEAN_ABSORPTION_TIME, estimate: lag.estimate + 1 / ka.estimate, unit: time };
 }

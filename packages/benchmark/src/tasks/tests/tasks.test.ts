@@ -113,7 +113,7 @@ describe("loadTaskSet", () => {
   });
 
   test("a Model-building task may accept variations of the expert's Model, with their defaults", async () => {
-    const accepted = { aic: 373, lag: true };
+    const accepted = { aic: 373, observations: 132, lag: true };
     const model = {
       ...modelTask.expected.model,
       estimates: [{ parameter: "MAT", value: 0.63, unit: "h" }],
@@ -128,6 +128,7 @@ describe("loadTaskSet", () => {
     // Within 2, two Models' AICs give them about the same support.
     expect(set.tasks[0]?.expected.model?.accepted).toEqual({
       aic: 373,
+      observations: 132,
       aicMargin: 2,
       lag: true,
       residualErrors: [],
@@ -149,6 +150,9 @@ describe("loadTaskSet", () => {
     expect(await problems({ accepted: { ...accepted, residualErrors: ["proportional"] } })).toEqual(
       [expect.stringContaining("the expert's own residual error")],
     );
+    expect(await problems({ estimates: [{ parameter: "KA", value: 1.59, unit: "1/h" }] })).toEqual([
+      expect.stringContaining("compare the absorption as MAT, not KA"),
+    ]);
     expect(await problems({ structure: { compartments: 1, elimination: "linear" } })).toEqual([
       expect.stringContaining("absorption lag"),
       expect.stringContaining("MAT"),

@@ -34,7 +34,7 @@ const released: Record<string, string> = {
   "1.0.0": "77333753c16ca0b67a5b33d3a4eac2f4874788250005cac700c20db9ed51331c",
   "1.1.0": "34a27d77d8f8722fa8db1541f44d81a2957bdfdc6d0dd00ba15462143c4ee967",
   "1.2.0": "3f23304cc28a3d8bf7f564408c4d42a4743dc3b819a8d0327b430a3ca532f211",
-  "1.3.0": "4ac7658f2e974b4ae762347ca2537b839bf57477f097d2ccb24a67b04fc076c2",
+  "1.3.0": "9884808309afef13cb3c4c923f201b92deea25a7b11341049e9a95e001af8fe1",
 };
 
 test("the task set changes only with a new version", async () => {

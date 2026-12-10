@@ -67,7 +67,7 @@ Cases version 1.0.0. Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-ha
 
 ## Arm 3: Agent reliability
 
-Each task repeated in fresh sessions on fresh Projects, scored by the Tool calls the Agent made and their results, and for Model-building tasks by whether its Final Model matches an expert's; Strict and Open Permission Modes side by side (D15), with what the provenance check reported (D20). Task sets and Playbooks are versioned, so each row is one controlled condition; the overview gives the newest task set's. Run with `pnpm benchmark:agent run`; details in [agent/results/summary.md](agent/results/summary.md) and [agent/README.md](agent/README.md).
+Each task repeated in fresh sessions on fresh Projects, scored by the Tool calls the Agent made and their results, and for Model-building tasks by whether its Final Model matches an expert's (or a variation of it the task accepts, fitting at least as well); Strict and Open Permission Modes side by side (D15), with what the provenance check reported (D20). Task sets and Playbooks are versioned, so each row is one controlled condition; the overview gives the newest task set's. Run with `pnpm benchmark:agent run`; details in [agent/results/summary.md](agent/results/summary.md) and [agent/README.md](agent/README.md).
 
 3 results files, 2026-12-07 to 2026-12-09. Newest: 2026-12-09 09:20 UTC: linux 6.18.44-fc-v1422 x64; Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (11e742bdbf0c-dirty), system prompt 1.0.0, R 4.6.2, pkharness 0.12.1, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
 

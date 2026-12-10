@@ -52,12 +52,15 @@ const residualErrorType = z.enum(["additive", "proportional", "combined"]);
 /**
  * Variations of the expert's Model that an expert would accept in its place
  * when they fit the Dataset at least as well: an AIC no higher than the
- * expert's Model's, within the margin. Every other aspect must still match.
+ * expert's Model's, within the margin. Every other aspect must still match,
+ * except that an accepted lag may carry between-subject variability.
  */
 const accepted = z
   .object({
     /** The AIC of pk-harness's FOCEi fit of the expert's Model to the task's Dataset; the scripted expert's fit reproduces it. */
     aic: z.number(),
+    /** The observation records that fit used: a variation's AIC is compared only from a fit to as many. */
+    observations: z.number().int().positive(),
     /** How far above the expert's AIC a variation's may be: within 2, two Models have about the same support. */
     aicMargin: z.number().nonnegative().default(2),
     /** An absorption lag may be added. */
@@ -108,6 +111,13 @@ export const expectedModel = z
         code: "custom",
         message: "Accepted residual errors are those besides the expert's own residual error.",
         path: ["accepted", "residualErrors"],
+      });
+    }
+    if (model.accepted?.lag === true && model.estimates.some((e) => e.parameter === "KA")) {
+      context.addIssue({
+        code: "custom",
+        message: `With an absorption lag accepted, compare the absorption as ${MEAN_ABSORPTION_TIME}, not KA, since a lag changes what KA describes.`,
+        path: ["estimates"],
       });
     }
     model.estimates.forEach((e, index) => {

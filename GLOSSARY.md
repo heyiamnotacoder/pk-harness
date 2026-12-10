@@ -71,8 +71,12 @@ The Model the user or Agent has chosen as the Project's best so far, recorded by
 _Avoid_: final model (but see Final Model), active model
 
 **Final Model**:
-In the Agent reliability benchmark, the Current Model when a repetition's turn ended: what a Model-building task compares with the expert's final Model, or with an **accepted variation** of it (a change the task names, such as an absorption lag or another residual error, that an expert would take in its place when its AIC is no worse than the expert's Model's, within a margin). Only a benchmark term; in a Project it is the Current Model.
+In the Agent reliability benchmark, the Current Model when a repetition's turn ended: what a Model-building task compares with the expert's final Model, or with an Accepted variation of it. Only a benchmark term; in a Project it is the Current Model.
 _Avoid_: chosen model, result model
+
+**Accepted variation**:
+In the Agent reliability benchmark, a change to the expert's Model that a Model-building task names (such as an absorption lag or another residual error) and that an expert would take in its place when it fits the Dataset at least as well: an AIC from a comparable fit no more than a margin above the expert's Model's.
+_Avoid_: alternative model, equivalent model
 
 **Report**:
 A document of a Run or a fitted Model (an NCA report, a Regimen simulation report, a Population PK report) in Markdown and self-contained HTML, whose every number is a reference to a Run output filled in when it is built. The Agent's words in it are its **narrative**: named sections of text holding no digit, marked as the Agent's.
