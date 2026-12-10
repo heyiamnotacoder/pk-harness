@@ -3,12 +3,13 @@
 // whether the Final Model is the expert's.
 import type { ModelAspectCheck, ModelCheck, ResultCheck } from "../../results/index.ts";
 import {
+  MEAN_ABSORPTION_TIME,
   valueAt,
   type ExpectedCall,
   type ExpectedModel,
   type ExpectedResult,
 } from "../../tasks/index.ts";
-import type { FinalModel, FittedSpecification } from "./final-model.ts";
+import type { FinalEstimate, FinalModel, FittedSpecification } from "./final-model.ts";
 
 /**
  * The required expected calls the Agent did not make, matching by name, or
@@ -64,17 +65,35 @@ export function checkResults(
  * structure, between-subject variability, covariate effects and residual
  * error must be the same, each expected typical value within its tolerance in
  * the same unit, and each expected covariate effect's θ within its tolerance.
+ * A task may accept variations of the expert's Model (an absorption lag, with
+ * or without between-subject variability on it, and other residual errors)
+ * in its place when they fit the Dataset at least as well: a Final Model that
+ * uses one passes only with an AIC comparable with the expert's Model's and
+ * no more than the margin above it.
  */
 export function checkModel(expected: ExpectedModel, final: FinalModel | null): ModelCheck {
   const spec = final?.specification;
   const custom = final !== null && spec === null ? "Custom Model" : null;
+  const { accepted } = expected;
+  const lag = accepted?.lag === true;
   const inWords = (
     name: string,
     want: string,
     of: (spec: NonNullable<FittedSpecification>) => string,
-  ): ModelAspectCheck => {
+    variations: AcceptedWords = { values: [], inWords: "" },
+  ): WordsCheck => {
     const actual = spec == null ? custom : of(spec);
-    return { name, expected: want, actual, relativeTolerance: null, passed: actual === want };
+    const variation = actual !== null && variations.values.includes(actual);
+    return {
+      variation,
+      check: {
+        name,
+        expected: variations.values.length === 0 ? want : `${want} (or ${variations.inWords})`,
+        actual,
+        relativeTolerance: null,
+        passed: actual === want || variation,
+      },
+    };
   };
   const numeric = (
     name: string,
@@ -88,23 +107,44 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
     relativeTolerance,
     passed: matches(actual, want, relativeTolerance),
   });
-  const aspects = [
-    inWords("Structure", describeStructure(expected.structure), (s) =>
-      describeStructure(s.structure),
+  const residualErrors = accepted?.residualErrors ?? [];
+  const inWordsChecks = [
+    inWords(
+      "Structure",
+      describeStructure(expected.structure),
+      (s) => describeStructure(s.structure),
+      lag
+        ? { values: [describeStructure({ ...expected.structure, lag: true })], inWords: "with lag" }
+        : undefined,
     ),
-    inWords("Between-subject variability", listed(expected.variability), (s) =>
-      listed(
-        Object.entries(s.parameters).flatMap(([name, p]) =>
-          p.variability === undefined ? [] : [name],
+    inWords(
+      "Between-subject variability",
+      listed(expected.variability),
+      (s) =>
+        listed(
+          Object.entries(s.parameters).flatMap(([name, p]) =>
+            p.variability === undefined ? [] : [name],
+          ),
         ),
-      ),
+      lag
+        ? { values: [listed([...expected.variability, LAG])], inWords: `with ${LAG}` }
+        : undefined,
     ),
     inWords("Covariate effects", listed(expected.covariates.map(describeCovariate)), (s) =>
       listed((s.covariates ?? []).map(describeCovariate)),
     ),
-    inWords("Residual error", expected.residualError, (s) => s.residualError.type),
+    inWords("Residual error", expected.residualError, (s) => s.residualError.type, {
+      values: residualErrors,
+      inWords: residualErrors.join(", "),
+    }),
+  ];
+  const aspects = [
+    ...inWordsChecks.map(({ check }) => check),
     ...expected.estimates.map(({ parameter, value, unit, relativeTolerance }) => {
-      const found = final?.estimates.find((e) => e.parameter === parameter);
+      const found =
+        parameter === MEAN_ABSORPTION_TIME
+          ? meanAbsorptionTime(final)
+          : final?.estimates.find((e) => e.parameter === parameter);
       // R converts units, the benchmark does not: a value in another unit is shown with it and does not match.
       const actual =
         found?.estimate == null
@@ -131,11 +171,86 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
       ];
     }),
   ];
+  if (accepted !== undefined) {
+    const variation = inWordsChecks.some((words) => words.variation);
+    aspects.push(checkAic(accepted, final, variation));
+  }
   return {
     reference: final?.reference ?? null,
     aspects,
     passed: aspects.every((aspect) => aspect.passed),
   };
+}
+
+/** An aspect in words, and whether its value is one of the task's accepted variations. */
+interface WordsCheck {
+  readonly check: ModelAspectCheck;
+  readonly variation: boolean;
+}
+
+/** The values an aspect in words may take besides the expert's, and how its expected words name them. */
+interface AcceptedWords {
+  readonly values: readonly string[];
+  readonly inWords: string;
+}
+
+/** The absorption lag's parameter. */
+const LAG = "TLAG";
+
+/**
+ * The Final Model's AIC against the expert's Model's: needed only when the
+ * Final Model uses an accepted variation, and comparable only for a fit like
+ * the expert's, by FOCEi to the same observations.
+ */
+function checkAic(
+  { aic, aicMargin, observations }: NonNullable<ExpectedModel["accepted"]>,
+  final: FinalModel | null,
+  variation: boolean,
+): ModelAspectCheck {
+  const name = `AIC (a variation's within ${String(aicMargin)} of the expert's Model's)`;
+  if (final?.aic == null) {
+    // Without a Final Model nothing matches; the expert's own Model needs no AIC.
+    return {
+      name,
+      expected: aic,
+      actual: null,
+      relativeTolerance: null,
+      passed: final !== null && !variation,
+    };
+  }
+  const unlike = [
+    ...(final.estimation === COMPARABLE_ESTIMATION ? [] : [final.estimation.toUpperCase()]),
+    ...(final.observations === observations ? [] : [`${String(final.observations)} observations`]),
+  ];
+  const actual = unlike.length === 0 ? final.aic : `${String(final.aic)} (${unlike.join(", ")})`;
+  return {
+    name,
+    expected: aic,
+    actual,
+    relativeTolerance: null,
+    passed: !variation || (typeof actual === "number" && actual <= aic + aicMargin),
+  };
+}
+
+/** The estimation method of the expert's AIC. */
+const COMPARABLE_ESTIMATION: FinalModel["estimation"] = "focei";
+
+/**
+ * The Final Model's mean absorption time, TLAG + 1/KA (1/KA without a lag),
+ * in the time unit KA is per. Null without KA, or without TLAG in that unit
+ * when the Model has a lag.
+ */
+function meanAbsorptionTime(final: FinalModel | null): FinalEstimate | null {
+  const of = (parameter: string) => final?.estimates.find((e) => e.parameter === parameter);
+  const ka = of("KA");
+  const time = ka?.unit.startsWith("1/") === true ? ka.unit.slice(2) : null;
+  if (ka?.estimate == null || time === null) return null;
+  if (final?.specification?.structure.lag !== true) {
+    return { parameter: MEAN_ABSORPTION_TIME, estimate: 1 / ka.estimate, unit: time };
+  }
+  const lag = of(LAG);
+  if (lag?.estimate == null || lag.unit !== time) return null;
+  return { parameter: MEAN_ABSORPTION_TIME, estimate: lag.estimate + 1 / ka.estimate, unit: time };
 }
 
 /** A task's Final Model score; `null` for a task with no expected Model. */

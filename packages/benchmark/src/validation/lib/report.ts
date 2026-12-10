@@ -204,7 +204,7 @@ function agentArm(files: readonly BenchmarkResults[]): Arm {
     "Arm 3: Agent reliability",
     "agent",
     "agent run",
-    "Each task repeated in fresh sessions on fresh Projects, scored by the Tool calls the Agent made and their results, and for Model-building tasks by whether its Final Model matches an expert's; Strict and Open Permission Modes side by side (D15), with what the provenance check reported (D20). Task sets and Playbooks are versioned, so each row is one controlled condition; the overview gives the newest task set's.",
+    "Each task repeated in fresh sessions on fresh Projects, scored by the Tool calls the Agent made and their results, and for Model-building tasks by whether its Final Model matches an expert's (or a variation of it the task accepts, fitting at least as well); Strict and Open Permission Modes side by side (D15), with what the provenance check reported (D20). Task sets and Playbooks are versioned, so each row is one controlled condition; the overview gives the newest task set's.",
   );
   const compares = "the Agent's Tool calls, results and Final Models against an expert's";
   if (files.length === 0) return empty(name, compares, section);

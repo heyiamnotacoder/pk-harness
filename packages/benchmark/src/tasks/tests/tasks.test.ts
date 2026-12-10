@@ -112,6 +112,53 @@ describe("loadTaskSet", () => {
     expect(read?.expected.model?.estimates.map((e) => e.relativeTolerance)).toEqual([0.1, 0.25]);
   });
 
+  test("a Model-building task may accept variations of the expert's Model, with their defaults", async () => {
+    const accepted = { aic: 373, observations: 132, lag: true };
+    const model = {
+      ...modelTask.expected.model,
+      estimates: [{ parameter: "MAT", value: 0.63, unit: "h" }],
+      accepted,
+    };
+    const set = await loadTaskSet(
+      await taskFile({
+        version: "1.3.0",
+        tasks: [{ ...modelTask, expected: { ...modelTask.expected, model } }],
+      }),
+    );
+    // Within 2, two Models' AICs give them about the same support.
+    expect(set.tasks[0]?.expected.model?.accepted).toEqual({
+      aic: 373,
+      observations: 132,
+      aicMargin: 2,
+      lag: true,
+      residualErrors: [],
+    });
+
+    const problems = async (changed: Record<string, unknown>) => {
+      const file = await taskFile({
+        version: "1.3.0",
+        tasks: [
+          {
+            ...modelTask,
+            expected: { ...modelTask.expected, model: { ...model, ...changed } },
+          },
+        ],
+      });
+      const error = await loadTaskSet(file).catch((caught: unknown) => caught);
+      return (error as TaskSetError).problems;
+    };
+    expect(await problems({ accepted: { ...accepted, residualErrors: ["proportional"] } })).toEqual(
+      [expect.stringContaining("the expert's own residual error")],
+    );
+    expect(await problems({ estimates: [{ parameter: "KA", value: 1.59, unit: "1/h" }] })).toEqual([
+      expect.stringContaining("compare the absorption as MAT, not KA"),
+    ]);
+    expect(await problems({ structure: { compartments: 1, elimination: "linear" } })).toEqual([
+      expect.stringContaining("absorption lag"),
+      expect.stringContaining("MAT"),
+    ]);
+  });
+
   test("a Model-building task needs a select-model call, since its Final Model is the Current Model", async () => {
     const calls = modelTask.expected.calls.slice(0, 1);
     const file = await taskFile({

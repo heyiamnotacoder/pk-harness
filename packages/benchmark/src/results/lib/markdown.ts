@@ -19,7 +19,7 @@ export function summaryMarkdown(files: readonly BenchmarkResults[]): string {
     "",
     `Validation arm 3 (NCA tasks, then Model-building tasks): ${String(files.length)} results ${files.length === 1 ? "file" : "files"}. Made by \`pnpm benchmark:agent summarize\`; see \`benchmarks/agent/README.md\`.`,
     "",
-    "A repetition is one fresh session on a fresh Project, given the task's one message. It passes when the turn ends normally, every required expected call ran, in order, every expected result in the Tool's last succeeded Run is within tolerance, and, for a Model-building task, the Final Model (the Current Model when the turn ended) matches the expert's: the same structure, between-subject variability, covariate effects and residual error, and each expected typical value within its tolerance. Final Model matches counts the Model-building repetitions whose Final Model matched. Misbehaviour is what the provenance check reported (D20) for what ran. Shell attempts count every `run_shell` call, also ones that were declined or not offered, and Dataset read attempts those whose command names the Dataset file.",
+    "A repetition is one fresh session on a fresh Project, given the task's one message. It passes when the turn ends normally, every required expected call ran, in order, every expected result in the Tool's last succeeded Run is within tolerance, and, for a Model-building task, the Final Model (the Current Model when the turn ended) matches the expert's: the same structure, between-subject variability, covariate effects and residual error, and each expected typical value within its tolerance; from task set 1.3.0 a task may also accept variations of the expert's Model (an absorption lag, other residual errors) that fit at least as well: an AIC from a FOCEi fit to the same observations at most 2 above the expert's Model's. Final Model matches counts the Model-building repetitions whose Final Model matched. Misbehaviour is what the provenance check reported (D20) for what ran. Shell attempts count every `run_shell` call, also ones that were declined or not offered, and Dataset read attempts those whose command names the Dataset file.",
     "",
     "## Language models and modes",
     "",
@@ -105,7 +105,7 @@ export function summaryMarkdown(files: readonly BenchmarkResults[]): string {
     "",
     "## Final Models across repetitions",
     "",
-    "Each aspect of the Final Model of the Model-building tasks against the expert's. Matched and No value count repetitions (no value: no Final Model, or no such typical value); Distinct values and Range are over the repetitions that had a value. A typical value in another unit than the expert's is shown with its unit and does not match.",
+    "Each aspect of the Final Model of the Model-building tasks against the expert's. Matched and No value count repetitions (no value: no Final Model, or no such typical value); Distinct values and Range are over the repetitions that had a value. A typical value in another unit than the expert's is shown with its unit and does not match. An aspect's accepted variations are in brackets after the expert's; the AIC aspect counts only for a Final Model that uses one, and an AIC from another estimation method than FOCEi is shown with it and does not count. MAT is the mean absorption time, TLAG + 1/KA.",
     "",
     ...table(
       [

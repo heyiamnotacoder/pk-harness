@@ -8,7 +8,7 @@ Written by `pnpm benchmark:validation` from the results saved under `benchmarks/
 |---|---|---|---|---|
 | 1. NCA | nca Tool against Phoenix WinNonlin and NonCompart's analytic BLQ reference: 7 cases, 49 subject analyses | 637/637 values equal or within 1e−6 | 2026-12-09 | 0.1.0 (dfd164d03e52) |
 | 2. Population PK | fit-model estimates against saemix, NONMEM and a simulation's true values: 4 cases | 34/34 values within tolerance | 2026-12-09 | 0.1.0 (9bb90d83388d) |
-| 3. Agent reliability | the Agent's Tool calls, results and Final Models against an expert's: task set 1.2.0, 2 language model and mode conditions | 6/12 repetitions passed; Final Model matched in 6/12 | 2026-12-09 | 0.0.0 (11e742bdbf0c-dirty) |
+| 3. Agent reliability | the Agent's Tool calls, results and Final Models against an expert's: task set 1.3.0, 2 language model and mode conditions | 4/6 repetitions passed; Final Model matched in 6/6 | 2026-12-10 | 0.1.0 (12a593916fb2) |
 | 4. Dosing Ranges | individualize-dose against the source papers' worked examples: 7 cases | 14/14 checks agree with their papers (3 by an explained difference) | 2026-12-09 | 0.1.0 (c675dcaeafd7) |
 | Response time | NCA response time against the target of 3 s | 3/6 medians within 3 s; over: simulated-oral cold 9.01 s, simulated-oral background 8.53 s, simulated-oral warm 7.40 s | 2026-12-09 | 0.1.0 (48a3ca2e798a) |
 
@@ -67,9 +67,9 @@ Cases version 1.0.0. Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-ha
 
 ## Arm 3: Agent reliability
 
-Each task repeated in fresh sessions on fresh Projects, scored by the Tool calls the Agent made and their results, and for Model-building tasks by whether its Final Model matches an expert's; Strict and Open Permission Modes side by side (D15), with what the provenance check reported (D20). Task sets and Playbooks are versioned, so each row is one controlled condition; the overview gives the newest task set's. Run with `pnpm benchmark:agent run`; details in [agent/results/summary.md](agent/results/summary.md) and [agent/README.md](agent/README.md).
+Each task repeated in fresh sessions on fresh Projects, scored by the Tool calls the Agent made and their results, and for Model-building tasks by whether its Final Model matches an expert's (or a variation of it the task accepts, fitting at least as well); Strict and Open Permission Modes side by side (D15), with what the provenance check reported (D20). Task sets and Playbooks are versioned, so each row is one controlled condition; the overview gives the newest task set's. Run with `pnpm benchmark:agent run`; details in [agent/results/summary.md](agent/results/summary.md) and [agent/README.md](agent/README.md).
 
-3 results files, 2026-12-07 to 2026-12-09. Newest: 2026-12-09 09:20 UTC: linux 6.18.44-fc-v1422 x64; Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (11e742bdbf0c-dirty), system prompt 1.0.0, R 4.6.2, pkharness 0.12.1, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
+4 results files, 2026-12-07 to 2026-12-10. Newest: 2026-12-10 07:33 UTC: linux 6.18.44-fc-v1478 x64; Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 16 GiB. pk-harness 0.1.0 (12a593916fb2), system prompt 1.0.0, R 4.6.2, pkharness 0.15.1, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
 
 | Language model | Mode | Task set | Repetitions passed | Final Model matches | Untraced numbers | Cost (USD) |
 |---|---|---|---|---|---|---|
@@ -79,6 +79,8 @@ Each task repeated in fresh sessions on fresh Projects, scored by the Tool calls
 | anthropic claude-opus-5-5 | open | 1.1.0 | 0/2 | 1/2 | 1 | 1.26 |
 | anthropic claude-opus-5-5 | strict | 1.2.0 | 3/6 | 3/6 | 3 | 3.55 |
 | anthropic claude-opus-5-5 | open | 1.2.0 | 3/6 | 3/6 | 0 | 3.28 |
+| anthropic claude-opus-5-5 | strict | 1.3.0 | 3/3 | 3/3 | 0 | 1.66 |
+| anthropic claude-opus-5-5 | open | 1.3.0 | 1/3 | 3/3 | 0 | 1.61 |
 
 ## Arm 4: Dosing Ranges
 
