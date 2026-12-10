@@ -1,15 +1,18 @@
 name: Release
 
-# Stages the pk-harness npm package when a maintainer pushes a version tag,
-# such as v0.1.0 or 0.1.0 (a GitHub release creates one). npm makes it public
-# once a maintainer approves the staged version with 2FA, on npmjs.com or with
-# `npm stage approve`.
+# Submits the pk-harness npm package to npm's staged publishing when a
+# maintainer pushes a version tag, such as v0.1.0 or 0.1.0 (a GitHub release
+# creates one). npm makes the version public once a maintainer approves it with
+# 2FA, on npmjs.com or with `npm stage approve`.
 #
-# The registry accepts the workflow through npm trusted publishing (OIDC), set
-# up on the package's settings page. Trusted publishing needs the package to
-# exist, so the first release stages with the NPM_TOKEN secret instead: an npm
-# granular access token with read and write access, which can stage without a
-# 2FA prompt. Once trusted publishing is set up, delete the secret.
+# npm authenticates the workflow through trusted publishing (OIDC): a trusted
+# publisher on the package's settings page names this repository and
+# release.yml, with stage publish allowed. Trusted publishing needs the package
+# to exist, so the first release falls back to the NPM_TOKEN secret: an npm
+# granular access token with read and write access, which stages without a 2FA
+# prompt. Staging a package that does not exist yet also publishes a
+# placeholder version, 0.0.0-stage. Once trusted publishing is set up, delete
+# the secret and revoke the token.
 on:
   push:
     tags: ["v*", "[0-9]*"]
@@ -42,12 +45,11 @@ jobs:
       # Builds, packs and tries the package; its pkh doctor installs pkharness
       # from the tagged commit, downloaded from GitHub.
       - run: pnpm release:smoke
-      # Staged publishing needs npm 11.15 or later; Node 22 bundles npm 10
-      # (npm 12 needs a newer Node 22 than the runner may have).
+      # Staged publishing needs npm 11.15 or later; Node 22 bundles npm 10.
       # Upgraded only here, so the smoke test installs with Node's own npm.
-      - run: npm install --global npm@11
-      # Without the secret, NODE_AUTH_TOKEN is empty and npm authenticates
-      # through trusted publishing.
+      - run: npm install --global npm@^11.15
+      # npm prefers trusted publishing when it is set up; the token is the
+      # first release's fallback.
       - run: npm stage publish --provenance
         working-directory: release/pk-harness
         env:
