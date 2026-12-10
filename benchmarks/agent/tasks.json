@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "tasks": [
     {
       "id": "analytical-oral",
@@ -533,7 +533,7 @@
         ],
         "results": [],
         "model": {
-          "source": "nlmixr2's one-compartment Model of the same data (theo_sd, which is datasets::Theoph with each dose in mg), the example its developers fit in the nlmixr2est README, https://nlmixr2.github.io/nlmixr2est/ (read 2026-12-07): first-order absorption, linear elimination, between-subject variability on Ka, Cl and V, additive residual error; fitted by SAEM, Ka 1.59 /h (95% CI 1.09 to 2.33), Cl 2.74 L/h (2.32 to 3.24), V 31.7 L (29 to 34.6). pk-harness's FOCEi fit of that Model gives 1.58 /h, 2.75 L/h and 31.8 L. Cl and V within 10% (their published 95% CIs reach 8% to 18% either side); Ka within 25%, since its CI reaches 31% to 47%.",
+          "source": "nlmixr2's one-compartment Model of the same data (theo_sd, which is datasets::Theoph with each dose in mg), the example its developers fit in the nlmixr2est README, https://nlmixr2.github.io/nlmixr2est/ (read 2026-12-07): first-order absorption, linear elimination, between-subject variability on Ka, Cl and V, additive residual error; fitted by SAEM, Ka 1.59 /h (95% CI 1.09 to 2.33), Cl 2.74 L/h (2.32 to 3.24), V 31.7 L (29 to 34.6). pk-harness's FOCEi fit of that Model gives 1.58 /h, 2.75 L/h and 31.8 L. Cl and V within 10% (their published 95% CIs reach 8% to 18% either side); the absorption as the mean absorption time, 1/Ka = 0.629 h (TLAG + 1/Ka with a lag), within 25%, since Ka's CI reaches 31% to 47% (the mean absorption time's, 32% to 46%). Accepted variations (task set 1.3.0): an absorption lag and a proportional or combined residual error, when the FOCEi AIC is at most 2 above that of pk-harness's FOCEi fit of nlmixr2's Model, 373.4; the published Model is one good Model of these data, not the truth, and a lag with combined error lowers the AIC to 325.0.",
           "structure": {
             "compartments": 1,
             "absorption": "first-order",
@@ -556,12 +556,18 @@
               "relativeTolerance": 0.1
             },
             {
-              "parameter": "KA",
-              "value": 1.59,
-              "unit": "1/h",
+              "parameter": "MAT",
+              "value": 0.629,
+              "unit": "h",
               "relativeTolerance": 0.25
             }
-          ]
+          ],
+          "accepted": {
+            "aic": 373.4,
+            "aicMargin": 2,
+            "lag": true,
+            "residualErrors": ["proportional", "combined"]
+          }
         }
       }
     },

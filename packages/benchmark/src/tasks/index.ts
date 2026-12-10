@@ -3,6 +3,7 @@
 // of a Run's output.
 export {
   loadTaskSet,
+  MEAN_ABSORPTION_TIME,
   SELECTION_TOOL,
   TaskSetError,
   type ExpectedCall,

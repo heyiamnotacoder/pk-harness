@@ -38,6 +38,10 @@ export interface FinalModel {
   readonly estimates: readonly FinalEstimate[];
   /** The fit's covariate effects; none for a Custom Model. */
   readonly covariateEffects: readonly FinalCovariateEffect[];
+  /** The fit's AIC; null when it gave none. */
+  readonly aic: number | null;
+  /** How it was estimated, such as focei: AICs are compared only between fits estimated alike. */
+  readonly estimation: string;
 }
 
 /**
@@ -72,21 +76,27 @@ export async function readFinalModel(project: ProjectReader): Promise<FinalModel
   const node = history.models.find((model) => model.reference === reference);
   if (node === undefined) return null;
   const specification = node.specification;
+  const fit = {
+    aic: node.fittedModel?.aic ?? null,
+    estimation: node.fittedModel?.estimation.method ?? "unknown",
+  };
   if (specification === null) {
-    return { reference, specification, estimates: [], covariateEffects: [] };
+    return { reference, specification, estimates: [], covariateEffects: [], ...fit };
   }
 
   const { candidate } = parseModelReference(reference);
   const output = fittingOutput.safeParse((await project.readRun(node.run)).output).data;
-  const fit = candidate === null ? output : output?.candidates?.find((c) => c.name === candidate);
+  const fitted =
+    candidate === null ? output : output?.candidates?.find((c) => c.name === candidate);
   return {
     reference,
     specification,
-    estimates: (fit?.parameters ?? []).map(({ name, estimate, unit }) => ({
+    estimates: (fitted?.parameters ?? []).map(({ name, estimate, unit }) => ({
       parameter: name,
       estimate,
       unit,
     })),
-    covariateEffects: fit?.covariateEffects ?? [],
+    covariateEffects: fitted?.covariateEffects ?? [],
+    ...fit,
   };
 }

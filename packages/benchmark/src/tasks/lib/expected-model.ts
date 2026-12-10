@@ -40,9 +40,36 @@ const covariate = z
     path: ["estimate"],
   });
 
+/**
+ * The mean absorption time, TLAG + 1/KA (1/KA without a lag): what a Model
+ * with an absorption lag and one without share, since the lag takes up part
+ * of the delay KA alone describes. Only for first-order absorption.
+ */
+export const MEAN_ABSORPTION_TIME = "MAT";
+
+const residualErrorType = z.enum(["additive", "proportional", "combined"]);
+
+/**
+ * Variations of the expert's Model that an expert would accept in its place
+ * when they fit the Dataset at least as well: an AIC no higher than the
+ * expert's Model's, within the margin. Every other aspect must still match.
+ */
+const accepted = z
+  .object({
+    /** The AIC of pk-harness's FOCEi fit of the expert's Model to the task's Dataset; the scripted expert's fit reproduces it. */
+    aic: z.number(),
+    /** How far above the expert's AIC a variation's may be: within 2, two Models have about the same support. */
+    aicMargin: z.number().nonnegative().default(2),
+    /** An absorption lag may be added. */
+    lag: z.boolean().default(false),
+    /** Residual error types accepted besides the expert's. */
+    residualErrors: z.array(residualErrorType).default([]),
+  })
+  .strict();
+
 const estimate = z
   .object({
-    /** A typical value of the fit's `parameters`. */
+    /** A typical value of the fit's `parameters`, or MAT, the mean absorption time. */
     parameter: parameterName,
     value: z.number().positive(),
     /** The unit the fit reports it in; an estimate in another unit does not match. */
@@ -61,9 +88,37 @@ export const expectedModel = z
     variability: z.array(parameterName),
     /** Every covariate effect; none is `[]`. */
     covariates: z.array(covariate),
-    residualError: z.enum(["additive", "proportional", "combined"]),
+    residualError: residualErrorType,
     estimates: z.array(estimate),
+    /** Left out, only the expert's Model matches. */
+    accepted: accepted.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((model, context) => {
+    const { structure } = model;
+    if (model.accepted?.lag === true && (structure.absorption === undefined || structure.lag)) {
+      context.addIssue({
+        code: "custom",
+        message: "An absorption lag can be accepted only for a Model with absorption and no lag.",
+        path: ["accepted", "lag"],
+      });
+    }
+    if (model.accepted?.residualErrors.includes(model.residualError) === true) {
+      context.addIssue({
+        code: "custom",
+        message: "Accepted residual errors are those besides the expert's own residual error.",
+        path: ["accepted", "residualErrors"],
+      });
+    }
+    model.estimates.forEach((e, index) => {
+      if (e.parameter === MEAN_ABSORPTION_TIME && structure.absorption !== "first-order") {
+        context.addIssue({
+          code: "custom",
+          message: `${MEAN_ABSORPTION_TIME}, the mean absorption time, needs first-order absorption.`,
+          path: ["estimates", index, "parameter"],
+        });
+      }
+    });
+  });
 
 export type ExpectedModel = z.output<typeof expectedModel>;

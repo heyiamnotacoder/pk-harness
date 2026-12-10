@@ -91,7 +91,7 @@ const version = z.string().regex(/^\d+\.\d+\.\d+$/, "Use a version such as 1.0.0
 const taskSet = z.object({ version: z.unknown(), tasks: z.array(z.unknown()).min(1) }).strict();
 
 export type ExpectedCall = z.output<typeof expectedCall>;
-export type { ExpectedModel } from "./expected-model.ts";
+export { MEAN_ABSORPTION_TIME, type ExpectedModel } from "./expected-model.ts";
 export type ExpectedResult = z.output<typeof expectedResult>;
 /** One benchmark task. Its Dataset file is an absolute path. */
 export type Task = z.output<typeof task>;

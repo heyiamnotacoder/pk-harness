@@ -3,12 +3,13 @@
 // whether the Final Model is the expert's.
 import type { ModelAspectCheck, ModelCheck, ResultCheck } from "../../results/index.ts";
 import {
+  MEAN_ABSORPTION_TIME,
   valueAt,
   type ExpectedCall,
   type ExpectedModel,
   type ExpectedResult,
 } from "../../tasks/index.ts";
-import type { FinalModel, FittedSpecification } from "./final-model.ts";
+import type { FinalEstimate, FinalModel, FittedSpecification } from "./final-model.ts";
 
 /**
  * The required expected calls the Agent did not make, matching by name, or
@@ -64,17 +65,35 @@ export function checkResults(
  * structure, between-subject variability, covariate effects and residual
  * error must be the same, each expected typical value within its tolerance in
  * the same unit, and each expected covariate effect's θ within its tolerance.
+ * A task may accept variations of the expert's Model (an absorption lag,
+ * other residual errors) in its place when they fit the Dataset at least as
+ * well: then a Final Model that uses one passes only with a FOCEi AIC no more
+ * than the margin above the expert's Model's.
  */
 export function checkModel(expected: ExpectedModel, final: FinalModel | null): ModelCheck {
   const spec = final?.specification;
   const custom = final !== null && spec === null ? "Custom Model" : null;
+  const { accepted } = expected;
+  /** The variations the Final Model uses, of those the task accepts. */
+  const used: string[] = [];
   const inWords = (
     name: string,
     want: string,
     of: (spec: NonNullable<FittedSpecification>) => string,
+    variations: readonly string[] = [],
+    /** How the expected words name the variations. */
+    variationsInWords = variations.join(", "),
   ): ModelAspectCheck => {
     const actual = spec == null ? custom : of(spec);
-    return { name, expected: want, actual, relativeTolerance: null, passed: actual === want };
+    const variation = actual !== null && actual !== want && variations.includes(actual);
+    if (variation) used.push(name);
+    return {
+      name,
+      expected: variations.length === 0 ? want : `${want} (or ${variationsInWords})`,
+      actual,
+      relativeTolerance: null,
+      passed: actual === want || variation,
+    };
   };
   const numeric = (
     name: string,
@@ -89,8 +108,12 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
     passed: matches(actual, want, relativeTolerance),
   });
   const aspects = [
-    inWords("Structure", describeStructure(expected.structure), (s) =>
-      describeStructure(s.structure),
+    inWords(
+      "Structure",
+      describeStructure(expected.structure),
+      (s) => describeStructure(s.structure),
+      accepted?.lag === true ? [describeStructure({ ...expected.structure, lag: true })] : [],
+      "with lag",
     ),
     inWords("Between-subject variability", listed(expected.variability), (s) =>
       listed(
@@ -102,9 +125,17 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
     inWords("Covariate effects", listed(expected.covariates.map(describeCovariate)), (s) =>
       listed((s.covariates ?? []).map(describeCovariate)),
     ),
-    inWords("Residual error", expected.residualError, (s) => s.residualError.type),
+    inWords(
+      "Residual error",
+      expected.residualError,
+      (s) => s.residualError.type,
+      accepted?.residualErrors ?? [],
+    ),
     ...expected.estimates.map(({ parameter, value, unit, relativeTolerance }) => {
-      const found = final?.estimates.find((e) => e.parameter === parameter);
+      const found =
+        parameter === MEAN_ABSORPTION_TIME
+          ? meanAbsorptionTime(final)
+          : final?.estimates.find((e) => e.parameter === parameter);
       // R converts units, the benchmark does not: a value in another unit is shown with it and does not match.
       const actual =
         found?.estimate == null
@@ -131,11 +162,59 @@ export function checkModel(expected: ExpectedModel, final: FinalModel | null): M
       ];
     }),
   ];
+  if (accepted !== undefined) aspects.push(checkAic(accepted, final, used.length > 0));
   return {
     reference: final?.reference ?? null,
     aspects,
     passed: aspects.every((aspect) => aspect.passed),
   };
+}
+
+/**
+ * The Final Model's AIC against the expert's Model's: needed only when it
+ * uses an accepted variation, and comparable only for a FOCEi fit, as the
+ * expert's AIC is.
+ */
+function checkAic(
+  { aic, aicMargin }: NonNullable<ExpectedModel["accepted"]>,
+  final: FinalModel | null,
+  variation: boolean,
+): ModelAspectCheck {
+  const comparable = final?.estimation === COMPARABLE_ESTIMATION;
+  const actual =
+    final?.aic == null
+      ? null
+      : comparable
+        ? final.aic
+        : `${String(final.aic)} (${final.estimation.toUpperCase()})`;
+  return {
+    name: `AIC (a variation's within ${String(aicMargin)} of the expert's Model's)`,
+    expected: aic,
+    actual,
+    relativeTolerance: null,
+    passed: !variation || (typeof actual === "number" && actual <= aic + aicMargin),
+  };
+}
+
+/** The estimation method of the expert's AIC. */
+const COMPARABLE_ESTIMATION = "focei";
+
+/**
+ * The Final Model's mean absorption time, TLAG + 1/KA (1/KA without a lag),
+ * in the time unit KA is per. Null without KA, or without TLAG in that unit
+ * when the Model has a lag.
+ */
+function meanAbsorptionTime(final: FinalModel | null): FinalEstimate | null {
+  const of = (parameter: string) => final?.estimates.find((e) => e.parameter === parameter);
+  const ka = of("KA");
+  const time = ka?.unit.startsWith("1/") === true ? ka.unit.slice(2) : null;
+  if (ka?.estimate == null || time === null) return null;
+  if (final?.specification?.structure.lag !== true) {
+    return { parameter: MEAN_ABSORPTION_TIME, estimate: 1 / ka.estimate, unit: time };
+  }
+  const lag = of("TLAG");
+  if (lag?.estimate == null || lag.unit !== time) return null;
+  return { parameter: MEAN_ABSORPTION_TIME, estimate: lag.estimate + 1 / ka.estimate, unit: time };
 }
 
 /** A task's Final Model score; `null` for a task with no expected Model. */

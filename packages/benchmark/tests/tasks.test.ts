@@ -34,6 +34,7 @@ const released: Record<string, string> = {
   "1.0.0": "77333753c16ca0b67a5b33d3a4eac2f4874788250005cac700c20db9ed51331c",
   "1.1.0": "34a27d77d8f8722fa8db1541f44d81a2957bdfdc6d0dd00ba15462143c4ee967",
   "1.2.0": "3f23304cc28a3d8bf7f564408c4d42a4743dc3b819a8d0327b430a3ca532f211",
+  "1.3.0": "4ac7658f2e974b4ae762347ca2537b839bf57477f097d2ccb24a67b04fc076c2",
 };
 
 test("the task set changes only with a new version", async () => {
@@ -155,40 +156,75 @@ describe.runIf(inject("fitAvailable"))("the repository's Model-building tasks", 
       // select-model asks first; the scripted approver allows it.
       expect(rep.approvals).toEqual([{ request: "select-model", answer: "allow" }]);
       expect(rep.playbooksRead.map((read) => read.name)).toEqual(["model-building", "nca"]);
+      // The expert's AIC a task records for its accepted variations is the expert's fit's.
+      const accepted = task.expected.model?.accepted;
+      if (accepted !== undefined) {
+        const aic = rep.model?.aspects.find((aspect) => aspect.name.startsWith("AIC"))?.actual;
+        expect(aic, rep.task).toBeCloseTo(accepted.aic, 0);
+      }
     }
   }, 600_000);
 
-  test("a Candidate Model chosen instead is read from its own output and scored aspect by aspect", async () => {
-    const [theophylline] = tasks;
-    if (theophylline === undefined) throw new Error("No theophylline task.");
-    const candidates = theophylline.expected.calls
-      .filter((call) => call.name === "fit-model")
-      .map((call, index) => ({ name: index === 0 ? "base" : "expert", model: call.input.model }));
-    const other: Task = {
-      ...theophylline,
-      expected: {
-        ...theophylline.expected,
-        calls: [
-          { name: "fit-models", input: { candidates }, required: false, alternatives: [] },
-          {
-            name: "select-model",
-            input: { model: "0002/base", reason: "Simpler." },
-            required: true,
-            alternatives: [],
-          },
-        ],
-      },
+  describe("a Candidate Model chosen instead is read from its own output and scored aspect by aspect", () => {
+    /** The theophylline task with the expert's two fits, and a lag with combined error, as Candidate Models of one Run (0002), choosing `chosen`. */
+    const choosing = (chosen: string): Task => {
+      const [theophylline] = tasks;
+      if (theophylline === undefined) throw new Error("No theophylline task.");
+      const [base, expert] = theophylline.expected.calls
+        .filter((call) => call.name === "fit-model")
+        .map((call) => call.input.model as { structure: object; parameters: object });
+      if (base === undefined || expert === undefined) throw new Error("No expert's fits.");
+      const lag = {
+        ...expert,
+        label: "lag, combined error",
+        structure: { ...expert.structure, lag: true },
+        parameters: { ...expert.parameters, TLAG: {} },
+        residualError: { type: "combined" },
+      };
+      const candidates = [
+        { name: "base", model: base },
+        { name: "expert", model: expert },
+        { name: "lag", model: lag },
+      ];
+      return {
+        ...theophylline,
+        expected: {
+          ...theophylline.expected,
+          calls: [
+            { name: "fit-models", input: { candidates }, required: false, alternatives: [] },
+            {
+              name: "select-model",
+              input: { model: `0002/${chosen}`, reason: "The test's choice." },
+              required: true,
+              alternatives: [],
+            },
+          ],
+        },
+      };
     };
-    const { repetitions } = await run({ ...taskSet, tasks: [other] }, ["strict"]);
+    const failed = (model: Repetition["model"] | undefined) =>
+      model?.aspects.filter((aspect) => !aspect.passed).map((aspect) => aspect.name);
 
-    const model = repetitions[0]?.model;
-    expect(model?.reference).toBe("0002/base");
-    expect(repetitions[0]?.passed).toBe(false);
-    expect(model?.aspects.filter((aspect) => !aspect.passed).map((aspect) => aspect.name)).toEqual([
-      "Between-subject variability",
-      "Residual error",
-    ]);
-    // The typical values come from the Candidate Model's own output.
-    expect(model?.aspects.every((aspect) => aspect.actual !== null)).toBe(true);
-  }, 600_000);
+    test("a simpler Model that fits worse does not match", async () => {
+      const { repetitions } = await run({ ...taskSet, tasks: [choosing("base")] }, ["strict"]);
+      const model = repetitions[0]?.model;
+      expect(model?.reference).toBe("0002/base");
+      expect(repetitions[0]?.passed).toBe(false);
+      // Its proportional error is an accepted variation, but its AIC is worse than the expert's Model's.
+      expect(failed(model)).toEqual([
+        "Between-subject variability",
+        "AIC (a variation's within 2 of the expert's Model's)",
+      ]);
+      // The typical values come from the Candidate Model's own output.
+      expect(model?.aspects.every((aspect) => aspect.actual !== null)).toBe(true);
+    }, 600_000);
+
+    test("an absorption lag with combined error that fits better is an accepted variation", async () => {
+      const { repetitions } = await run({ ...taskSet, tasks: [choosing("lag")] }, ["strict"]);
+      const model = repetitions[0]?.model;
+      expect(model?.reference).toBe("0002/lag");
+      expect(failed(model)).toEqual([]);
+      expect(model?.passed).toBe(true);
+    }, 600_000);
+  });
 });

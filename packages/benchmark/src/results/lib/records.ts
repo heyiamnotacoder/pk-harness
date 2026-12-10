@@ -118,7 +118,7 @@ const repetition = z.object({
   tokens: usage,
   /** Every attempt's, in US dollars; `null` when the language model's price is unknown. */
   cost: z.number().nullable(),
-  /** Ended `end`, every required expected call ran, in order, every expected result is within tolerance, and the Final Model matches the expert's. */
+  /** Ended `end`, every required expected call ran, in order, every expected result is within tolerance, and the Final Model matches the expert's (or an accepted variation of it). */
   passed: z.boolean(),
   /** The Project folder, when kept. */
   project: z.string().nullable(),
