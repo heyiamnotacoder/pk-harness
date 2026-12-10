@@ -1,15 +1,25 @@
 name: Release
 
-# Publishes the pk-harness npm package when a maintainer pushes a tag such as
-# v0.1.0 (V1-1). Needs the NPM_TOKEN repository secret: an npm automation
-# token with publish rights to the pk-harness package.
+# Submits the pk-harness npm package to npm's staged publishing when a
+# maintainer pushes a version tag, such as v0.1.0 or 0.1.0 (a GitHub release
+# creates one). npm makes the version public once a maintainer approves it with
+# 2FA, on npmjs.com or with `npm stage approve`.
+#
+# npm authenticates the workflow through trusted publishing (OIDC): a trusted
+# publisher on the package's settings page names this repository and
+# release.yml, with stage publish allowed. Trusted publishing needs the package
+# to exist, so the first release falls back to the NPM_TOKEN secret: an npm
+# granular access token with read and write access, which stages without a 2FA
+# prompt. Staging a package that does not exist yet also publishes a
+# placeholder version, 0.0.0-stage. Once trusted publishing is set up, delete
+# the secret and revoke the token.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "[0-9]*"]
 
 permissions:
   contents: read
-  id-token: write # npm provenance
+  id-token: write # npm trusted publishing and provenance
 
 jobs:
   publish:
@@ -26,7 +36,7 @@ jobs:
       - name: The tag names the version every Run records
         run: |
           version=$(node -p 'require("./packages/core/package.json").version')
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ "$version" != "${GITHUB_REF_NAME#v}" ]; then
             echo "Tag $GITHUB_REF_NAME does not match @pkh/core's version $version." >&2
             exit 1
           fi
@@ -35,7 +45,12 @@ jobs:
       # Builds, packs and tries the package; its pkh doctor installs pkharness
       # from the tagged commit, downloaded from GitHub.
       - run: pnpm release:smoke
-      - run: npm publish --provenance --access public
+      # Staged publishing needs npm 11.15 or later; Node 22 bundles npm 10.
+      # Upgraded only here, so the smoke test installs with Node's own npm.
+      - run: npm install --global npm@^11.15
+      # npm prefers trusted publishing when it is set up; the token is the
+      # first release's fallback.
+      - run: npm stage publish --provenance
         working-directory: release/pk-harness
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
