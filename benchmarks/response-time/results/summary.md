@@ -29,3 +29,18 @@ Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 16 GiB. pk-harness 0.0.0 (edb08321
 | simulated-oral | 500 | warm | 10 | 9.82 | 9.30 | 10.94 | no |
 
 Over the 3 s target: simulated-oral cold (median 10.70 s), simulated-oral background (median 9.93 s), simulated-oral warm (median 9.82 s).
+
+## 2026-12-09 19:48 UTC: linux 6.18.44-fc-v1422 x64
+
+Intel(R) Xeon(R) Processor @ 2.30GHz, 4 CPUs, 16 GiB. pk-harness 0.1.0 (48a3ca2e798a), nca Tool 0.6.0, R 4.6.2, pkharness 0.15.1, PKNCA 0.12.1, jsonlite 2.0.0, nlmixr2est 7.2.1, rxode2 5.1.8, Node v22.23.5.
+
+| Dataset | Subjects | Mode | Samples | Median (s) | Min (s) | Max (s) | Within 3 s |
+|---|---|---|---|---|---|---|---|
+| theophylline | 12 | cold | 10 | 0.88 | 0.80 | 1.15 | yes |
+| theophylline | 12 | background | 10 | 0.46 | 0.41 | 0.57 | yes |
+| theophylline | 12 | warm | 10 | 0.31 | 0.28 | 0.36 | yes |
+| simulated-oral | 500 | cold | 10 | 9.01 | 8.01 | 10.48 | no |
+| simulated-oral | 500 | background | 10 | 8.53 | 7.57 | 9.84 | no |
+| simulated-oral | 500 | warm | 10 | 7.40 | 6.64 | 7.93 | no |
+
+Over the 3 s target: simulated-oral cold (median 9.01 s), simulated-oral background (median 8.53 s), simulated-oral warm (median 7.40 s).

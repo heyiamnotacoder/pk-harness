@@ -1,0 +1,178 @@
+{
+  "version": "1.0.0",
+  "sources": {
+    "winnonlin": {
+      "citation": "Phoenix WinNonlin 6.4 NCA results published with the NonCompart R package: Kim H, Han S, Cho YS, Yoon SK, Bae KS. Development of R packages: 'NonCompart' and 'ncar' for noncompartmental analysis (NCA). Transl Clin Pharmacol 26(1):10-15, 2018. doi:10.12793/tcp.2018.26.1.10.",
+      "where": "NonCompart 0.8.5 on CRAN, inst/OQ/Final_Parameters_Pivoted_*.csv (GPL-3), copied unchanged to ../reference/winnonlin-*.csv by ../reference/extract-winnonlin.R."
+    },
+    "noncompart-analytic": {
+      "citation": "NonCompart 0.8.5's closed-form reference for its BLQ fixture (.oqFixtureBLQ in R/OQNCA.R), whose terminal phase is exactly 16 * 2^(-t/8).",
+      "where": "inst/OQ/Reference_Analytic_BLQ_Extravascular_Linear.csv (GPL-3), copied unchanged to ../reference/noncompart-blq-extravascular-linear.csv by ../reference/extract-noncompart-analytic.R."
+    }
+  },
+  "tolerance": {
+    "relative": 1e-6,
+    "reason": "WinNonlin's tables print about ten significant digits, and the analytic reference is exact, so a correct calculation agrees to rounding; one part in a million is far below any difference that matters for a PK parameter and far above double-precision and print rounding. Cmax, Tmax and the points λz is fitted on are compared for equality: they are chosen, not computed."
+  },
+  "cases": [
+    {
+      "id": "theophylline-linear",
+      "description": "Theophylline (R's datasets::Theoph), 12 subjects, single oral dose, linear trapezoidal AUC: WinNonlin's extravascular analysis.",
+      "dataset": {
+        "file": "../datasets/theophylline.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg",
+          "WT": "kg"
+        }
+      },
+      "nca": {
+        "route": "extravascular",
+        "aucMethod": "linear"
+      },
+      "reference": {
+        "file": "../reference/winnonlin-theophylline-linear.csv",
+        "source": "winnonlin",
+        "dose": 320
+      }
+    },
+    {
+      "id": "theophylline-log",
+      "description": "Theophylline (R's datasets::Theoph), 12 subjects, single oral dose, linear-up/log-down AUC: WinNonlin's extravascular analysis.",
+      "dataset": {
+        "file": "../datasets/theophylline.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg",
+          "WT": "kg"
+        }
+      },
+      "nca": {
+        "route": "extravascular",
+        "aucMethod": "linear-up-log-down"
+      },
+      "reference": {
+        "file": "../reference/winnonlin-theophylline-log.csv",
+        "source": "winnonlin",
+        "dose": 320
+      }
+    },
+    {
+      "id": "indomethacin-iv-bolus-linear",
+      "description": "Indomethacin (R's datasets::Indometh), 6 subjects, 25 mg IV bolus, linear trapezoidal AUC: WinNonlin's IV bolus analysis.",
+      "dataset": {
+        "file": "../datasets/indomethacin.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg"
+        }
+      },
+      "nca": {
+        "route": "iv-bolus",
+        "aucMethod": "linear"
+      },
+      "reference": {
+        "file": "../reference/winnonlin-indomethacin-linear.csv",
+        "source": "winnonlin",
+        "dose": 25
+      }
+    },
+    {
+      "id": "indomethacin-iv-bolus-log",
+      "description": "Indomethacin (R's datasets::Indometh), 6 subjects, 25 mg IV bolus, linear-up/log-down AUC: WinNonlin's IV bolus analysis.",
+      "dataset": {
+        "file": "../datasets/indomethacin.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg"
+        }
+      },
+      "nca": {
+        "route": "iv-bolus",
+        "aucMethod": "linear-up-log-down"
+      },
+      "reference": {
+        "file": "../reference/winnonlin-indomethacin-log.csv",
+        "source": "winnonlin",
+        "dose": 25
+      }
+    },
+    {
+      "id": "indomethacin-iv-infusion-linear",
+      "description": "The same indomethacin data analysed as a 15-minute infusion, linear trapezoidal AUC, as NonCompart's validation did in WinNonlin.",
+      "dataset": {
+        "file": "../datasets/indomethacin.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg"
+        }
+      },
+      "nca": {
+        "route": "iv-infusion",
+        "infusionDuration": 0.25,
+        "aucMethod": "linear"
+      },
+      "reference": {
+        "file": "../reference/winnonlin-indomethacin-infusion-linear.csv",
+        "source": "winnonlin",
+        "dose": 25
+      }
+    },
+    {
+      "id": "indomethacin-iv-infusion-log",
+      "description": "The same indomethacin data analysed as a 15-minute infusion, linear-up/log-down AUC, as NonCompart's validation did in WinNonlin.",
+      "dataset": {
+        "file": "../datasets/indomethacin.csv",
+        "origin": "public",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg"
+        }
+      },
+      "nca": {
+        "route": "iv-infusion",
+        "infusionDuration": 0.25,
+        "aucMethod": "linear-up-log-down"
+      },
+      "reference": {
+        "file": "../reference/winnonlin-indomethacin-infusion-log.csv",
+        "source": "winnonlin",
+        "dose": 25
+      }
+    },
+    {
+      "id": "blq-all-zero",
+      "description": "NonCompart's analytic BLQ fixture: one subject, 100 mg extravascular, a BLQ sample at the dose time, one embedded in the terminal phase and two trailing, linear trapezoidal AUC, every BLQ sample counted as 0 (NonCompart's handling, pk-harness's all-zero rule).",
+      "dataset": {
+        "file": "../datasets/blq-extravascular.csv",
+        "origin": "simulated",
+        "units": {
+          "TIME": "h",
+          "DV": "mg/L",
+          "AMT": "mg"
+        }
+      },
+      "nca": {
+        "route": "extravascular",
+        "aucMethod": "linear",
+        "blqRule": "all-zero"
+      },
+      "reference": {
+        "file": "../reference/noncompart-blq-extravascular-linear.csv",
+        "source": "noncompart-analytic",
+        "dose": null
+      }
+    }
+  ]
+}

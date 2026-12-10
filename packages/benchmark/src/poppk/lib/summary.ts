@@ -1,32 +1,20 @@
 // summary.md: the newest results file as tables, one per case, each reference
 // value beside pk-harness's with the difference, the tolerance and whether it
 // is within; then the sources and every tolerance with its reason.
+import { describeSetup, runHeading } from "../../machine/index.ts";
 import type { Measure } from "./compare.ts";
 import { caseWithin, type CaseResult, type PopPkResults } from "./results.ts";
 
 export function popPkMarkdown(results: PopPkResults): string {
-  const { os, machine, node } = results.environment;
-  const { versions } = results;
-  const software = [
-    `pk-harness ${versions.pkh}${versions.commit === null ? "" : ` (${versions.commit})`}`,
-    `fit-model ${versions.fitModel}`,
-    ...(versions.r === null
-      ? []
-      : [
-          `R ${versions.r.version}`,
-          ...Object.entries(versions.r.packages).map(([name, version]) => `${name} ${version}`),
-        ]),
-    `Node ${node}`,
-  ];
   const outside = results.results.filter((r) => !caseWithin(r));
   return [
     "# Population PK validation (validation arm 2)",
     "",
     "Written by `pnpm benchmark:poppk` from the newest results file in this folder; do not edit by hand. Each case imports a public or simulated Dataset and fits it with the fit-model Tool through core's Tool runner, then compares the estimates with reference values, each citing its source and judged by a named tolerance (listed with its reason at the end). The cases are `../cases.json`; `../README.md` says how they were chosen.",
     "",
-    `## ${results.startedAt.slice(0, 16).replace("T", " ")} UTC: ${os.platform} ${os.release} ${machine.arch}`,
+    `## ${runHeading(results.startedAt, results.environment)}`,
     "",
-    `Cases version ${results.cases.version}. ${machine.cpu}, ${String(machine.cpus)} CPUs, ${String(machine.memoryGiB)} GiB. ${software.join(", ")}.`,
+    `Cases version ${results.cases.version}. ${describeSetup(results.environment, results.versions, [`fit-model ${results.versions.fitModel}`])}`,
     "",
     outside.length === 0
       ? "Every value is within its tolerance."
